@@ -50,13 +50,12 @@ elif [[ -n "${VESPER_COOKIE:-}" ]]; then
 fi
 
 rss_kb() { # pid
-  awk '/^VmRSS:/{print $2}' "/proc/$(pidof "$1" | awk '{print $1}')/status" 2>/dev/null || echo 0
-}
-cpu_jiffies() { # pid
   local pid; pid=$(pidof "$1" | awk '{print $1}')
-  [[ -n "$pid" ]] && awk '{print $14+$15}' "/proc/$pid/stat" 2>/dev/null || echo 0
+  [[ -n "$pid" ]] && awk '/^VmRSS:/{print $2}' "/proc/$pid/status" 2>/dev/null || echo 0
 }
-pct_cpu() { # pid window → percent of one core over window
+
+# percent of one core over window: jiffies delta / (CLK_TCK * seconds) * 100
+pct_cpu() { # pid window
   local pid="$1" w="$2"
   local pidnum; pidnum=$(pidof "$pid" | awk '{print $1}')
   [[ -z "$pidnum" ]] && { echo 0; return; }
@@ -66,7 +65,7 @@ pct_cpu() { # pid window → percent of one core over window
   sleep "$w"
   c2=$(awk '{print $14+$15}' "/proc/$pidnum/stat")
   local dt=$((c2 - c1))
-  awk -v dt="$dt" -v hz="$hz" -v w="$w" 'BEGIN{printf "%.2f", dt*100.0/(hz*w*100)}'
+  awk -v dt="$dt" -v hz="$hz" -v w="$w" 'BEGIN{printf "%.2f", dt*100.0/(hz*w)}'
 }
 
 docker_mem() { # container
@@ -138,7 +137,7 @@ if (( LATENCY > 0 )) && [[ -n "$SERVER_ID" ]]; then
     }')
 fi
 
-printf '{"label":"%s","ts":"%s","agent_rss_kb":%s,"agent_cpu_pct":%s,"rootd_rss_kb":%s,"rootd_cpu_pct":%s,"central":"%s","postgres":"%s","pg_conns":%s,"audit":%s,"latency":%s}\n' \
+printf '{"label":"%s","ts":"%s","agent_rss_kb":%s,"agent_cpu_pct":%s,"rootd_rss_kb":%s,"rootd_cpu_pct":%s,"central":"%s","postgres":"%s","pg_conns":"%s","audit":%s,"latency":%s}\n' \
   "$LABEL" "$(date -u +%FT%TZ)" \
   "$AGENT_RSS" "$AGENT_CPU" "$ROOTD_RSS" "$ROOTD_CPU" \
   "${CENTRAL_STATS//|/ }" "${PG_STATS//|/ }" "$CONNS" \
