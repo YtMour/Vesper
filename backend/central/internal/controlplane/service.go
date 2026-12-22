@@ -304,6 +304,15 @@ func (s *Service) onRootdAuditBatch(ctx context.Context, agentID string, batch *
 		params := datatypes.JSON(rec.ParamsRedacted)
 		if len(params) == 0 {
 			params = datatypes.JSON("{}")
+		} else if !json.Valid(params) {
+			// The rootd JSONL trail carries params_redacted as raw proto
+			// wire bytes (e.g. canary.mark's note field). jsonb rejects
+			// non-JSON text with SQLSTATE 22P02 — and a single bad row
+			// fails the whole batch INSERT, burying the entire window
+			// (caught live in E3: 8 records lost to one mark row). Wrap
+			// non-JSON payloads as JSON strings so the trail lands.
+			enc, _ := json.Marshal(string(rec.ParamsRedacted))
+			params = datatypes.JSON(enc)
 		}
 		rows = append(rows, db.AuditLog{
 			ID:             newUUID(),
@@ -323,12 +332,27 @@ func (s *Service) onRootdAuditBatch(ctx context.Context, agentID string, batch *
 		})
 	}
 	if len(rows) > 0 {
-		err := s.db.WithContext(ctx).Clauses(clause.OnConflict{
+		onConflict := clause.OnConflict{
 			Columns:   []clause.Column{{Name: "source_event_id"}},
 			DoNothing: true,
-		}).Create(&rows).Error
+		}
+		err := s.db.WithContext(ctx).Clauses(onConflict).Create(&rows).Error
 		if err != nil {
-			slog.Error("rootd audit batch insert", "agent_id", agentID, "error", err)
+			// Defense in depth: one rejected row fails the whole batch
+			// (e.g. a future column-type mismatch). Fall back to per-record
+			// inserts so a single bad record cannot bury the window.
+			slog.Error("rootd audit batch insert failed; falling back per-record",
+				"agent_id", agentID, "error", err, "records", len(rows))
+			for i := range rows {
+				if e := s.db.WithContext(ctx).Clauses(onConflict).Create(&rows[i]).Error; e != nil {
+					sid := ""
+					if rows[i].SourceEventID != nil {
+						sid = *rows[i].SourceEventID
+					}
+					slog.Error("rootd audit record insert failed",
+						"agent_id", agentID, "source_event_id", sid, "error", e)
+				}
+			}
 		}
 	}
 	// Ack through the stream's send queue (ordered with dispatch).
