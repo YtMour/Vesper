@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Shared enums and value types (vesper.v1).
+// Single contract source: api/proto/vesper/v1 (ADR-0008).
+// ---------------------------------------------------------------------------
+
+// TaskState is the central-side task state machine mirror
+// (ARCHITECTURE §6.1; agent journal keeps received/running/succeeded/failed/cancelled).
+enum TaskState {
+  TASK_STATE_UNSPECIFIED = 0;
+  TASK_STATE_PENDING = 1;
+  TASK_STATE_DISPATCHED = 2;
+  TASK_STATE_RUNNING = 3;
+  TASK_STATE_SUCCEEDED = 4;
+  TASK_STATE_FAILED = 5;
+  TASK_STATE_CANCELLED = 6;
+  // UNKNOWN: agent offline at terminal transition; resolved by journal reconcile.
+  TASK_STATE_UNKNOWN = 7;
+  // REJECTED: TaskAck{accepted=false} (op_not_found / bad_params / lock_rejected / duplicate).
+  TASK_STATE_REJECTED = 8;
+  // EXPIRED: dispatch deadline passed before execution (SECURITY_DESIGN §9 TTL).
+  TASK_STATE_EXPIRED = 9;
+}
+
+// RiskLevel grades an operation (registry seven-element field "risk").
+// destructive = requires Intent+Result two-phase audit persistence (ADR-0011),
+// classified by audit form, not by operation shape.
+enum RiskLevel {
+  RISK_LEVEL_UNSPECIFIED = 0;
+  RISK_LEVEL_READ = 1;
+  RISK_LEVEL_WRITE = 2;
+  RISK_LEVEL_DESTRUCTIVE = 3;
+}
+
+// PrivilegeLevel: which process executes the op (ADR-0011 registry "privilege").
+enum PrivilegeLevel {
+  PRIVILEGE_LEVEL_UNSPECIFIED = 0;
+  PRIVILEGE_LEVEL_AGENT = 1; // low-privilege main process
+  PRIVILEGE_LEVEL_ROOT = 2;  // proxied to rootd over UDS
+}
+
+// CloseReason: terminal session close causes (5 paths, 6 values; ADR-0005).
+// denied is NOT a close reason: status=denied + audit event terminal.session.denied.
+enum CloseReason {
+  CLOSE_REASON_UNSPECIFIED = 0;
+  CLOSE_REASON_USER = 1;          // client-active: WS drop or user clicked close
+  CLOSE_REASON_IDLE = 2;          // idle timeout (15min, client input bytes only)
+  CLOSE_REASON_MAX_AGE = 3;       // absolute timeout (4h)
+  CLOSE_REASON_SHELL_EXIT = 4;    // helper EOF (shell exited; rootd restart adds helper_restarted mark)
+  CLOSE_REASON_ADMIN_KILLED = 5;  // admin kill
+  CLOSE_REASON_AGENT_OFFLINE = 6; // agent offline
+}
+
+// DenyReason: why a terminal lease/handshake was denied (independent audit event).
+enum DenyReason {
+  DENY_REASON_UNSPECIFIED = 0;
+  DENY_REASON_LEASE_EXPIRED = 1;
+  DENY_REASON_LEASE_REPLAYED = 2;
+  DENY_REASON_LEASE_CONSUMED = 3;
+  DENY_REASON_ORIGIN_MISMATCH = 4;
+  DENY_REASON_PERM_DENIED = 5;
+  DENY_REASON_GRANT_DENIED = 6;
+  DENY_REASON_RATE_LIMITED = 7;
+}

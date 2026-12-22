@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Metrics pipeline (ADR-0006): agent buffers samples, ships MetricsBatch
+// (<=5000 samples/batch), central COPYs into daily partitions. Dedup on
+// central side via unique index (server_id, metric, labels_hash, ts).
+// ---------------------------------------------------------------------------
+
+// MetricSample is one metric point = one DB row.
+// metric uses dot-names with unit suffixes: mem.used_bytes, net.rx_bytes,
+// cpu.user_pct, load.load1 ...
+message MetricSample {
+  string metric = 1;
+  map<string, string> labels = 2;
+  // Unix milliseconds.
+  int64 ts = 3;
+  double value = 4;
+}
+
+// MetricsBatch: <=5000 samples per batch (protocol cap).
+message MetricsBatch {
+  // Per-agent monotonic batch sequence (upload cursor coordinate).
+  int64 batch_seq = 1;
+  repeated MetricSample samples = 2;
+  int64 window_start_ts = 3; // unix seconds
+  int64 window_end_ts = 4;
+}
+
+// MetricsAck acknowledges a batch (agent advances upload cursor on ack).
+message MetricsAck {
+  int64 batch_seq = 1;
+  bool accepted = 2;
+  string error = 3;
+}

@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+import "vesper/v1/tasks.proto";
+import "vesper/v1/metrics.proto";
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Control plane: agent dials out over gRPC bidi stream + mTLS (ADR-0001).
+// AgentMessage = agent -> central oneof envelope; CentralMessage = the
+// reverse direction. Every DispatchTask MUST be answered by a TaskAck
+// (accepted -> running | rejected + reason) — the disconnect-recovery
+// contract trio: TaskAck + journal_seq reconcile + idempotency keys.
+// ---------------------------------------------------------------------------
+
+service AgentService {
+  // Stream is the long-lived control channel. Reconnects carry Hello with
+  // the agent journal_seq; central drives journal reconcile.
+  rpc Stream(stream AgentMessage) returns (stream CentralMessage);
+}
+
+// AgentMessage is the agent -> central envelope (oneof).
+message AgentMessage {
+  oneof payload {
+    Hello hello = 1;
+    HelloAck hello_ack = 2; // reserved: agent echoes central verdict on demand
+    TaskAck ack = 3;
+    TaskProgress progress = 4;
+    TaskResult result = 5;
+    Heartbeat heartbeat = 6;
+    MetricsBatch metrics_batch = 7;
+    RootdAuditBatch audit_batch = 8;
+    JournalBatch journal_batch = 9;
+    AuditLossReport audit_loss_report = 10;
+    // Phase 2 slots (declared now so the oneof stays append-only):
+    // LogBatch log_batch = 11;        // task_log_lines forwarding
+    // FileTransferChunk chunk = 12;   // ADR-0004 relay
+  }
+}
+
+// CentralMessage is the central -> agent envelope (oneof).
+message CentralMessage {
+  oneof payload {
+    HelloAck hello_ack = 1;
+    DispatchTask dispatch = 2;
+    MetricsAck metrics_ack = 3;
+    AuditAck audit_ack = 4;
+    ReconcileRequest reconcile = 5;
+    CancelTask cancel = 6;
+  }
+}
+
+// Hello opens (or reopens) the control stream. journal_seq is the agent's
+// last persisted journal sequence; central uses it to decide whether a
+// reconcile is needed.
+message Hello {
+  string agent_id = 1; // from cert SAN; early-reject mismatch
+  string agent_version = 2;
+  string hostname = 3;
+  int64 journal_seq = 4;
+  int64 boot_time = 5; // unix seconds; agent process start
+  // Helper (rootd) state at boot.
+  bool helper_healthy = 6;
+  string helper_version = 7;
+}
+
+message HelloAck {
+  // Central verdict for this stream.
+  bool accepted = 1;
+  // Human-readable rejection (cert mismatch, revoked, unknown agent...).
+  string reject_reason = 2;
+  // Central's last synced journal seq for this agent; the agent replies with
+  // a JournalBatch when central's value is behind its own journal_seq.
+  int64 journal_seq_synced = 3;
+  // Seconds until the agent should proactively renew its certificate (0 = no).
+  int32 renew_after_seconds = 4;
+  // Server time (unix seconds) for clock-skew correction.
+  int64 server_time = 5;
+}
+
+// Heartbeat: liveness + inventory pulse + audit observability (ADR-0011).
+message Heartbeat {
+  int64 ts = 1; // agent unix seconds
+  // Inventory pulse (P1 minimal set; full collection is P2 monitoring).
+  double load1 = 2;
+  double mem_used_pct = 3;
+  double disk_used_pct = 4;
+  int64 mem_total_bytes = 5;
+  int64 disk_total_bytes = 6;
+  // Helper health (rootd).
+  bool helper_healthy = 7;
+  string helper_version = 8;
+  // Audit observability (ADR-0011 capacity protection).
+  AuditCursor audit_cursor = 9;      // agent's consumed (gen, seq) watermark
+  int64 audit_capacity_bytes = 10;   // audit dir usage
+  int64 audit_reserve_bytes = 11;    // reserve watermark
+  int64 audit_write_failures_total = 12;
+  int64 audit_dropped_events_total = 13;
+  int64 audit_truncated_generations_total = 14;
+  // Agent-side buffer水位 (rows buffered, metrics ring).
+  int64 metrics_buffered_rows = 15;
+}
+
+// AuditCursor is the rootd audit position coordinate: (generation, seq).
+message AuditCursor {
+  int64 gen = 1;
+  int64 seq = 2;
+}
+
+// RootdAuditBatch forwards rootd JSONL audit records to central
+// (<=500 records/batch; central acks with the max seq; agent advances its
+// cursor only after ack — at-least-once, dedup by source_event_id).
+message RootdAuditBatch {
+  int64 gen = 1;
+  int64 from_seq = 2;
+  repeated RootdAuditRecord records = 3;
+  // channel=reserve marks critical events from the emergency reserve.
+  string channel = 4; // "" = main audit file, "reserve" = reserve file
+}
+
+message RootdAuditRecord {
+  string event_id = 1; // uuid v7, dedup primary key
+  int64 gen = 2;
+  int64 seq = 3;
+  int64 ts = 4; // unix milliseconds
+  string op = 5;
+  string peer_uid = 6;
+  string session_id = 7;      // terminal sessions (empty otherwise)
+  string params_redacted = 8; // JSON string
+  string argv_digest = 9;
+  int64 duration_ms = 10;
+  string result = 11; // success | failed | unknown | intent | result
+  string error = 12;
+  string kind = 13; // "" op record | "intent" | "result" (two-phase) | "truncated" | ...
+  string op_id = 14; // two-phase pairing id (trunc-<gen> for truncation flow)
+}
+
+// AuditAck acknowledges a forwarded batch up to max_seq.
+message AuditAck {
+  int64 gen = 1;
+  int64 max_seq = 2;
+}
+
+// AuditLossReport: after central recovery the agent reports what was lost
+// while central was unreachable (cursor-gap method, ADR-0011 observability).
+message AuditLossReport {
+  int64 lost_from_seq = 1;
+  int64 lost_to_seq = 2;
+  int64 lost_count = 3;
+  int64 first_ts = 4; // unix seconds of first lost event (best effort)
+  int64 last_ts = 5;
+  repeated int64 truncated_gens = 6;
+  string note = 7;
+}
