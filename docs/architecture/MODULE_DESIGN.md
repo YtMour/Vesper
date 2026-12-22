@@ -32,12 +32,13 @@
 
 **依赖规则**：
 
-1. 所有业务模块 = **Central 侧 service + REST API + Agent 侧 typed ops**，经统一任务管线派发（M15）。
+1. 所有业务模块 = **Central 侧 service + REST API + Agent 侧 typed ops**，经统一任务管线派发（M15）；**唯一例外 = M11 Terminal**——D5 独立会话模型，`terminal.open` 是 root 流式 op 但不进任务状态机（无幂等键/无重试/无回滚）。
 2. M15 Tasks 依赖传输基座；M17 Audit 依赖 Central 中间件基座；两者是**横切基座**，Phase 1 就位。
 3. M1 Dashboard 是**只读聚合器**：依赖 servers/monitor/tasks/alerts 的查询 API，自身无 op。
 4. M9 Git Deploy 依赖 M7 Files（工作目录）+ M4 Compose（部署产物）+ git op。
 5. M14 Backups 依赖 M10/M5/M4 的"可备份对象"与远端存储目标；M6 SSL 被 M5 消费但可独立存在（证书管理先于站点管理）。
 6. M13 Alerts 依赖 M12 指标流 + 通知通道（settings 派生）。
+7. **root op 经 Helper**（D11/ADR-0011）：M3/M4/M7/M8/M11/M14 的 root 级 op 标 `privilege: root`，executor 透明代理给 rootd；agent 用户不进 docker 组（docker.sock 只被 rootd 访问，SECURITY_DESIGN §2）。
 
 ## 2. 模块卡片
 
@@ -100,7 +101,7 @@
 - 依赖：M2、M15、credentials。Web 管理（phpMyAdmin/Adminer 式）延后——**建议先不做**，psql/mysql CLI + 备份够用（mini-panel 的 pma/adminer 是重水区）。
 
 ### M11 Web Terminal（Phase 2）
-- **独立会话模型（D5 修订，不走任务管线）**：租约（POST leases，60s 单次消费）→ WS 握手（Origin 校验 + lease 原子消费）→ `terminal_sessions` 实体（pending→active→closing→closed）→ 五路关闭收敛（客户端/用户/idle 15min/absolute 4h/管理员 kill/agent 离线）→ close_reason + 字节计数落审计。状态机详见 ARCHITECTURE §3.4、表结构 DATABASE_DESIGN §5b。
+- **独立会话模型（D5 修订，不走任务管线）**：租约（POST leases，60s 单次消费、无续期）→ WS 握手（Origin 校验 + lease 原子消费）→ `terminal_sessions` 实体（pending→active→closing→closed）→ 五路关闭收敛（客户端主动/超时 idle 15min+absolute 4h/shell 退出/管理员 kill/agent 离线；close_reason 映射见 ARCHITECTURE §3.4）→ close_reason + 字节计数落审计。断开重连 = 新租约新会话（无接管）；PTY 清理与孤儿回收见 ARCHITECTURE §3.4。状态机详见 ARCHITECTURE §3.4、表结构 DATABASE_DESIGN §5b。
 - **链路**：浏览器 WS → Central（`terminal:exec` + server grant + 并发上限 per-user 5/per-server 20）→ Agent → **root Helper 派生 pty**（creack/pty；run_as 默认 root，Phase 4 映射系统用户）→ 终端专属 gRPC stream 桥接字节（resize/信号为控制帧）。
 - **Agent/Helper 面**：`terminal.open` 是 root **流式 op**（注册表内）但不进任务状态机；Helper 并发通道独立于变更串行通道。
 - 审计：租约签发/握手拒绝/会话开启/关闭/kill 全审（denied 也审）；**命令级录制**（Helper ringbuf 抓行）Phase 4 可选开关，默认保留 7 天。
@@ -108,9 +109,10 @@
 - 依赖：M16（独立权限码 + 可选 re-auth）、M2、Helper（rootd）。**不依赖 M15**（刻意解耦）。
 - 明确不做（P2–4）：会话重连/接管（tmux 式 resume 为 Phase 5 候选）、多路复用、录音回放 UI。
 
-### M12 Monitoring（Phase 2 基础 / Phase 4 rollup 完整）
-- **Agent**：gopsutil 采集环（30s）→ metrics.db → MetricsBatch 上报；容器/进程级指标 Phase 4。
-- **Central**：入库（批量 COPY）、rollup 作业、查询 API（粒度路由）、保留清理。
+### M12 Monitoring（Phase 1 协议+入库 / Phase 2 曲线+rollup 5m / Phase 4 完整）
+- **分阶段**（ADR-0006）：**P1** 采集协议（MetricsBatch/labels_hash/去重）+ metrics.db 缓冲 + 批量入库 + raw 日分区 48h 保留；**P2** 5m rollup + ECharts 基础曲线 + 查询路由；**P4** 1h rollup（90d）+ p95 + 进程/容器级指标（容器级经 Helper `docker.stats`）。
+- **Agent**：gopsutil 采集环（默认 30s，可配 10s）→ metrics.db → MetricsBatch 上报。
+- **Central**：入库（批量 COPY）、rollup 作业（P2 起）、查询 API（粒度路由）、保留清理。
 - **前端**：ECharts 曲线（CPU/内存/磁盘/网络/负载）、服务器详情嵌入。
 - 依赖：M2、传输基座。
 
@@ -122,6 +124,7 @@
 
 ### M14 Backups（Phase 4）
 - **两层**：① Central 自备份（PG dump + pki + config → 远端）；② 节点备份任务（对象：compose 文件/站点目录/DB dump/容器卷 tar → 本地目录 + S3 兼容远端）。
+- **存储拓扑（ADR-0015）**：`S3Compatible` 与 Central 自备份跑在 **Central 侧**；节点本地备份经 Helper 用 `LocalStorage`；节点远端备份（S3）由节点流向 **Central 中转**（节点不直连对象存储，凭据只在 Central 解密）。
 - **Storage Provider 接口（D15 修订）**：`Put/Get/List/Delete/Stat` + 能力探测（multipart/range）；实现 `LocalStorage`（目录 jail + tmp+rename 原子写）与 `S3Compatible`（MinIO/R2/B2/AWS，endpoint/path-style 可配，凭据走 credentials 库）。**接口 Phase 1 定型、LocalStorage Phase 2 落地（开发/测试）、S3 + 业务 Phase 4**。
 - **Agent ops**：`backup.{create,restore,list,verify}`（tar/zstd argv、MANIFEST + 签名——mini-panel `internal/backup/` 模式；restore 为 destructive 级，经 Helper）。
 - **前端**：备份策略（schedules 驱动）、历史、恢复向导（两步确认 + 输入目标名防误触）。

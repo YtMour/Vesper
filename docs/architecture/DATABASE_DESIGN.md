@@ -4,17 +4,15 @@
 
 ## 1. 存储分布总览
 
-```text
 PostgreSQL（Central）                      SQLite（Agent，每节点）
-├── 身份：users/roles/permissions/...      ├── vesper.db   journal、tasks(本地镜像)、
-├── 资产：servers/agents/certificates/      │            settings、resource cache、
-│        enrollments/credentials            │            inventory 缓存
-├── 任务：tasks/task_steps/task_logs/       ├── task.db     任务执行记录、step 日志、
-│        schedules                          │            idempotency 唯一索引
-├── 监控：metric_samples/rollup_5m/rollup_1h└── metrics.db  指标采样缓冲（环形保留）
-├── 告警：alert_rules/alert_events/channels
+├── 身份：users/roles/permissions/...      ├── vesper.db   身份、配置、op journal
+├── 资产：servers/agents/certificates/     │            （idempotency_key 唯一）、
+│        enrollments/credentials           │            locks、settings、inventory 缓存
+├── 任务：tasks/task_steps/task_logs/      ├── task.db     任务状态镜像、steps、
+│        schedules                         │            恢复检查点、step 日志
+├── 监控：metric_samples/rollup_5m/rollup_1h └── metrics.db  指标采样缓冲（环形）
+├── 告警：alert_rules/alert_events/channels     + upload_cursor
 └── 审计：audit_logs / settings / api_keys / sessions
-```
 
 **原则**（借 RFC-001 §6）：节点是资源真相源，Central 存管理数据 + 带 `observed_at` 的缓存副本；**不双向同步**；Central 库可丢可重建（重建 = 重拉 inventory + 历史监控/审计损失），Agent journal 是任务对账依据。
 
@@ -67,7 +65,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 - id (uuid pk)、server_id fk、agent_version、capabilities jsonb（op 清单+schema 版本）、protocol_version、status（connected/disconnected/enrolling/revoked）、started_at、last_heartbeat_at、journal_seq_last（对账锚点）、enrollment_id fk、current_cert_id fk。
 
 ### agent_certificates
-- id、agent_id fk、serial、subject、san_uri、not_before、not_after、fingerprint_sha256、**status**（issued/revoked/expired）、revoked_at、revoke_reason、issued_by（enrollment id 或轮换来源）、parent_cert_id（轮换链）。
+- id、agent_id fk、serial、subject、san_uri、not_before、not_after、fingerprint_sha256、**status**（issued / rotated / superseded / revoked / expired——rotated = 轮换重叠期旧证；superseded = re-enroll 后旧实例证，24h 宽限后自动 revoked；ADR-0002）、revoked_at、revoke_reason、issued_by（enrollment id 或轮换来源）、parent_cert_id（轮换链）。
 
 ### enrollments
 - id、`token_hash`（一次性，TTL 默认 10min）、server_hint（预期主机名）、scope jsonb（允许授予的初始权限）、created_by、expires_at、consumed_at、consumed_by_agent_id、max_uses（默认 1）。
@@ -75,14 +73,14 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 ## 4. 凭据
 
 ### credentials
-- id、name、type（`ssh_key`/`password`/`api_token`/`db_password`/`registry`/`webhook_secret`/...）、**scope**：{server_id?/project?/global}、`secret_enc`（envelope：数据密钥加密 secret，主密钥加密数据密钥）、meta jsonb（username、fingerprint 等非密部分）、rotated_at、created_by。
+- id、name、type（`ssh_key`/`password`/`api_token`/`db_password`/`registry`/`webhook_secret`/`s3`（ADR-0015，Phase 4）/...）、**scope**：{server_id?/project?/global}、`secret_enc`（envelope：数据密钥加密 secret，主密钥加密数据密钥）、meta jsonb（username、fingerprint 等非密部分）、rotated_at、created_by。
 - 使用流：任务派发时 Central 解密 → 只进 **task payload（mTLS 内）** → Agent op 参数 → 用完即弃；journal 按字段名 redact（`password`/`secret`/`key`/`token`/`passphrase` 黑名单 + op 声明追加）。
 - 主密钥：`/etc/vesper/pki/master.key`（0600）或 `VESPER_MASTER_KEY` env（KMS 留 Phase 5）。
 
 ## 5. 任务
 
 ### tasks
-- id (uuid pk)、**parent_id**（批量/父子）、type（`docker.container.restart` 等 op 名或任务族）、op、scope_server_id、**idempotency_key**（unique）、params jsonb（redacted 存储版；原文只在派发瞬间）、`status`（pending/dispatched/running/succeeded/failed/cancelled/unknown/rejected）、deadline、timeout、priority、created_by（user/api_key/cron/system）、schedule_id?、dispatched_at、started_at、finished_at、error_code、error_message、result jsonb、correlation_id（串 audit）。
+- id (uuid pk)、**parent_id**（批量/父子）、type（`docker.container.restart` 等 op 名或任务族）、op、scope_server_id、**idempotency_key**（unique）、params jsonb（redacted 存储版；原文只在派发瞬间）、`status`（pending/dispatched/running/succeeded/failed/cancelled/unknown/rejected/expired——与 ARCHITECTURE §6.1 状态机一致）、deadline、timeout、priority、created_by（user/api_key/cron/system）、schedule_id?、dispatched_at、started_at、finished_at、error_code、error_message、result jsonb、correlation_id（串 audit）。
 
 ### task_steps（可选实体，Phase 2 引入）
 - task_id fk、seq、alias、name、status、attempts、started/finished、error、rollback_of_step_id?。
@@ -104,7 +102,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 | id (uuid v7 pk)、server_id fk、user_id fk | 基础 |
 | lease_id fk | 签发它的租约（单次消费） |
 | status | pending / active / closing / closed / denied |
-| run_as | pty 运行用户（默认 agent 特权用户；Phase 4 映射系统用户） |
+| run_as | pty 运行用户（默认 root——由 Helper 派生；Phase 4 映射系统用户） |
 | opened_at、last_activity_at、expires_at | idle 15min / absolute 4h 双超时的计算依据 |
 | close_reason | user / idle / max_age / shell_exit / admin_killed / agent_offline / denied |
 | closed_by | user:id / admin kill 操作者（系统关闭为 null） |
@@ -112,18 +110,19 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 | cols、rows、capture_enabled | 终端尺寸；命令级录制开关（Phase 4） |
 | correlation_id | 串审计（租约签发/握手/开启/关闭/kill 同一 correlation） |
 
-配套 `terminal_leases`：id、server_id、user_id、token_hash、ttl（默认 60s）、consumed_at、consumed_by_session_id?、created_at。租约原子消费（`UPDATE ... WHERE consumed_at IS NULL` 判影响行数）。
+配套 `terminal_leases`：id、server_id、user_id、token_hash、ttl（默认 60s）、consumed_at、consumed_by_session_id?、correlation_id（与会话审计同流）、created_at。租约原子消费（`UPDATE ... WHERE consumed_at IS NULL` 判影响行数）；**单次消费、无续期**（ARCHITECTURE §3.4 租约语义）。
 
 ## 6. 监控与告警
 
 ### metric_samples（原始，热数据）
-- server_id、metric（`cpu.usage`/`mem.used`/`disk.<mount>.pct`/`net.rx`...）、labels jsonb（nic/mount/container?）、ts、value double。
-- **分区**：按 ts 日分区，保留 48h（可配）；`CREATE INDEX (server_id, metric, ts DESC)`。
+- server_id、metric（`cpu.usage`/`mem.used_bytes`/`disk.<mount>.pct`/`net.<nic>.rx_bytes`...；点分层级 + **单位后缀** `_bytes`/`_pct`/`_seconds`，ARCHITECTURE §7.1）、labels jsonb（nic/mount/container?）、**labels_hash 生成列**、ts、value double。
+- **分区**：按 ts 日分区，保留 48h（可配）；`CREATE INDEX (server_id, metric, ts DESC)`；**唯一索引** `(server_id, metric, labels_hash, ts)` + `ON CONFLICT DO NOTHING`——MetricsBatch 重传天然幂等。
 - 写入：批量 COPY（agent MetricsBatch 一次几百行）。
 
 ### metric_rollup_5m / metric_rollup_1h
 - server_id、metric、labels、bucket ts、avg/min/max/p95?、count。保留 7d / 90d。rollup 作业（Central ticker）从原始/上一层聚合。
 - 查询路由：range ≤ 6h → 原始；≤ 7d → 5m；否则 1h。
+- **分阶段**（ADR-0006）：**P1** 只建 raw 日分区 + 48h 清理（rollup 表不建）；**P2** 5m rollup（随 Dashboard 曲线）；**P4** 1h rollup + p95。
 
 ### alert_rules
 - id、name、severity（info/warn/critical）、condition jsonb（metric/op/阈值/窗口/持续）、scope（server_id?/group_id?/global）、enabled、silence_until、created_by。
@@ -138,7 +137,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 ## 7. 审计与设置
 
 ### audit_logs
-- id (bigserial 或 uuid v7)、ts、**actor**：{type: user/api_key/agent/system, id, name}、actor_ip、source（web/api/cron/agent）、server_id?、action（op 名或 `container.restart` 风格）、target jsonb（资源 id/路径）、**params_redacted jsonb**、result（success/denied/error）、error?、duration_ms、correlation_id（= task correlation）、prev_hash/hash（**可选哈希链**，防篡改，Phase 5 评估）。
+- id（uuid v7，D14 全表统一）、ts、**actor**：{type: user/api_key/agent/system, id, name}、actor_ip、source（web/api/cron/agent）、server_id?、action（op 名或 `container.restart` 风格）、target jsonb（资源 id/路径）、**params_redacted jsonb**、result（success/denied/error）、error?、duration_ms、correlation_id（= task correlation）、prev_hash/hash（**可选哈希链**，防篡改，Phase 5 评估）。
 - 按月分区；保留策略可配（默认 180d 热 + 导出归档）。
 
 ### settings
@@ -151,16 +150,22 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 |---|---|
 | meta | schema_version、agent_id、server_fingerprint、journal_seq 游标 |
 | journal | id、**idempotency_key UNIQUE**、op、params_redacted、task_id、state（received/running/succeeded/failed/cancelled）、steps jsonb、started/finished、error |
-| tasks_local | 任务本地镜像（Central 下发 + 本地 cron 触发） |
 | locks | 运行期锁表（进程内 map 为主，崩溃恢复参考） |
 | settings | 本地覆盖（采样间隔等） |
 | inventory_cache | 资源快照缓存（容器/站点列表等，带 observed_at）——Phase 3 起 |
 
 ### task.db
-- task_records（同 journal 语义的执行记录）、task_log_lines（task_id、seq、line，环形清理：总量上限 + TTL）。
+| 表 | 说明 |
+|---|---|
+| task_records | 任务状态本地镜像（Central 下发 + 本地触发；task_id、status、idempotency_key、started/finished、error） |
+| task_steps | SubTask 步骤记录（task_id、seq、status、attempts、rollback_of?） |
+| recovery_checkpoint | journal_seq 对账位点、reconcile 状态 |
+| task_log_lines | task_id、seq、line，环形清理：总量上限 + TTL |
+
+> **与 journal 的边界**：journal（vesper.db）是 **op 级**执行/幂等记录（idempotency_key 唯一锚点）；task.db 是**任务级**状态镜像、步骤与恢复检查点。task.db 损坏 → 向 Central 全量任务对账（§8.4）。
 
 ### metrics.db
-- samples（metric、labels、ts、value；**环形保留**：默认 24h 或 50 万行先到先删）、upload_cursor（已上报位点，断网续传）。
+- samples（metric、labels、ts、value；**环形保留**：默认 50 万行或 256MB 或 24h 先到先删）、upload_cursor（已上报位点，断网续传）。
 
 > Agent 三库各开独立连接，写锁互不干扰——1Panel `agent/init/db/db.go` 五库分域的收敛版。
 
@@ -239,6 +244,10 @@ erDiagram
     users ||--o{ audit_logs : "actor"
     servers ||--o{ audit_logs : "target"
     tasks ||--o| audit_logs : "correlation_id"
+
+    users ||--o{ terminal_sessions : ""
+    servers ||--o{ terminal_sessions : ""
+    terminal_leases ||--o| terminal_sessions : "单次消费"
 ```
 
 ## 10. 待确认项

@@ -22,6 +22,7 @@ Vesper（维斯珀）是一个自托管的多服务器 Linux 基础设施管理�
 | [docs/architecture/SECURITY_DESIGN.md](docs/architecture/SECURITY_DESIGN.md) | Agent 权限、mTLS、凭据、审计等安全设计 |
 | [docs/architecture/DIRECTORY_STRUCTURE.md](docs/architecture/DIRECTORY_STRUCTURE.md) | Monorepo 目录结构与职责 |
 | [AGENTS.md](AGENTS.md) | 协作约定（给 AI / 开发者） |
+| [docs/decisions/](docs/decisions/) | ADR-0001–0015 架构决策记录（Proposed，待签核）+ 索引 |
 
 ## 仓库布局（速览）
 
