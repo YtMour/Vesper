@@ -6,3 +6,8 @@
 # ── 参考项目研究材料（与 vendor/ 配套的本地研究文档，不入版本库）──
 # mini-panel / 1Panel 源码级分析；其余文档内的 vendor 路径引用是证据标注，照常提交
 /docs/architecture/REFERENCE_ANALYSIS.md
+# ── Go 构建产物（go build ./... 落盘 exe / bin 目录）──
+*.exe
+backend/central/vesper-central
+backend/agent/vesper-agent
+/bin/
