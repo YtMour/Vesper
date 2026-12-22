@@ -28,7 +28,7 @@ LATENCY=0
 WINDOW=5
 SERVER_ID="${VESPER_SERVER_ID:-}"
 REST="${VESPER_REST:-http://127.0.0.1:8080}"
-AUDIT_DIR="${VESPER_AUDIT_DIR:-/var/lib/vesper/agent/rootd-audit}"
+AUDIT_DIR="${VESPER_AUDIT_DIR:-/var/lib/vesper/rootd/audit}"
 PG_CONTAINER="${VESPER_PG_CONTAINER:-vesper-postgres-1}"
 CENTRAL_CONTAINER="${VESPER_CENTRAL_CONTAINER:-vesper-central-1}"
 
