@@ -60,6 +60,24 @@
 - `ghost.op` → 400 `taskengine: unknown op`
 - agent 侧：vesper.db journal 行 + task.db 镜像 + idempotency 表（单测覆盖回环）
 
+**Phase 1 验收对照（2026-12-23 收口，证据 = 测试/活体/实测）**：
+
+| # | 验收项 | 证据 | 状态 |
+|---|---|---|---|
+| ① | 2 台真机 enroll + 杀 Central 重连任务状态正确 | reconcile/journal 续传集成测试（fake agent）+ 开发机真 agent 断连重连 | 机制 ✓；**双真机待 linux 复测** |
+| ② | 重复派发同 idempotency_key 不二次执行 | 集成测试（replayed 同 ID）+ 活体冒烟 | ✓ |
+| ③ | revoked 证书拒连 | `TestControlPlaneReconnectAndRevokedCert`（reject `cert_revoked`） | ✓ |
+| ④ | 每个写操作有审计 | REST 审计中间件（活体：post.servers / patch.servers/:id / post.tasks）+ rootd JSONL 尾流 + 任务结果审计 | ✓ |
+| ⑤ | agent idle RSS ≤ 30MB | 实测 **24.4 MB**（windows，心跳 3s + metrics 2s；linux 基线更低） | ✓ |
+| ⑥ | enrollment token 重放被拒 | 集成测试（consume + uses 上限） | ✓ |
+| ⑦ | E2E：登录→加机器→跑任务→查审计 全绿 | `scripts/e2e-journey.sh` **PASSED**（windows/MSYS，同脚本门 CI） | ✓ |
+| ⑧ | 低权主进程 + root canary 经 Helper UDS + 伪 uid 拒 + rootd 挂快失败 | canary.whoami 经 UDS 活体 ✓ + SO_PEERCRED 白名单单测 + helper_unavailable 快失败单测 | 机制 ✓；**linux 伪 uid/双 uid 待真机复测** |
+| ⑨ | metrics 批量入库 + 断网续传 + 去重 | chunk 10：批量接收 + agent 缓冲环 + server_id+metric+labels_hash+ts 去重 + 48h 保留 | ✓ |
+| ⑬ | UDS/socket 权限（0660 sock + 0750 目录 + vesper-agent 组） | install-agent.sh + rootd.Run chmod 落盘 | 部署级 ✓；**真机组成员待复测** |
+| ⑭ | 容量保护（审计 reserve） | 1MB reserve → `audit_capacity` reject + 心跳容量字段（单测） | ✓ |
+
+**待真机复测清单**（Phase 1 收口前在 linux×2 跑一遍）：① 双机 + 杀 central；⑧ SO_PEERCRED 伪 uid 拒绝 + rootd 独立 root 用户；⑬ RuntimeDirectory 组权限。脚本即 `scripts/e2e-journey.sh` + `deploy/docker/docker-compose.yml` + install-agent.sh。
+
 > 待确认: 验收 ①「杀 Central 重连任务状态正确」目前只验证到断线重连+revoked 拒绝（集成测试），**任务进行中杀 Central** 的 reconcile 路径要靠 metrics/journal 重发联测覆盖——排进 ⑬⑭ 前的补测。
 
 > 待确认: rootd 白名单的 windows 降级——SO_PEERCRED 是 linux 内核特性，windows 开发机回退到 socket 属主进程身份（`peer_other.go`，冒烟里 peer_uid 是 SID 串）；生产 linux systemd 走 `peer_linux.go` 的真 ucred。验收 ⑧「伪 uid 调用被拒」要在 linux 真机上用双 uid 复测。
