@@ -45,7 +45,12 @@ func main() {
 		return
 	}
 
+	// D11: vesper-rootd is an alias copy of the agent binary — argv[0]
+	// basename picks the root-serve mode; an explicit subcommand wins.
 	mode := "serve"
+	if filepath.Base(os.Args[0]) == "vesper-rootd" {
+		mode = "root-serve"
+	}
 	if flag.NArg() > 0 {
 		mode = flag.Arg(0)
 	}

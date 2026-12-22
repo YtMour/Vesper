@@ -63,8 +63,11 @@ func Load() (Config, error) {
 	c.CentralCAFile = envStr("VESPER_AGENT_CENTRAL_CA", c.CentralCAFile)
 	c.CertFile = envStr("VESPER_AGENT_CERT", c.CertFile)
 	c.KeyFile = envStr("VESPER_AGENT_KEY", c.KeyFile)
-	c.RootdSock = envStr("VESPER_AGENT_ROOTD_SOCK", c.RootdSock)
-	c.RootdAuditDir = envStr("VESPER_AGENT_ROOTD_AUDIT_DIR", c.RootdAuditDir)
+	// rootd fields accept both namings: VESPER_AGENT_ROOTD_* (agent.env,
+	// serve mode) wins; VESPER_ROOTD_* (rootd.env, the rootd process
+	// itself) is the fallback — D11 keeps one binary with two env files.
+	c.RootdSock = envStr("VESPER_AGENT_ROOTD_SOCK", envStr("VESPER_ROOTD_SOCK", c.RootdSock))
+	c.RootdAuditDir = envStr("VESPER_AGENT_ROOTD_AUDIT_DIR", envStr("VESPER_ROOTD_AUDIT_DIR", c.RootdAuditDir))
 
 	var err error
 	if c.HeartbeatInterval, err = envDur("VESPER_AGENT_HEARTBEAT_INTERVAL", c.HeartbeatInterval); err != nil {

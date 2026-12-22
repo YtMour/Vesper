@@ -14,3 +14,6 @@ backend/agent/vesper-agent
 
 # Smoke test artifacts (local only: binaries, PKI, agent data dirs)
 .smoke/
+
+# E2E journey artifacts
+.e2e/
