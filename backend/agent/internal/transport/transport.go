@@ -82,6 +82,8 @@ type Transport struct {
 	OnDispatch func(ctx context.Context, task *vespercv1.DispatchTask)
 	// OnCancel handles a task cancellation (nil = log only).
 	OnCancel func(task *vespercv1.CancelTask)
+	// OnMetricsAck routes a MetricsAck to the metrics flusher (nil = ignore).
+	OnMetricsAck func(batchSeq int64, accepted bool, errMsg string)
 	// Inventory feeds heartbeat fields (nil = zeros; metrics commit fills).
 	Inventory func() (load1, memUsedPct, diskUsedPct float64, memTotal, diskTotal int64)
 	// HelperState feeds heartbeat/helper fields (nil = unhealthy/unknown).
@@ -259,8 +261,12 @@ func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64
 			} else {
 				slog.Info("cancel (no engine)", "task_id", p.Cancel.GetTaskId(), "actor", p.Cancel.GetActor())
 			}
-		case *vespercv1.CentralMessage_MetricsAck, *vespercv1.CentralMessage_AuditAck:
-			// Cursor advancement lands with the metrics/audit commits.
+		case *vespercv1.CentralMessage_MetricsAck:
+			if t.OnMetricsAck != nil {
+				t.OnMetricsAck(p.MetricsAck.GetBatchSeq(), p.MetricsAck.GetAccepted(), p.MetricsAck.GetError())
+			}
+		case *vespercv1.CentralMessage_AuditAck:
+			// Audit ack is informational in P1 (cursor advances locally).
 		case *vespercv1.CentralMessage_HelloAck:
 			// Re-ack on a live stream: ignore.
 		}

@@ -27,6 +27,7 @@ import (
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/central/internal/controlplane"
 	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/metricsingest"
 	"github.com/vesper/vesper/backend/central/internal/pki"
 	"github.com/vesper/vesper/backend/central/internal/taskengine"
 )
@@ -305,13 +306,57 @@ func TestControlPlaneMetricsAckAuditBatchDedup(t *testing.T) {
 	st := e.newStream(t, ctx, testAgentID)
 	recvWithTimeout(t, st, 10*time.Second) // HelloAck
 
-	// MetricsBatch -> MetricsAck.
+	// MetricsBatch -> ingest into metric_samples -> MetricsAck.
+	e.cp.SetMetrics(metricsingest.New(e.d))
+	nowMS := time.Now().UnixMilli()
+	samples := []*vespercv1.MetricSample{
+		{Metric: "mem.used_pct", Ts: nowMS, Value: 42.5, Labels: map[string]string{"zone": "a"}},
+		{Metric: "disk.used_pct", Ts: nowMS, Value: 7.2, Labels: map[string]string{"path": "/"}},
+	}
 	st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_MetricsBatch{
-		MetricsBatch: &vespercv1.MetricsBatch{BatchSeq: 9, Samples: []*vespercv1.MetricSample{{}}},
+		MetricsBatch: &vespercv1.MetricsBatch{BatchSeq: 9, Samples: samples, WindowStartTs: 1, WindowEndTs: 2},
 	}})
 	msg := recvWithTimeout(t, st, 5*time.Second)
 	if msg.GetMetricsAck().GetBatchSeq() != 9 || !msg.GetMetricsAck().GetAccepted() {
 		t.Errorf("metrics ack: %+v", msg.GetPayload())
+	}
+	waitForDB(t, func() bool {
+		var n int64
+		e.d.Model(&db.MetricSample{}).Count(&n)
+		return n == 2
+	})
+	var rows []db.MetricSample
+	e.d.Where("server_id = ?", e.serverID).
+		Order("metric ASC").Find(&rows)
+	if len(rows) != 2 || rows[0].Metric != "disk.used_pct" || rows[1].Metric != "mem.used_pct" {
+		t.Errorf("rows: %+v", rows)
+	}
+	if rows[0].LabelsHash == "" || rows[0].LabelsHash == rows[1].LabelsHash {
+		t.Error("labels hash missing or collides")
+	}
+
+	// Replay the same batch -> dedup, still 2 rows.
+	st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_MetricsBatch{
+		MetricsBatch: &vespercv1.MetricsBatch{BatchSeq: 9, Samples: samples},
+	}})
+	recvWithTimeout(t, st, 5*time.Second)
+	time.Sleep(300 * time.Millisecond)
+	var mn int64
+	e.d.Model(&db.MetricSample{}).Count(&mn)
+	if mn != 2 {
+		t.Errorf("metrics dedup failed: %d rows", mn)
+	}
+
+	// Retention sweep: backdate one row past 48h, sweep, expect the fresh
+	// row to survive.
+	e.d.Exec(`UPDATE metric_samples SET ts = 1 WHERE metric = ?`, "disk.used_pct")
+	ing := metricsingest.New(e.d) // default 48h retention
+	if _, err := ing.Sweep(ctx); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	e.d.Model(&db.MetricSample{}).Count(&mn)
+	if mn != 1 {
+		t.Errorf("sweep left %d rows", mn)
 	}
 
 	// RootdAuditBatch: 2 records -> 2 rows + AuditAck(max_seq).

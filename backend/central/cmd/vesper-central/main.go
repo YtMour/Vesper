@@ -18,12 +18,14 @@ import (
 	"os/signal"
 	"runtime"
 	"syscall"
+	"time"
 
 	"github.com/vesper/vesper/backend/central/internal/config"
 	"github.com/vesper/vesper/backend/central/internal/controlplane"
 	"github.com/vesper/vesper/backend/central/internal/db"
 	"github.com/vesper/vesper/backend/central/internal/enrollment"
 	"github.com/vesper/vesper/backend/central/internal/grpcsrv"
+	"github.com/vesper/vesper/backend/central/internal/metricsingest"
 	"github.com/vesper/vesper/backend/central/internal/pki"
 	"github.com/vesper/vesper/backend/central/internal/server"
 	"github.com/vesper/vesper/backend/central/internal/taskengine"
@@ -87,6 +89,11 @@ func run() error {
 	taskEng := taskengine.New(d, reg)
 	cpSvc.SetTaskHandler(taskEng)
 
+	// Metrics ingest (ADR-0006 P1): batch insert + retention sweep.
+	metricsIng := metricsingest.New(d)
+	metricsIng.Retention = cfg.MetricsRetention
+	cpSvc.SetMetrics(metricsIng)
+
 	// gRPC: enrollment + control plane; AgentService enforces mTLS peer certs.
 	grpcSrv, err := grpcsrv.New(cfg.PKIDir, ca, enrollSvc, cpSvc)
 	if err != nil {
@@ -110,6 +117,18 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	taskEng.StartSweeper(ctx)
+	go func() {
+		tick := time.NewTicker(time.Hour)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				metricsIng.Sweep(ctx)
+			}
+		}
+	}()
 
 	errCh := make(chan error, 1)
 	go func() {
