@@ -193,6 +193,8 @@ ADR 全部确认 → Phase 1 开工。
 | ae8a7f5 | agent serve-mode op 注册表补 canary.mark |
 | f2ed8e9 | **物理预分配** + F2/F3 容量测试套件（检查点式并发测试 + 序列化锁语义钉死） |
 | 726dd41 | revoke REST 端点 + session_id 审计链传导 + peerprobe raw-params |
+| ef8bfb3 | rootd standalone 入口读 admission quota（F2 64KB 盘静默失效坑，review #15） |
+| e667423 | **central jsonb params wrap + 逐条兜底**（E3 实弹抓出 22P02 整批陪葬 8 条） |
 
 ### 8.3 Follow-up markers（P2 承接，验收期发现不扩scope）
 
@@ -206,6 +208,8 @@ ADR 全部确认 → Phase 1 开工。
 | 6 | s.mu 全局锁跨执行（P1 lock key 语义，粗于 per-op key；拒绝路径在 handler 运行期间排队） | F3 测试钉死 |
 | 7 | E4 netns+veth 变体（tc/iptables 已覆盖） | E 任务书 |
 | 8 | 终端 orphan PTY 回填（P1 lanes_unsupported，PTY 是 P2 Helper 派生） | E2 |
+| 9 | E3 窗口 8 条回填（游标回拨 seq 274 → tailer 重发 → ON CONFLICT 吸重复；rootd 本地 JSONL 可查） | E3 22P02 |
+| 10 | E4 transport error 日志捕获窗（恢复以 REST connected + 三件套为证；断流日志滚过未截） | E4 |
 
 ### 8.4 Phase 2 入口条件
 
