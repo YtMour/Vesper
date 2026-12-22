@@ -28,7 +28,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/vesper
+ReadWritePaths=/var/lib/vesper /run/vesper
 # NOTE: no empty CapabilityBoundingSet here (unlike the agent unit):
 # /var/lib/vesper is vesper-agent-owned 0750 and the socket handoff
 # chgrp's root.sock, so rootd needs CAP_DAC_OVERRIDE + CAP_CHOWN.
