@@ -26,16 +26,16 @@
 | 路径 | Owner:Group | Mode | 说明 |
 |---|---|---|---|
 | `/etc/vesper/` | root:root | 0755 | env 文件目录（agent.env / rootd.env） |
-| `/etc/vesper/agent.env` | root:root | 0644 | `VESPER_AGENT_*` |
-| `/etc/vesper/rootd.env` | root:root | 0644 | `VESPER_ROOTD_*`（含 ALLOWED_UIDS） |
-| `/usr/local/bin/vesper-agent` | root:root | 0755 | 低权限主进程 |
-| `/usr/local/bin/vesper-rootd` | root:root | 0755 | root Helper（同一二进制的别名副本，D11） |
+| `/etc/vesper/agent.env` | root:vesper-agent | **0640** | `VESPER_AGENT_*`（installer chmod 0640 + chown） |
+| `/etc/vesper/rootd.env` | root:root | **0600** | `VESPER_ROOTD_*`（含 ALLOWED_UIDS） |
+| `/usr/local/bin/vesper-agent` | root:root | 0755 | 低权限主进程（`root-serve` 子命令同体 Helper，D11） |
+| `/usr/local/bin/vesper-rootd` | root:root | 0755 | root Helper 独立入口（`cmd/vesper-rootd`） |
 | `/run/vesper/` | root:vesper-agent | 0750 | UDS 目录（tmpfiles.d 开机重建） |
 | `/run/vesper/root.sock` | root:vesper-agent | **0660** | rootd 创建后由 unit ExecStartPost chgrp/chmod |
 | `/var/lib/vesper/` | vesper-agent:vesper-agent | 0750 | agent 数据根（SQLite、journal、certs） |
-| `/var/lib/vesper/agent/rootd-audit/` | vesper-agent:vesper-agent | 0750 | rootd 审计 gen 文件目录 |
-| `…/rootd-audit/.reserve/` | vesper-agent:vesper-agent | **0700** | ADR-0011 物理预留（events.jsonl 0600） |
-| `/var/lib/vesper/agent/rootd-audit/canary-marks.jsonl` | vesper-agent:vesper-agent | 0640 | canary.mark 写标记 |
+| `/var/lib/vesper/rootd/audit/` | **root:vesper-agent** | **2750** | rootd 审计 gen 文件目录（rootd 是 root 进程，single-writer；setgid 让 tailer 组可读） |
+| `…/rootd/audit/.reserve/` | root:vesper-agent | **0700** | ADR-0011 物理预留（events.jsonl 0600） |
+| `/var/lib/vesper/rootd/audit/canary-marks.jsonl` | root:vesper-agent | 0640 | canary.mark 写标记 |
 | `./data/central/`（宿主，bind mount） | uid 100 | — | central 容器数据（PKI 等）；**注意卷权限坑 §7.3** |
 
 用户/组（验收机实测）：`vesper-agent` uid=997 gid=988；root 0:0；nobody 65534（C2 非法 peer 测试用）。
@@ -110,26 +110,29 @@ docker exec vesper-postgres-1 psql -U vesper -d vesper -c "\dt" | head
 
 ### 5.2 env 文件
 
-`/etc/vesper/agent.env`：
+`/etc/vesper/agent.env`（照抄 installer heredoc，7 个变量；DATA_DIR 写错会复现「enroll 落错目录」坑）：
 
 ```bash
-VESPER_AGENT_DATA_DIR=/var/lib/vesper/agent
+VESPER_AGENT_DATA_DIR=/var/lib/vesper
 VESPER_AGENT_CENTRAL_ADDR=147.125.241.159:8443
 VESPER_AGENT_ROOTD_SOCK=/run/vesper/root.sock
-VESPER_AGENT_ROOTD_AUDIT_DIR=/var/lib/vesper/agent/rootd-audit
+VESPER_AGENT_ROOTD_AUDIT_DIR=/var/lib/vesper/rootd/audit
+VESPER_AGENT_HEARTBEAT_INTERVAL=15s
+VESPER_AGENT_METRICS_INTERVAL=15s
+VESPER_AGENT_METRICS_BATCH_INTERVAL=30s
 ```
 
 `/etc/vesper/rootd.env`：
 
 ```bash
 VESPER_ROOTD_SOCK=/run/vesper/root.sock
-VESPER_ROOTD_AUDIT_DIR=/var/lib/vesper/agent/rootd-audit
+VESPER_ROOTD_AUDIT_DIR=/var/lib/vesper/rootd/audit
 VESPER_ROOTD_ALLOWED_UIDS=0:0,997:988     # root + agent uid:gid（SO_PEERCRED 白名单）
 # VESPER_ROOTD_ADMISSION_QUOTA=536870912  # 可选，默认 512MB
 # VESPER_ROOTD_ALLOW_NONROOT=1            # CI/e2e 逃生舱（uid 1001 等）
 ```
 
-> ALLOWED_UIDS 的 gid 部分就是 vesper-agent 的 gid——换机器部署时 `id vesper-agent` 复核后改这里，否则 agent 全被 peer_denied。
+> ALLOWED_UIDS 的 gid 部分就是 vesper-agent 的 gid——换机器部署时 `id vesper-agent` 复核后改这里，否则 agent 全被 peer_denied。**注意**：ALLOWED_UIDS 留空 = **any**（standalone 入口语义），installer 显式写白名单；ADMISSION_QUOTA 在 standalone 入口与 root-serve 都读（ef8bfb3 起 standalone 也读）。
 
 ## 6. systemd unit 详解
 
@@ -150,7 +153,7 @@ VESPER_ROOTD_ALLOWED_UIDS=0:0,997:988     # root + agent uid:gid（SO_PEERCRED �
 | 指令 | 为什么 |
 |---|---|
 | `User=vesper-agent` + `CapabilityBoundingSet=` | 低权限主进程，零 capability |
-| `Wants=vesper-rootd.service`（非 Requires） | rootd 缺席时 agent **优雅降级**：helper_unavailable reject + `helper_healthy=false` 心跳上报 |
+| `Wants=vesper-rootd.service`（非 Requires） | rootd 缺席时 agent **优雅降级**：helper client lazy dial，任务级 `rootdclient: invoke …: Unavailable` 收敛 failed（`helper_unavailable` reject + `helper_healthy=false` 心跳是代码机制——VPS 窗口内未观察到字面翻转，phaseB open issue #1） |
 | `ReadWritePaths=/var/lib/vesper` | 数据根唯一写路径 |
 | `After=vesper-rootd.service` | 启动顺序（socket 先于 agent 不强制，agent 有重连） |
 
@@ -174,7 +177,7 @@ d /run/vesper 0750 root vesper-agent -
 audit dir 若带 setgid（2750），MkdirAll 创建的 `.reserve/` 继承 setgid → `drwx--S---`。**修**：NewReserveWriter 在 MkdirAll 后无条件 `os.Chmod(dir, 0o700)`（b85b4dc）+ 测试种 2750 父目录。
 
 ### 7.3 Docker 卷 root:root vs uid 100
-central 容器内 uid=100，named volume 首挂是 root:root 0755 → central 写不进 PKI → crash-loop。**修**：bind mount `./data/central`（宿主 chown 100:100）+ Dockerfile chown。
+central 容器内 uid=100（vesper:vesper，Dockerfile `USER vesper`），named volume 首挂是 root:root 0755 → central 写不进 PKI → crash-loop。**修**：bind mount `./data/central`（宿主 `chown 100:101`——容器内 vesper 的 uid:gid）+ Dockerfile chown。
 
 ### 7.4 MSYS 三连
 - CRLF：unit/sh/env 文件 `\r` → systemd/bash 解析炸。安装器有 guard；上传后 `tr -d '\r'` 或 git `core.autocrlf=input`。
@@ -195,11 +198,17 @@ Agent:   证书落 data dir → mTLS 双向认证 → 控制平面流
 
 - **重连身份**：同证书同 agent_id，reconnect 替换旧流（新替旧）。
 - **重 enroll**：旧 cert → `superseded`，新 cert `issued`。**注意**：supersede 不 evict 活流（旧连接直到断才失效——follow-up marker）。
-- **撤销**（726dd41 起有 REST）：
+- **撤销**（726dd41 起有 REST；**认证是 session cookie + CSRF，REST 无 Bearer**——authsvc/middleware.go 只认 `vesper_session` cookie）：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/v1/agents/<agent-id>/revoke-cert \
-  -H "Authorization: Bearer <token>" -d '{"reason":"compromised"}'
+# 1. login 拿 session cookie + CSRF token
+curl -s -c /tmp/vesper-cookie -X POST http://127.0.0.1:8080/api/v1/auth/login \
+  -d '{"email":"admin@vesper.local","password":"<admin-pw>"}'
+CSRF=<login 响应 JSON 的 csrfToken 字段>
+# 2. 撤销（cookie + X-CSRF-Token）
+curl -s -b /tmp/vesper-cookie -H "X-CSRF-Token: $CSRF" \
+  -X POST http://127.0.0.1:8080/api/v1/agents/<agent-id>/revoke-cert \
+  -d '{"reason":"compromised"}'
 # WHERE status IN (issued|rotated|superseded) —— superseded 的 current cert
 # 也能撤（Phase C 的 UPDATE 0 教训）
 # 下次 hello → cert_revoked ack → agent 进 backoff
@@ -212,8 +221,8 @@ curl -X POST http://127.0.0.1:8080/api/v1/agents/<agent-id>/revoke-cert \
 ```bash
 # 1. central 健康
 curl -s http://127.0.0.1:8080/healthz | jq .status                    # "ok"
-# 2. agent 连上
-curl -s -H "Authorization: Bearer $T" http://127.0.0.1:8080/api/v1/agents | jq '.items[0].last_heartbeat_at'
+# 2. agent 连上（session cookie + CSRF，REST 无 Bearer）
+curl -s -b /tmp/vesper-cookie http://127.0.0.1:8080/api/v1/agents | jq '.items[0].last_heartbeat_at'
 # 3. rootd socket 权限
 stat -c '%A %U:%G %n' /run/vesper /run/vesper/root.sock               # drwxr-x--- root:vesper-agent / srw-rw---- root:vesper-agent
 # 4. SO_PEERCRED 白名单
@@ -221,8 +230,8 @@ stat -c '%A %U:%G %n' /run/vesper /run/vesper/root.sock               # drwxr-x-
 sudo -u vesper-agent ./peerprobe -op canary.whoami                     # exit 0（997:988）
 sudo -u nobody ./peerprobe -op canary.whoami                           # EACCES（文件层）
 # 5. 物理预留（F1）
-stat -c %s /var/lib/vesper/agent/rootd-audit/.reserve/events.jsonl     # 1048576
-stat -c '%A' /var/lib/vesper/agent/rootd-audit/.reserve                # drwx------
+stat -c %s /var/lib/vesper/rootd/audit/.reserve/events.jsonl     # 1048576
+stat -c '%A' /var/lib/vesper/rootd/audit/.reserve                # drwx------
 # 6. 全链任务（D）
 curl -X POST .../api/v1/tasks -d '{"scope_server_id":"...","op":"canary.mark","params":{"note":"deploy-check"},"correlation_id":"deploy-check"}'
 #    → rootd audit intent/result 对 + mark 文件 +1 行 + session_id=deploy-check

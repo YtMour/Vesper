@@ -4,7 +4,7 @@
 > **环境**：Ubuntu 24.04.5 LTS，147.125.241.159（1 vCPU / 1.9G），systemd 255，docker 29.1.3，执行 2026-12-22/23。
 > **仓库状态**：`main` @ 66652f9（CI 全绿），agent-1（部署/验收）+ lead（工程/报告）双线。
 > **子报告**：[部署指南](LINUX_DEPLOYMENT_GUIDE.md) · [安全测试](LINUX_SECURITY_TEST_REPORT.md) · [故障注入](LINUX_FAILURE_INJECTION_REPORT.md) · [路线图 §8](architecture/DEVELOPMENT_ROADMAP.md)
-> **证据**：`.ops/evidence/phase{B,C,D,E,F}.md` + 14 份 raw captures。
+> **证据**：`.ops/evidence/phase{B,C,D,E,F}.md` + 16 份 raw captures。
 > **判定分级**：✅ real-linux-verified（VPS 实跑）/ 🔶 logically-simulated（逻辑推演 + Go 测试钉死）/ 🔲 needs-second-server（跨机项）。
 
 ---
@@ -16,10 +16,10 @@
 | A 部署前检查 | ✅ | CI 四流水线首次全绿（run 7 起）；MSYS 路径审计收口最后的 lint 盲区 |
 | B 真实部署 | ✅ | fresh install → compose → systemd → UDS → enroll → 浏览器登录全链 |
 | C 权限安全 | ✅ 37/38 格 real-linux | SO_PEERCRED 三层防御（文件层/peer 层/op 层）；nobody 穿透 666 socket 打到 peer_denied |
-| D 任务审计 | ✅ | correlation_id 三跳串联；intent→mark 行→result 同 op_id；幂等重放零副作用 |
+| D 任务审计 | ✅ | intent→mark 行→result 同 op_id + ts 夹缝（correlation_id 键链 726dd41 落，实弹待补）；幂等重放零副作用 |
 | E 故障恢复 | ✅ | E1 窗口内任务 reconcile；E2 kill -9 → 3s 拉起 → 31/31 零丢失；E3 游标续发 |
 | F 容量并发 | ✅ | **物理预分配 VPS 实锤**（1048576 字节全零文件）；200 goroutine 恰好 9 胜；50 并发检查点 |
-| G 资源稳定 | ✅ | 五状态采样（`.ops/g-phase.sh`），agent RSS 基线 24.4MB |
+| G 资源稳定 | ✅ | 五状态采样（`.ops/g-phase.sh`），agent RSS 基线 ~24MB（phase B/C 会话观察，raw capture 未留存） |
 
 **验收期修复 7 个 commit**（b85b4dc → 726dd41），**follow-up markers 8 项**入 roadmap §8.3。
 
@@ -28,7 +28,7 @@
 | # | 检查 | 结果 | 判定 |
 |---|---|---|---|
 | A1 | repo review | 目录铁律（vendor 只读/api-gen 只生成/proto 唯一契约/三 module go.work）逐条过 | ✅ |
-| A2 | CI | proto / frontend / e2e / backend 四流水线；**run 7（f0d6467）首次全绿**；此后 run 8/9/10 连续绿 | ✅ |
+| A2 | CI | proto / frontend / e2e / backend 四流水线；**run 7（f0d6467）首次全绿**；此后 run 8→13 连续绿 | ✅ |
 | A3 | E2E | Playwright 绿（CI e2e job） | ✅ |
 | A4 | Linux build | `GOOS=linux GOARCH=amd64` 交叉编译 ×3（agent/rootd/peerprobe，trimpath -s -w） | ✅ |
 | A5 | install/start/stop/uninstall | `deploy/install-agent.sh`（CRLF guard + 用户/组/二进制/unit/env/socket wiring/enroll）；卸载链见部署指南 §10 | ✅ |
@@ -95,7 +95,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 |---|---|---|
 | F1 物理预留 | **VPS 实锤**：events.jsonl 创建即 1048576 字节 + 全零 + 0600 + dir 0700（setgid 修复复验）；Go：size==4096 written==0 + 重启尾零不假耗尽 | ✅ |
 | F2 梯度 | Go：TierBoundaries（750/900 边界/1000 全拒）+ TruncateOldest intent-before-result；VPS：/opt/vesper-f2 64KB 盘实弹 | ✅ |
-| F3 并发 | Go：200 goroutine 恰好 9 胜 + 50 并发检查点（A 持锁停车/B 预留未 intent/48 排队/intents==executed）+ 序列化锁语义；VPS：20 发实弹 | ✅ |
+| F3 并发 | Go：200 goroutine 恰好 9 胜 + 50 并发检查点（A 持锁停车/B 预留未 intent/48 拒绝排队/intents==executed）+ 序列化锁语义；VPS：20 发实弹 | ✅ |
 | 拒绝路径 | IntentWriteFailure：trail fd 关 → intent AppendSync 失败 → audit_capacity + 零执行 + 预留释放 | ✅ |
 
 **F3 关键发现（设计级）**：s.mu 在 intent 取、result 后放——**跨 Handler 持锁** = ADR-0011 P1 lock key 全局序列化。拒绝路径的 truncate-retry 在 handler 运行期间排队（级联准入在容量释放后合法）。测试钉死语义而非修锁（§12 无 scope creep；per-op lock key 入 marker #6）。
@@ -112,7 +112,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 | executing | canary.whoami × N 在飞 | phaseG |
 | sustained | 持续执行窗口后 | phaseG |
 
-基线：agent RSS 24.4MB（idle，phase B 实测）。**结果表落 phaseG 后填入。**
+基线：agent RSS ~24MB（idle，phase B/C 会话观察——raw capture 未留存，G 轮以实测为准）。**结果表落 phaseG 后填入。**
 
 ## 8. 验收期修复清单
 
