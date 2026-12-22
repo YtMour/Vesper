@@ -21,6 +21,7 @@ import (
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/central/internal/controlplane"
 	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/eventbus"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -45,11 +46,66 @@ type Engine struct {
 	db    *gorm.DB
 	plane *controlplane.Registry
 	ops   map[string]*OpSpec
+	bus   *eventbus.Bus
 
 	mu      sync.Mutex
 	seqs    map[string]*atomic.Int64 // per-agent dispatch_seq
 	sweeper sync.WaitGroup
 	tickSec int
+}
+
+// SetBus installs the SSE fan-out bus (task state events).
+func (e *Engine) SetBus(b *eventbus.Bus) { e.bus = b }
+
+func (e *Engine) publishBus(ev eventbus.Event) {
+	if e.bus != nil {
+		e.bus.Publish(ev)
+	}
+}
+
+// ErrTaskNotCancellable is returned when a task already reached a terminal
+// state (or the server has no connected agent).
+var ErrTaskNotCancellable = errors.New("task not cancellable")
+
+// CancelTask cancels a live task: status -> cancelled + best-effort wire
+// cancel to the agent. The agent journal keeps the agent side honest on
+// replay (the cancel message may arrive before or after the result).
+func (e *Engine) CancelTask(ctx context.Context, taskID, actor string) error {
+	e.mu.Lock()
+	var task db.Task
+	if err := e.db.WithContext(ctx).First(&task, "id = ?", taskID).Error; err != nil {
+		e.mu.Unlock()
+		return err
+	}
+	live := task.Status == "pending" || task.Status == "dispatched" || task.Status == "running"
+	serverID := ""
+	if task.ScopeServerID != nil {
+		serverID = *task.ScopeServerID
+	}
+	var agent db.Agent
+	agentFound := false
+	if live && serverID != "" {
+		agentFound = e.db.WithContext(ctx).
+			Where("server_id = ? AND status = ?", serverID, "connected").
+			Order("id DESC").First(&agent).Error == nil
+	}
+	e.mu.Unlock()
+
+	if !live {
+		return fmt.Errorf("%w: status %s", ErrTaskNotCancellable, task.Status)
+	}
+	e.db.WithContext(ctx).Model(&db.Task{}).Where("id = ?", taskID).Updates(map[string]any{
+		"status": "cancelled", "error_code": "cancelled_by_user", "finished_at": time.Now(),
+	})
+	if agentFound {
+		_ = e.plane.CancelTask(agent.ID, taskID, actor, time.Now().Unix())
+	}
+	e.publishBus(eventbus.Event{
+		Type: "task.state", Topic: "tasks", ServerID: serverID,
+		Payload: map[string]any{"task_id": taskID, "status": "cancelled", "actor": actor},
+	})
+	slog.Info("task cancelled", "task_id", taskID, "actor", actor, "wired", agentFound)
+	return nil
 }
 
 // New builds the engine.
@@ -300,6 +356,14 @@ func (e *Engine) OnTaskResult(ctx context.Context, agentID string, res *vespercv
 		upd["result"] = datatypes.JSON(res.OutputRef)
 	}
 	e.db.WithContext(ctx).Model(&db.Task{}).Where("id = ?", task.ID).Updates(upd)
+	serverID := ""
+	if task.ScopeServerID != nil {
+		serverID = *task.ScopeServerID
+	}
+	e.publishBus(eventbus.Event{
+		Type: "task.state", Topic: "tasks", ServerID: serverID,
+		Payload: map[string]any{"task_id": task.ID, "status": status, "op": task.Op},
+	})
 	slog.Info("task result", "task_id", res.TaskId, "status", status, "duration_ms", res.DurationMs)
 }
 

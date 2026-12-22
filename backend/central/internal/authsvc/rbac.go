@@ -1,0 +1,103 @@
+// Package authsvc is the web auth surface (SECURITY_DESIGN §4): argon2id
+// passwords, server-side sessions (cookie = 32B random, row stores its
+// SHA-256), CSRF double-submit, login throttle, RBAC permission codes and
+// the REST audit hook.
+package authsvc
+
+// Permission codes. Constants + DB seed (models.Permission), never
+// runtime-registered (AGENTS.md §3).
+const (
+	PermServersRead    = "servers:read"
+	PermServersUpdate  = "servers:update"
+	PermAgentsRead     = "agents:read"
+	PermTasksRead      = "tasks:read"
+	PermTasksCreate    = "tasks:create"
+	PermTasksCancel    = "tasks:cancel"
+	PermEnrollRead     = "enrollments:read"
+	PermEnrollManage   = "enrollments:manage"
+	PermAuditRead      = "audit:read"
+	PermMetricsRead    = "metrics:read"
+	PermEventsRead     = "events:read"
+	PermUsersRead      = "users:read"
+	PermUsersManage    = "users:manage"
+	PermRolesRead      = "roles:read"
+	PermRolesManage    = "roles:manage"
+	PermSettingsRead   = "settings:read"
+	PermSettingsManage = "settings:manage"
+	PermTerminalExec   = "terminal:exec" // P2: seeded, not in default roles
+)
+
+// BuiltinRole is one built-in role's permission set. The union rule: a user
+// with multiple roles gets the union; ServerGrant narrows per-server scope
+// (P1: grant presence check only on scoped routes — full scope filtering
+// lands with the server-grant chunk).
+type BuiltinRole struct {
+	Name        string
+	Description string
+	Perms       []string
+}
+
+// BuiltinRoles are the four seeded roles (owner/admin/operator/viewer).
+var BuiltinRoles = []BuiltinRole{
+	{
+		Name: "owner", Description: "Full control including user and role management.",
+		Perms: []string{
+			PermServersRead, PermServersUpdate, PermAgentsRead,
+			PermTasksRead, PermTasksCreate, PermTasksCancel,
+			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
+			PermEventsRead, PermUsersRead, PermUsersManage,
+			PermRolesRead, PermRolesManage, PermSettingsRead, PermSettingsManage,
+			PermTerminalExec,
+		},
+	},
+	{
+		Name: "admin", Description: "Operate everything; manage users and roles.",
+		Perms: []string{
+			PermServersRead, PermServersUpdate, PermAgentsRead,
+			PermTasksRead, PermTasksCreate, PermTasksCancel,
+			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
+			PermEventsRead, PermUsersRead, PermUsersManage,
+			PermRolesRead, PermSettingsRead, PermSettingsManage,
+		},
+	},
+	{
+		Name: "operator", Description: "Run tasks and manage servers day to day.",
+		Perms: []string{
+			PermServersRead, PermServersUpdate, PermAgentsRead,
+			PermTasksRead, PermTasksCreate, PermTasksCancel,
+			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
+		},
+	},
+	{
+		Name: "viewer", Description: "Read-only visibility.",
+		Perms: []string{
+			PermServersRead, PermAgentsRead, PermTasksRead,
+			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
+		},
+	},
+}
+
+// RoleByName resolves a builtin role.
+func RoleByName(name string) (BuiltinRole, bool) {
+	for _, r := range BuiltinRoles {
+		if r.Name == name {
+			return r, true
+		}
+	}
+	return BuiltinRole{}, false
+}
+
+// AllPermissions lists every seeded code (for the DB seed).
+func AllPermissions() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, r := range BuiltinRoles {
+		for _, p := range r.Perms {
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}

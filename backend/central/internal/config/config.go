@@ -30,6 +30,10 @@ type Config struct {
 
 	// SessionTTL is the web session lifetime (default 12h).
 	SessionTTL time.Duration
+	// AdminName/AdminPassword bootstrap the first owner account when no
+	// user exists (default admin/admin with a warning log).
+	AdminName     string
+	AdminPassword string
 	// MetricsRetention is the metric_samples retention window (default 48h).
 	MetricsRetention time.Duration
 	// AuditRetention is the audit_logs hot retention (default 180d).
@@ -64,6 +68,8 @@ func Load() (Config, error) {
 	c.MasterKeyFile = envStr("VESPER_MASTER_KEY_FILE", c.MasterKeyFile)
 	c.PKIDir = envStr("VESPER_PKI_DIR", c.PKIDir)
 	c.LogLevel = envStr("VESPER_LOG_LEVEL", c.LogLevel)
+	c.AdminName = envStr("VESPER_ADMIN_NAME", c.AdminName)
+	c.AdminPassword = envStr("VESPER_ADMIN_PASSWORD", c.AdminPassword)
 
 	var err error
 	if c.SessionTTL, err = envDur("VESPER_SESSION_TTL", c.SessionTTL); err != nil {
