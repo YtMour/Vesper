@@ -47,6 +47,7 @@
 | Central 任务引擎（创建/幂等/派发/状态机/sweeper/journal reconcile/REST tasks） | `23fd013` | 集成 5 测试全绿（含 TestTaskEngineDispatchToResult） |
 | **全链路 E2E**（REST→派发→真 agent 执行→结果落库） | 本块 | 见下 |
 | Metrics 管线（agent 采集环+刷批器+断网续传；central ingest+labels_hash 去重+48h sweep；心跳 Inventory 实值） | `380d9c1` + windows 参数序修复 | 集成 5/5（入库/去重/sweep）；真机冒烟：2s 采样→3s 批次→PG 行，disk.used_pct=91% 实值，8 批无丢 |
+| **rootd Helper**（ADR-0011 P1：rootd 进程 UDS gRPC + SO_PEERCRED 白名单 + canary.whoami + JSONL 审计 gen/seq/32MB 轮转/1MB reserve + agent rootdclient 路由 + audit tailer→RootdAuditBatch；windows 用 passthrough dialer 绕开 drive-colon target 解析） | 本块 | rootd 4 单测（audit 轮转/续写/canary 回环/白名单拒绝/尾递）+ executor 3 单测（root 路由/helper_unavailable 快失败/helper 失败）+ 集成 5/5；真机冒烟：REST→agent→UDS rootd→canary 结果→审计 JSONL→tailer→central `audit_logs`（source_event_id 去重）全链路闭环 |
 
 **全链路 E2E 证据（2026-12-22，Windows 开发机，PG 容器 + 真双进程）**：
 
@@ -57,6 +58,8 @@
 - agent 侧：vesper.db journal 行 + task.db 镜像 + idempotency 表（单测覆盖回环）
 
 > 待确认: 验收 ①「杀 Central 重连任务状态正确」目前只验证到断线重连+revoked 拒绝（集成测试），**任务进行中杀 Central** 的 reconcile 路径要靠 metrics/journal 重发联测覆盖——排进 ⑬⑭ 前的补测。
+
+> 待确认: rootd 白名单的 windows 降级——SO_PEERCRED 是 linux 内核特性，windows 开发机回退到 socket 属主进程身份（`peer_other.go`，冒烟里 peer_uid 是 SID 串）；生产 linux systemd 走 `peer_linux.go` 的真 ucred。验收 ⑧「伪 uid 调用被拒」要在 linux 真机上用双 uid 复测。
 
 **已知债务**：go.mod `go 1.26.0`（TECH_STACK 基线 1.27+，工具链 1.26.4 先行）；`ecdsa.PublicKey.Equal` 指针/值比较 quirk（测试用 D.Cmp 绕开）；ops.proto 的 TaskProgress 第 2 字段占位（P2 补 step 序号）。
 

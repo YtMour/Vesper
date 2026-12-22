@@ -63,3 +63,19 @@ message SysDiskResponse {
   int64 used_bytes = 4;
   double used_percent = 5;
 }
+// ---------------------------------------------------------------------------
+// Canary (ADR-0011): the P1 root-privileged probe. canary.whoami runs inside
+// rootd and reports the helper process identity + its op table.
+// ---------------------------------------------------------------------------
+
+message CanaryWhoamiRequest {}
+
+message CanaryWhoamiResponse {
+  string uid = 1;
+  string gid = 2;
+  string hostname = 3;
+  string helper_version = 4;
+  int64 started_at = 5; // unix seconds
+  string peer_uid = 6;  // as rootd saw the caller
+  repeated string ops = 7;
+}
