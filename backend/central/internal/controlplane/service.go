@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -18,6 +19,7 @@ import (
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/eventbus"
 	"github.com/vesper/vesper/backend/central/internal/metricsingest"
 	"github.com/vesper/vesper/backend/central/internal/pki"
 	"gorm.io/datatypes"
@@ -41,6 +43,7 @@ type Service struct {
 	tasks TaskHandler
 	// metrics receives MetricsBatches (nil = ack without ingest).
 	metrics *metricsingest.Service
+	bus     *eventbus.Bus
 
 	// PeerAgentID resolves the authenticated agent id from the stream context
 	// (mTLS peer cert SAN). Overridable in tests (bufconn has no TLS).
@@ -64,6 +67,15 @@ func (s *Service) SetTaskHandler(h TaskHandler) { s.tasks = h }
 
 // SetMetrics registers the metrics ingest service.
 func (s *Service) SetMetrics(m *metricsingest.Service) { s.metrics = m }
+
+// SetBus installs the SSE fan-out bus (agent connect/disconnect events).
+func (s *Service) SetBus(b *eventbus.Bus) { s.bus = b }
+
+func (s *Service) publishBus(e eventbus.Event) {
+	if s.bus != nil {
+		s.bus.Publish(e)
+	}
+}
 
 // Stream runs one agent control stream.
 func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
@@ -135,6 +147,10 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 		"version", hello.AgentVersion, "journal_seq", hello.JournalSeq,
 		"helper_healthy", hello.HelperHealthy,
 	)
+	s.publishBus(eventbus.Event{
+		Type: "server.connected", Topic: "servers", ServerID: agent.ServerID,
+		Payload: gin.H{"agent_id": agentID, "hostname": hello.Hostname},
+	})
 
 	// 6. HelloAck: central's journal anchor + renewal + server time.
 	st.Send(helloAck(true, "", agent.JournalSeqLast, s.RenewAfterSeconds))
@@ -350,9 +366,18 @@ func (s *Service) onAuditLossReport(ctx context.Context, agentID string, rep *ve
 
 func (s *Service) markDisconnected(agentID string) {
 	s.db.Model(&db.Agent{}).Where("id = ?", agentID).Update("status", "disconnected")
+	var sid struct{ ServerID string }
+	serverID := ""
+	if err := s.db.Raw("SELECT server_id FROM agents WHERE id = ?", agentID).Scan(&sid).Error; err == nil {
+		serverID = sid.ServerID
+	}
 	s.db.Model(&db.Server{}).
 		Where("id = (SELECT server_id FROM agents WHERE id = ?)", agentID).
 		Update("status", "offline")
+	s.publishBus(eventbus.Event{
+		Type: "server.disconnected", Topic: "servers", ServerID: serverID,
+		Payload: gin.H{"agent_id": agentID},
+	})
 	slog.Info("agent disconnected", "agent_id", agentID)
 }
 

@@ -1,0 +1,372 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/vesper/vesper/backend/central/internal/authsvc"
+	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/enrollment"
+	"github.com/vesper/vesper/backend/central/internal/eventbus"
+	"github.com/vesper/vesper/backend/central/internal/taskengine"
+)
+
+// registerREST wires the authenticated REST surface: servers, agents,
+// enrollments, tasks, audit, metrics, SSE events. auth/bus/tasks/enroll
+// may be nil for health-only tests (routes skip accordingly).
+func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engine, auth *authsvc.Service, bus *eventbus.Bus) {
+	if auth == nil {
+		return
+	}
+
+	// --- auth ----------------------------------------------------------------
+	authG := s.eng.Group("/api/v1/auth")
+	authG.POST("/login", func(c *gin.Context) {
+		var body struct {
+			Name     string `json:"name"`
+			Password string `json:"password"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		res, err := auth.Login(c.Request.Context(), body.Name, body.Password,
+			c.ClientIP(), c.Request.UserAgent())
+		if err != nil {
+			code := http.StatusUnauthorized
+			if err == authsvc.ErrThrottled {
+				code = http.StatusTooManyRequests
+			}
+			c.JSON(code, gin.H{"error": err.Error()})
+			return
+		}
+		http.SetCookie(c.Writer, &http.Cookie{
+			Name: authsvc.CookieName, Value: res.CookieValue, Path: "/",
+			HttpOnly: true, SameSite: http.SameSiteLaxMode,
+			Expires: time.Now().Add(24 * time.Hour),
+		})
+		c.JSON(http.StatusOK, gin.H{
+			"user":        res.User,
+			"csrf_token":  res.CSRFToken,
+			"permissions": res.Perms,
+		})
+	})
+	authG.POST("/logout", auth.Middleware(), func(c *gin.Context) {
+		if p := authsvc.PrincipalFrom(c); p != nil {
+			auth.Logout(c.Request.Context(), p.SessionID)
+		}
+		http.SetCookie(c.Writer, &http.Cookie{
+			Name: authsvc.CookieName, Value: "", Path: "/",
+			HttpOnly: true, Expires: time.Unix(0, 0),
+		})
+		c.JSON(http.StatusOK, gin.H{"status": "logged_out"})
+	})
+	authG.GET("/me", auth.Middleware(), func(c *gin.Context) {
+		p := authsvc.PrincipalFrom(c)
+		perms := make([]string, 0, len(p.Perms))
+		for k := range p.Perms {
+			perms = append(perms, k)
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"id": p.UserID, "name": p.Name, "display_name": p.DisplayName,
+			"csrf_token": p.CSRFToken, "permissions": perms,
+		})
+	})
+
+	// --- authenticated group ---------------------------------------------------
+	// REST audit hook: every non-GET mutation writes one audit_logs row
+	// (action = method + route pattern; params redacted at 2KB).
+	auditMW := auth.AuditMiddleware(authsvc.NewAuditWriter(s.db), func(c *gin.Context) string {
+		verb := map[string]string{
+			http.MethodGet: "get", http.MethodPost: "post", http.MethodPatch: "patch",
+			http.MethodDelete: "delete", http.MethodPut: "put",
+		}[c.Request.Method]
+		return verb + "." + strings.TrimPrefix(c.FullPath(), "/api/v1/")
+	})
+	api := s.eng.Group("/api/v1", auth.Middleware(), auditMW)
+
+	// Servers.
+	servers := api.Group("", authsvc.Require(authsvc.PermServersRead))
+	servers.GET("/servers", func(c *gin.Context) {
+		limit := queryLimit(c, 100)
+		var items []db.Server
+		s.db.Order("created_at DESC").Limit(limit).Find(&items)
+		c.JSON(http.StatusOK, gin.H{"items": items})
+	})
+	servers.GET("/servers/:id", func(c *gin.Context) {
+		var srv db.Server
+		if err := s.db.First(&srv, "id = ?", c.Param("id")).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
+			return
+		}
+		var agents []db.Agent
+		s.db.Where("server_id = ?", srv.ID).Find(&agents)
+		c.JSON(http.StatusOK, gin.H{"server": srv, "agents": agents})
+	})
+
+	// Server writes (servers:update).
+	srvWrites := api.Group("", authsvc.Require(authsvc.PermServersUpdate))
+	srvWrites.POST("/servers", func(c *gin.Context) {
+		var body struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		if body.Name == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "name required"})
+			return
+		}
+		p := authsvc.PrincipalFrom(c)
+		srvRow := db.Server{
+			ID: newUUID(), Name: body.Name, Description: body.Description,
+			Status: "offline", CreatedBy: p.Name,
+		}
+		if err := s.db.Create(&srvRow).Error; err != nil {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusCreated, srvRow)
+	})
+	srvWrites.PATCH("/servers/:id", func(c *gin.Context) {
+		var body struct {
+			Name        *string `json:"name"`
+			Description *string `json:"description"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		upd := map[string]any{}
+		if body.Name != nil && *body.Name != "" {
+			upd["name"] = *body.Name
+		}
+		if body.Description != nil {
+			upd["description"] = *body.Description
+		}
+		if len(upd) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "nothing to update"})
+			return
+		}
+		res := s.db.Model(&db.Server{}).Where("id = ?", c.Param("id")).Updates(upd)
+		if res.RowsAffected == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "updated"})
+	})
+	srvWrites.DELETE("/servers/:id", func(c *gin.Context) {
+		// Detach agents first (no cascade in P1).
+		s.db.Where("server_id = ?", c.Param("id")).Delete(&db.Agent{})
+		res := s.db.Delete(&db.Server{}, "id = ?", c.Param("id"))
+		if res.RowsAffected == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+	})
+
+	// Agents (read).
+	agentsG := api.Group("", authsvc.Require(authsvc.PermAgentsRead))
+	agentsG.GET("/agents", func(c *gin.Context) {
+		limit := queryLimit(c, 100)
+		var items []db.Agent
+		s.db.Order("last_heartbeat_at DESC NULLS LAST").Limit(limit).Find(&items)
+		c.JSON(http.StatusOK, gin.H{"items": items})
+	})
+	agentsG.GET("/servers/:id/agents", func(c *gin.Context) {
+		var items []db.Agent
+		s.db.Where("server_id = ?", c.Param("id")).Find(&items)
+		c.JSON(http.StatusOK, gin.H{"items": items})
+	})
+
+	// Enrollments.
+	enrollG := api.Group("/enrollments", authsvc.Require(authsvc.PermEnrollRead))
+	enrollG.GET("", func(c *gin.Context) {
+		limit := queryLimit(c, 100)
+		var items []db.Enrollment
+		s.db.Order("created_at DESC").Limit(limit).Find(&items)
+		c.JSON(http.StatusOK, gin.H{"items": items})
+	})
+	if enroll != nil {
+		api.POST("/enrollments", authsvc.Require(authsvc.PermEnrollManage), func(c *gin.Context) {
+			var body struct {
+				ServerHint string `json:"server_hint"`
+				MaxUses    int    `json:"max_uses"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			plain, id, exp, err := enroll.CreateToken(c.Request.Context(), body.ServerHint, body.MaxUses,
+				authsvc.PrincipalFrom(c).Name)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusCreated, gin.H{
+				"id": id, "token": plain, "expires_at": exp, "server_hint": body.ServerHint,
+			})
+		})
+	}
+
+	// Tasks.
+	if tasks != nil {
+		tasksG := api.Group("/tasks", authsvc.Require(authsvc.PermTasksRead))
+		tasksG.GET("", func(c *gin.Context) {
+			limit := queryLimit(c, 50)
+			var items []db.Task
+			q := s.db.Order("id DESC").Limit(limit)
+			if v := c.Query("server_id"); v != "" {
+				q = q.Where("scope_server_id = ?", v)
+			}
+			if v := c.Query("status"); v != "" {
+				q = q.Where("status = ?", v)
+			}
+			q.Find(&items)
+			c.JSON(http.StatusOK, gin.H{"items": items})
+		})
+		tasksG.GET("/:id", func(c *gin.Context) {
+			var task db.Task
+			if err := s.db.First(&task, "id = ?", c.Param("id")).Error; err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+				return
+			}
+			c.JSON(http.StatusOK, task)
+		})
+		api.POST("/tasks", authsvc.Require(authsvc.PermTasksCreate), func(c *gin.Context) {
+			var body struct {
+				ScopeServerID  string          `json:"scope_server_id"`
+				Op             string          `json:"op"`
+				Params         json.RawMessage `json:"params"`
+				IdempotencyKey string          `json:"idempotency_key"`
+				CorrelationID  string          `json:"correlation_id"`
+				Timeout        int             `json:"timeout"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			task, replayed, err := tasks.CreateTask(c.Request.Context(), taskengine.CreateRequest{
+				ScopeServerID:  body.ScopeServerID,
+				Op:             body.Op,
+				ParamsJSON:     body.Params,
+				IdempotencyKey: body.IdempotencyKey,
+				CorrelationID:  body.CorrelationID,
+				CreatedBy:      authsvc.PrincipalFrom(c).Name,
+				TimeoutSec:     body.Timeout,
+			})
+			if err != nil {
+				code := http.StatusInternalServerError
+				if errors.Is(err, taskengine.ErrOpNotFound) {
+					code = http.StatusBadRequest
+				}
+				c.JSON(code, gin.H{"error": err.Error()})
+				return
+			}
+			code := http.StatusCreated
+			if replayed {
+				code = http.StatusOK
+			}
+			c.JSON(code, gin.H{
+				"id": task.ID, "op": task.Op, "status": task.Status,
+				"idempotency_key": task.IdempotencyKey, "replayed": replayed,
+			})
+		})
+		api.POST("/tasks/:id/cancel", authsvc.Require(authsvc.PermTasksCancel), func(c *gin.Context) {
+			p := authsvc.PrincipalFrom(c)
+			if err := tasks.CancelTask(c.Request.Context(), c.Param("id"), p.Name); err != nil {
+				c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"status": "cancelled"})
+		})
+	}
+
+	// Audit (rootd trail + REST mutations share audit_logs).
+	api.GET("/audit", authsvc.Require(authsvc.PermAuditRead), func(c *gin.Context) {
+		limit := queryLimit(c, 100)
+		q := s.db.Model(&db.AuditLog{}).Order("ts DESC").Limit(limit)
+		if v := c.Query("server_id"); v != "" {
+			q = q.Where("server_id = ?", v)
+		}
+		if v := c.Query("action"); v != "" {
+			q = q.Where("action = ?", v)
+		}
+		if v := c.Query("source"); v != "" {
+			q = q.Where("source = ?", v)
+		}
+		var items []db.AuditLog
+		q.Find(&items)
+		c.JSON(http.StatusOK, gin.H{"items": items})
+	})
+
+	// Metrics: latest sample per (metric, labels) for one server (P1;
+	// rollup series land with P2).
+	api.GET("/servers/:id/metrics/latest", authsvc.Require(authsvc.PermMetricsRead), func(c *gin.Context) {
+		type row struct {
+			Metric     string  `json:"metric"`
+			LabelsHash string  `json:"-"`
+			Labels     string  `json:"labels"`
+			TS         int64   `json:"ts"`
+			Value      float64 `json:"value"`
+		}
+		var rows []row
+		s.db.Raw(`
+			SELECT DISTINCT ON (metric, labels_hash) metric, labels_hash, labels, ts, value
+			FROM metric_samples WHERE server_id = ? AND ts >= ?
+			ORDER BY metric, labels_hash, ts DESC`,
+			c.Param("id"), time.Now().Add(-time.Hour).UnixMilli()).Scan(&rows)
+		c.JSON(http.StatusOK, gin.H{"items": rows})
+	})
+
+	// SSE event stream.
+	if bus != nil {
+		api.GET("/events", authsvc.Require(authsvc.PermEventsRead), func(c *gin.Context) {
+			sseHandler(c, bus)
+		})
+	}
+}
+
+// sseHandler streams bus events to one client (text/event-stream).
+func sseHandler(c *gin.Context, bus *eventbus.Bus) {
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Connection", "keep-alive")
+	c.Writer.Flush()
+
+	ch, unsub := bus.Subscribe()
+	defer unsub()
+
+	ping := time.NewTicker(30 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-c.Request.Context().Done():
+			return
+		case <-ping.C:
+			fmt.Fprint(c.Writer, ": ping\n\n")
+			c.Writer.Flush()
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			data, _ := json.Marshal(ev)
+			fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", ev.Topic, data)
+			c.Writer.Flush()
+		}
+	}
+}
+
+func queryLimit(c *gin.Context, def int) int {
+	limit := def
+	if v := c.Query("limit"); v != "" {
+		fmt.Sscanf(v, "%d", &limit)
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = def
+	}
+	return limit
+}
+
+func newUUID() string {
+	u, err := uuid.NewV7()
+	if err != nil {
+		return fmt.Sprintf("uuid-%d", time.Now().UnixNano())
+	}
+	return u.String()
+}

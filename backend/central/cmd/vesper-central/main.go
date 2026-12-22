@@ -20,10 +20,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/vesper/vesper/backend/central/internal/authsvc"
 	"github.com/vesper/vesper/backend/central/internal/config"
 	"github.com/vesper/vesper/backend/central/internal/controlplane"
 	"github.com/vesper/vesper/backend/central/internal/db"
 	"github.com/vesper/vesper/backend/central/internal/enrollment"
+	"github.com/vesper/vesper/backend/central/internal/eventbus"
 	"github.com/vesper/vesper/backend/central/internal/grpcsrv"
 	"github.com/vesper/vesper/backend/central/internal/metricsingest"
 	"github.com/vesper/vesper/backend/central/internal/pki"
@@ -94,6 +96,17 @@ func run() error {
 	metricsIng.Retention = cfg.MetricsRetention
 	cpSvc.SetMetrics(metricsIng)
 
+	// SSE event bus: controlplane + taskengine publish, REST /events serves.
+	bus := eventbus.New()
+	cpSvc.SetBus(bus)
+	taskEng.SetBus(bus)
+
+	// Web auth: builtin roles/permissions + bootstrap admin (SECURITY_DESIGN §4).
+	authSvc := authsvc.New(d, cfg.SessionTTL, false)
+	if err := authSvc.SeedBuiltin(cfg.AdminName, cfg.AdminPassword); err != nil {
+		return fmt.Errorf("auth seed: %w", err)
+	}
+
 	// gRPC: enrollment + control plane; AgentService enforces mTLS peer certs.
 	grpcSrv, err := grpcsrv.New(cfg.PKIDir, ca, enrollSvc, cpSvc)
 	if err != nil {
@@ -111,8 +124,8 @@ func run() error {
 		}
 	}()
 
-	// REST: health + enrollment token creation.
-	srv := server.New(d, enrollSvc, taskEng)
+	// REST: auth + full API surface + SSE.
+	srv := server.New(d, enrollSvc, taskEng, authSvc, bus)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
