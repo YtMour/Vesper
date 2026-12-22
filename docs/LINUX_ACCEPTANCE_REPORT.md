@@ -86,7 +86,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 |---|---|---|---|
 | E1 | agent restart + 窗口 dispatch | journal_seq_synced=10 → 窗口任务 pending→dispatched→succeeded，无重复行 | ✅ |
 | E2 | rootd kill -9 ×2 轮 | 第一轮：31/31 零丢失 seq 续号；第二轮 kill @ +0.15s：**真孤儿 intent**（seq=233 intent 落盘/result 无/mark 行缺席）+ 19 发 Unavailable 收敛 + EOF 切流 | ✅ |
-| E3 | central restart（10.7s 窗）+ 窗口 2 marks | 游标续发 records=8 + dedup 145\|145\|145 + seq_synced=116；**抓出 22P02**：raw wire params 进 jsonb 列 → 整批 8 条陪葬（ack 照发）→ e667423 wrap + 逐条兜底 | ✅ |
+| E3 | central restart（10.7s 窗）+ 窗口 2 marks | 游标续发 records=8 + dedup 145\|145\|145 + seq_synced=116；**抓出 22P02**：raw wire params 进 jsonb 列 → 整批 8 条陪葬（ack 照发）→ e667423 wrap + 逐条兜底；**回填已执行**：meta offset 71493→54204 重发 99 条 → PG 0→8 行、params 呈 JSON string wrap（fix 实弹生效）、dedup 244\|244 | ✅ |
 | E4 | iptables DROP 8443（12s 窗 + **E4b 40s 窗**） | 撤除 → connected（backoff 自恢复）+ **三件套前后逐字不变**（750/660/白名单）+ 双身份 probe ok；**E4b 抓全链**：timed out → backoff 1s → metrics retry（no live stream 不丢批）→ 二次断 → **backoff 升级 2s** → 撤除后 0.6s 重连 | ✅ |
 
 ## 6. F — 容量并发
@@ -95,7 +95,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 |---|---|---|
 | F1 物理预留 | **VPS 实锤**：events.jsonl 创建即 1048576 字节 + 全零 + 0600 + dir 0700（setgid 修复复验）；Go：size==4096 written==0 + 重启尾零不假耗尽 | ✅ |
 | F2 梯度 | Go：TierBoundaries（750/900 边界/1000 全拒）+ TruncateOldest intent-before-result；**VPS 实弹**：/opt/vesper-f2 64KB 盘——75% 档 admit（53537<58982）/ 83% 档 refuse（59005>58982）/ 106% garbage 档 refuse + tier=100% 警告；**拒绝线精确咬 65536×90%**（ef8bfb3 quota fix 实弹自证）；capacity_warning 79-84%/100% 逐档；write_failures=2 dropped=2 | ✅ |
-| F3 并发 | Go：200 goroutine 恰好 9 胜 + 50 并发检查点（A 持锁停车/B 预留未 intent/48 拒绝排队/intents==executed）+ 序列化锁语义；VPS：20 发实弹 | ✅ |
+| F3 并发 | Go：200 goroutine 恰好 9 胜 + 50 并发检查点（A 持锁停车/B 预留未 intent/48 拒绝排队/intents==executed）+ 序列化锁语义；**VPS 实弹**：/opt/vesper-f3 灌盘 ~84% 后 20 发并发——**17 admit + 3 reject = 20**、mark lines delta=17==admit（零超发）、3× audit_capacity、write_failures=3、**trunc-12/13/14 intent→result 成对**（救援 intent-first）、latency 14→38→46ms 递增（s.mu 锁排队可见） | ✅ |
 | 拒绝路径 | IntentWriteFailure：trail fd 关 → intent AppendSync 失败 → audit_capacity + 零执行 + 预留释放 | ✅ |
 
 **F3 关键发现（设计级）**：s.mu 在 intent 取、result 后放——**跨 Handler 持锁** = ADR-0011 P1 lock key 全局序列化。拒绝路径的 truncate-retry 在 handler 运行期间排队（级联准入在容量释放后合法）。测试钉死语义而非修锁（§12 无 scope creep；per-op lock key 入 marker #6）。
@@ -138,7 +138,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 6. s.mu 全局锁跨执行（per-op lock key 是 P2 优化）
 7. E4 netns+veth 变体
 8. orphan PTY 回填（P2 Helper 派生 PTY）
-9. E3 窗口 8 条回填（游标回拨 seq 274 → tailer 重发 → ON CONFLICT 吸重复）
+9. ~~E3 窗口 8 条回填~~ —— **已执行闭合**（meta offset 回拨 → 重发 99 → 0→8 行 + dedup 244|244）
 10. ~~E4 transport error 日志捕获窗~~ —— **E4b 40s 分区闭合**（完整链 + backoff 升级）
 
 ## 10. §12 边界自查
@@ -160,4 +160,4 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 - 9 修复全提交，8 markers 入 roadmap
 - Phase 2 入口条件满足（roadmap §8.4）
 
-> 待填：F3 VPS 20 发实弹数字（phaseF.md）+ G 五状态数据表（phaseG）+ E3 8 条回填执行与否（phaseE.md）。
+> 待填：G 五状态数据表（phaseG）——E3 回填 + F2/F3 实弹已全部落盘。
