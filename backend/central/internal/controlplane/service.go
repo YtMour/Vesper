@@ -1,0 +1,395 @@
+package controlplane
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
+	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/pki"
+	"gorm.io/datatypes"
+)
+
+// TaskHandler receives task lifecycle messages from agent streams. The task
+// engine registers itself; nil means log-only (control-plane-only mode).
+type TaskHandler interface {
+	OnTaskAck(ctx context.Context, agentID string, ack *vespercv1.TaskAck)
+	OnTaskProgress(ctx context.Context, agentID string, p *vespercv1.TaskProgress)
+	OnTaskResult(ctx context.Context, agentID string, r *vespercv1.TaskResult)
+}
+
+// Service implements AgentService.Stream.
+type Service struct {
+	vespercv1.UnimplementedAgentServiceServer
+	db    *gorm.DB
+	reg   *Registry
+	tasks TaskHandler
+
+	// PeerAgentID resolves the authenticated agent id from the stream context
+	// (mTLS peer cert SAN). Overridable in tests (bufconn has no TLS).
+	PeerAgentID func(ctx context.Context) (string, error)
+	// RenewAfterSeconds is advertised in HelloAck (0 = no).
+	RenewAfterSeconds int32
+}
+
+// New builds the control-plane service.
+func New(d *gorm.DB, reg *Registry) *Service {
+	return &Service{
+		db:                d,
+		reg:               reg,
+		PeerAgentID:       PeerCertAgentID,
+		RenewAfterSeconds: 30 * 24 * 3600, // 30 days, ADR-0002 rotation window
+	}
+}
+
+// SetTaskHandler registers the task engine.
+func (s *Service) SetTaskHandler(h TaskHandler) { s.tasks = h }
+
+// Stream runs one agent control stream.
+func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
+	ctx := st.Context()
+
+	// 1. First message must be Hello.
+	first, err := st.Recv()
+	if err != nil {
+		return nil // agent hung up before Hello
+	}
+	hello := first.GetHello()
+	if hello == nil {
+		return status.Error(codes.InvalidArgument, "first stream message must be Hello")
+	}
+
+	// 2. Identity: mTLS peer cert SAN (the authority); Hello.agent_id is an
+	//    early-reject cross-check only.
+	agentID, err := s.PeerAgentID(ctx)
+	if err != nil {
+		return status.Errorf(codes.Unauthenticated, "peer certificate: %v", err)
+	}
+	if hello.AgentId != "" && hello.AgentId != agentID {
+		slog.Warn("hello agent_id mismatch", "cert_agent", agentID, "hello_agent", hello.AgentId)
+		st.Send(helloAck(false, "agent_id_mismatch", 0, s.RenewAfterSeconds))
+		return nil
+	}
+
+	// 3. Agent row + current cert status.
+	var agent db.Agent
+	if err := s.db.Where("id = ?", agentID).First(&agent).Error; err != nil {
+		slog.Warn("hello unknown agent", "agent_id", agentID)
+		st.Send(helloAck(false, "unknown_agent", 0, s.RenewAfterSeconds))
+		return nil
+	}
+	if agent.CurrentCertID != nil {
+		var cert db.AgentCertificate
+		err := s.db.Where("id = ? AND status = ?", *agent.CurrentCertID, "revoked").First(&cert).Error
+		if err == nil {
+			slog.Warn("hello revoked cert", "agent_id", agentID)
+			st.Send(helloAck(false, "cert_revoked", 0, s.RenewAfterSeconds))
+			return nil
+		}
+	}
+
+	// 4. Register (reconnect replaces the previous stream).
+	h, old := s.reg.Register(agentID, 256)
+	if old != nil {
+		slog.Info("agent stream replaced", "agent_id", agentID)
+	}
+	defer s.reg.Remove(agentID, h)
+
+	// 5. DB presence: agent connected, server online.
+	now := time.Now()
+	agentUpd := map[string]any{
+		"status":           "connected",
+		"agent_version":    hello.AgentVersion,
+		"protocol_version": 1,
+	}
+	if agent.StartedAt == nil {
+		agentUpd["started_at"] = now
+	}
+	s.db.Model(&db.Agent{}).Where("id = ?", agentID).Updates(agentUpd)
+	s.db.Model(&db.Server{}).Where("id = ?", agent.ServerID).Updates(map[string]any{
+		"status":       "online",
+		"last_seen_at": now,
+	})
+	slog.Info("agent connected",
+		"agent_id", agentID, "hostname", hello.Hostname,
+		"version", hello.AgentVersion, "journal_seq", hello.JournalSeq,
+		"helper_healthy", hello.HelperHealthy,
+	)
+
+	// 6. HelloAck: central's journal anchor + renewal + server time.
+	st.Send(helloAck(true, "", agent.JournalSeqLast, s.RenewAfterSeconds))
+
+	// 7. Send loop: queued central -> wire.
+	sendErr := make(chan error, 1)
+	go func() {
+		for msg := range h.Send {
+			if err := st.Send(msg); err != nil {
+				sendErr <- err
+				return
+			}
+		}
+		sendErr <- nil
+	}()
+
+	// 8. Recv loop: wire -> handlers.
+	for {
+		msg, err := st.Recv()
+		if err != nil {
+			// Clean close (io.EOF) or transport error: stream is over.
+			<-sendErr // let the send loop finish (Remove closed the channel)
+			s.markDisconnected(agentID)
+			return nil
+		}
+		s.handleMessage(ctx, st, h, agentID, msg)
+	}
+}
+
+// handleMessage routes one agent message.
+func (s *Service) handleMessage(ctx context.Context, st vespercv1.AgentService_StreamServer, h *streamHandle, agentID string, msg *vespercv1.AgentMessage) {
+	switch p := msg.GetPayload().(type) {
+	case *vespercv1.AgentMessage_Heartbeat:
+		s.onHeartbeat(agentID, p.Heartbeat)
+
+	case *vespercv1.AgentMessage_Ack:
+		s.bumpJournalSeq(agentID, p.Ack.JournalSeq)
+		if s.tasks != nil {
+			s.tasks.OnTaskAck(ctx, agentID, p.Ack)
+		} else {
+			slog.Debug("task ack (no engine)", "agent_id", agentID, "task_id", p.Ack.TaskId, "accepted", p.Ack.Accepted)
+		}
+
+	case *vespercv1.AgentMessage_Progress:
+		if s.tasks != nil {
+			s.tasks.OnTaskProgress(ctx, agentID, p.Progress)
+		}
+
+	case *vespercv1.AgentMessage_Result:
+		s.bumpJournalSeq(agentID, p.Result.JournalSeq)
+		if s.tasks != nil {
+			s.tasks.OnTaskResult(ctx, agentID, p.Result)
+		} else {
+			slog.Debug("task result (no engine)", "agent_id", agentID, "task_id", p.Result.TaskId)
+		}
+
+	case *vespercv1.AgentMessage_JournalBatch:
+		s.onJournalBatch(agentID, p.JournalBatch)
+
+	case *vespercv1.AgentMessage_MetricsBatch:
+		// Metrics pipeline lands with the metrics commit; P1 acks immediately
+		// so the agent advances its upload cursor.
+		select {
+		case h.Send <- &vespercv1.CentralMessage{Payload: &vespercv1.CentralMessage_MetricsAck{
+			MetricsAck: &vespercv1.MetricsAck{BatchSeq: p.MetricsBatch.BatchSeq, Accepted: true},
+		}}:
+		default:
+		}
+
+	case *vespercv1.AgentMessage_AuditBatch:
+		s.onRootdAuditBatch(ctx, agentID, p.AuditBatch)
+
+	case *vespercv1.AgentMessage_AuditLossReport:
+		s.onAuditLossReport(ctx, agentID, p.AuditLossReport)
+
+	case *vespercv1.AgentMessage_Hello:
+		// Re-Hello mid-stream: agent process restart on the same connection.
+		// P1: refresh version + log; journal reconcile is Hello-time only.
+		slog.Info("agent re-hello", "agent_id", agentID, "journal_seq", p.Hello.JournalSeq)
+	}
+}
+
+func (s *Service) onHeartbeat(agentID string, hb *vespercv1.Heartbeat) {
+	now := time.Now()
+	s.db.Model(&db.Agent{}).Where("id = ?", agentID).Update("last_heartbeat_at", now)
+	s.db.Model(&db.Server{}).
+		Where("id = (SELECT server_id FROM agents WHERE id = ?)", agentID).
+		Updates(map[string]any{"status": "online", "last_seen_at": now})
+	slog.Debug("heartbeat",
+		"agent_id", agentID, "load1", hb.Load1, "helper_healthy", hb.HelperHealthy,
+		"audit_cursor_gen", hb.AuditCursor.GetGen(), "audit_cursor_seq", hb.AuditCursor.GetSeq(),
+	)
+}
+
+// bumpJournalSeq advances the reconcile anchor monotonically.
+func (s *Service) bumpJournalSeq(agentID string, seq int64) {
+	if seq <= 0 {
+		return
+	}
+	s.db.Model(&db.Agent{}).Where("id = ?", agentID).
+		Update("journal_seq_last", gorm.Expr("GREATEST(journal_seq_last, ?)", seq))
+}
+
+func (s *Service) onJournalBatch(agentID string, batch *vespercv1.JournalBatch) {
+	latest := batch.LatestSeq
+	for _, e := range batch.Entries {
+		if e.JournalSeq > latest {
+			latest = e.JournalSeq
+		}
+	}
+	s.bumpJournalSeq(agentID, latest)
+	slog.Info("journal batch", "agent_id", agentID, "from_seq", batch.FromSeq, "entries", len(batch.Entries), "latest_seq", latest, "complete", batch.Complete)
+}
+
+// onRootdAuditBatch persists rootd audit records with source_event_id dedup
+// and acks the batch position.
+func (s *Service) onRootdAuditBatch(ctx context.Context, agentID string, batch *vespercv1.RootdAuditBatch) {
+	var agent db.Agent
+	s.db.Select("server_id").Where("id = ?", agentID).First(&agent)
+
+	maxSeq := batch.FromSeq
+	rows := make([]db.AuditLog, 0, len(batch.Records))
+	for _, rec := range batch.Records {
+		if rec.Seq > maxSeq {
+			maxSeq = rec.Seq
+		}
+		target, _ := json.Marshal(map[string]any{
+			"op": rec.Op, "gen": rec.Gen, "seq": rec.Seq, "channel": batch.Channel, "kind": rec.Kind,
+		})
+		params := datatypes.JSON(rec.ParamsRedacted)
+		if len(params) == 0 {
+			params = datatypes.JSON("{}")
+		}
+		rows = append(rows, db.AuditLog{
+			ID:             newUUID(),
+			TS:             time.UnixMilli(rec.Ts),
+			ActorType:      "agent",
+			ActorID:        agentID,
+			Source:         "agent_rootd",
+			ServerID:       &agent.ServerID,
+			Action:         "rootd." + rec.Op,
+			Target:         target,
+			ParamsRedacted: params,
+			Result:         mapAuditResult(rec.Result),
+			Error:          rec.Error,
+			DurationMS:     rec.DurationMs,
+			CorrelationID:  rec.OpId,
+			SourceEventID:  strPtr(rec.EventId),
+		})
+	}
+	if len(rows) > 0 {
+		err := s.db.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "source_event_id"}},
+			DoNothing: true,
+		}).Create(&rows).Error
+		if err != nil {
+			slog.Error("rootd audit batch insert", "agent_id", agentID, "error", err)
+		}
+	}
+	// Ack through the stream's send queue (ordered with dispatch).
+	if err := s.reg.Dispatch(agentID, &vespercv1.CentralMessage{
+		Payload: &vespercv1.CentralMessage_AuditAck{
+			AuditAck: &vespercv1.AuditAck{Gen: batch.Gen, MaxSeq: maxSeq},
+		},
+	}); err != nil {
+		slog.Warn("audit ack enqueue", "agent_id", agentID, "error", err)
+	}
+}
+
+func (s *Service) onAuditLossReport(ctx context.Context, agentID string, rep *vespercv1.AuditLossReport) {
+	slog.Warn("audit loss report",
+		"agent_id", agentID,
+		"lost_from_seq", rep.LostFromSeq, "lost_to_seq", rep.LostToSeq, "lost_count", rep.LostCount,
+	)
+	var agent db.Agent
+	s.db.Select("server_id").Where("id = ?", agentID).First(&agent)
+	params, _ := json.Marshal(map[string]any{
+		"lost_from_seq": rep.LostFromSeq, "lost_to_seq": rep.LostToSeq, "lost_count": rep.LostCount,
+		"truncated_gens": rep.TruncatedGens, "note": rep.Note,
+	})
+	row := db.AuditLog{
+		ID:             newUUID(),
+		TS:             time.Now(),
+		ActorType:      "agent",
+		ActorID:        agentID,
+		Source:         "agent_rootd",
+		ServerID:       &agent.ServerID,
+		Action:         "rootd.audit.loss_report",
+		ParamsRedacted: params,
+		Result:         "error",
+		CorrelationID:  "",
+	}
+	s.db.WithContext(ctx).Create(&row)
+}
+
+func (s *Service) markDisconnected(agentID string) {
+	s.db.Model(&db.Agent{}).Where("id = ?", agentID).Update("status", "disconnected")
+	s.db.Model(&db.Server{}).
+		Where("id = (SELECT server_id FROM agents WHERE id = ?)", agentID).
+		Update("status", "offline")
+	slog.Info("agent disconnected", "agent_id", agentID)
+}
+
+// helloAck builds the central verdict envelope.
+func helloAck(accepted bool, reason string, journalSynced int64, renewAfter int32) *vespercv1.CentralMessage {
+	return &vespercv1.CentralMessage{Payload: &vespercv1.CentralMessage_HelloAck{
+		HelloAck: &vespercv1.HelloAck{
+			Accepted:          accepted,
+			RejectReason:      reason,
+			JournalSeqSynced:  journalSynced,
+			RenewAfterSeconds: renewAfter,
+			ServerTime:        time.Now().Unix(),
+		},
+	}}
+}
+
+// PeerCertAgentID extracts the agent id from the mTLS peer certificate SAN URI.
+func PeerCertAgentID(ctx context.Context) (string, error) {
+	pr, ok := peer.FromContext(ctx)
+	if !ok {
+		return "", status.Error(codes.Unauthenticated, "no peer info")
+	}
+	tlsInfo, ok := pr.AuthInfo.(credentials.TLSInfo)
+	if !ok {
+		return "", status.Error(codes.Unauthenticated, "no tls peer info")
+	}
+	certs := tlsInfo.State.PeerCertificates
+	if len(certs) == 0 {
+		return "", status.Error(codes.Unauthenticated, "no peer certificate")
+	}
+	return agentIDFromCert(certs[0])
+}
+
+// agentIDFromCert reads the SAN URI vesper://agent/<id>.
+func agentIDFromCert(cert *x509.Certificate) (string, error) {
+	for _, u := range cert.URIs {
+		if rest, ok := strings.CutPrefix(u.String(), pki.SANURIPrefix); ok && rest != "" {
+			return rest, nil
+		}
+	}
+	return "", status.Error(codes.Unauthenticated, "peer cert has no agent SAN URI")
+}
+
+func mapAuditResult(r string) string {
+	switch r {
+	case "success", "failed", "error", "intent", "result", "unknown":
+		return r
+	default:
+		return "unknown"
+	}
+}
+
+func strPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func newUUID() string {
+	u, err := uuid.NewV7()
+	if err != nil {
+		panic("vesper: uuid v7 clock source failed: " + err.Error())
+	}
+	return u.String()
+}

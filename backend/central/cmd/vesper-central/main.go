@@ -20,6 +20,7 @@ import (
 	"syscall"
 
 	"github.com/vesper/vesper/backend/central/internal/config"
+	"github.com/vesper/vesper/backend/central/internal/controlplane"
 	"github.com/vesper/vesper/backend/central/internal/db"
 	"github.com/vesper/vesper/backend/central/internal/enrollment"
 	"github.com/vesper/vesper/backend/central/internal/grpcsrv"
@@ -77,8 +78,12 @@ func run() error {
 	}
 	enrollSvc := enrollment.New(d, ca, cfg.EnrollmentTokenTTL, pki.LeafValidity)
 
-	// gRPC: enrollment now; AgentService (mTLS) with the control-plane commit.
-	grpcSrv, err := grpcsrv.New(cfg.PKIDir, ca, enrollSvc)
+	// Control plane: per-agent stream registry + AgentService.Stream.
+	reg := controlplane.NewRegistry()
+	cpSvc := controlplane.New(d, reg)
+
+	// gRPC: enrollment + control plane; AgentService enforces mTLS peer certs.
+	grpcSrv, err := grpcsrv.New(cfg.PKIDir, ca, enrollSvc, cpSvc)
 	if err != nil {
 		return fmt.Errorf("grpc server: %w", err)
 	}
