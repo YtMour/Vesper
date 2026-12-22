@@ -21,7 +21,7 @@ type fakeRootd struct {
 	errMsg string
 }
 
-func (f *fakeRootd) Invoke(ctx context.Context, op string, params, result proto.Message, idem string) (*vespercv1.PrivilegedResponse, error) {
+func (f *fakeRootd) Invoke(ctx context.Context, op string, params, result proto.Message, idem, sessionID string) (*vespercv1.PrivilegedResponse, error) {
 	f.calls++
 	if f.ok {
 		who := result.(*vespercv1.CanaryWhoamiResponse)

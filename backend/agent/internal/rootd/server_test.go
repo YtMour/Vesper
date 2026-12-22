@@ -53,7 +53,7 @@ func TestCanaryInvoke(t *testing.T) {
 	cli, audit := startRootd(t, nil)
 	var resp vespercv1.CanaryWhoamiResponse
 	pr, err := cli.Invoke(context.Background(), "canary.whoami",
-		&vespercv1.CanaryWhoamiRequest{}, &resp, "idem-1")
+		&vespercv1.CanaryWhoamiRequest{}, &resp, "idem-1", "idem-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestCanaryInvoke(t *testing.T) {
 func TestUnknownOp(t *testing.T) {
 	cli, _ := startRootd(t, nil)
 	pr, err := cli.Invoke(context.Background(), "ghost.op",
-		&vespercv1.CanaryWhoamiRequest{}, &vespercv1.CanaryWhoamiResponse{}, "")
+		&vespercv1.CanaryWhoamiRequest{}, &vespercv1.CanaryWhoamiResponse{}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,13 +89,13 @@ func TestWhitelistDenied(t *testing.T) {
 	// Whitelist only root:0:0; the dev-box peer is the current user.
 	cli, _ := startRootd(t, []string{"0:0"})
 	_, err := cli.Invoke(context.Background(), "canary.whoami",
-		&vespercv1.CanaryWhoamiRequest{}, &vespercv1.CanaryWhoamiResponse{}, "")
+		&vespercv1.CanaryWhoamiRequest{}, &vespercv1.CanaryWhoamiResponse{}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The error surfaces via the response (ok=false), not the RPC.
 	pr, err := cli.Invoke(context.Background(), "canary.whoami",
-		&vespercv1.CanaryWhoamiRequest{}, &vespercv1.CanaryWhoamiResponse{}, "")
+		&vespercv1.CanaryWhoamiRequest{}, &vespercv1.CanaryWhoamiResponse{}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

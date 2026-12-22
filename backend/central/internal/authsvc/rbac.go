@@ -10,6 +10,7 @@ const (
 	PermServersRead    = "servers:read"
 	PermServersUpdate  = "servers:update"
 	PermAgentsRead     = "agents:read"
+	PermAgentsManage   = "agents:manage" // certificate revocation + lifecycle actions
 	PermTasksRead      = "tasks:read"
 	PermTasksCreate    = "tasks:create"
 	PermTasksCancel    = "tasks:cancel"
@@ -42,7 +43,7 @@ var BuiltinRoles = []BuiltinRole{
 	{
 		Name: "owner", Description: "Full control including user and role management.",
 		Perms: []string{
-			PermServersRead, PermServersUpdate, PermAgentsRead,
+			PermServersRead, PermServersUpdate, PermAgentsRead, PermAgentsManage,
 			PermTasksRead, PermTasksCreate, PermTasksCancel,
 			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
 			PermEventsRead, PermUsersRead, PermUsersManage,
@@ -53,7 +54,7 @@ var BuiltinRoles = []BuiltinRole{
 	{
 		Name: "admin", Description: "Operate everything; manage users and roles.",
 		Perms: []string{
-			PermServersRead, PermServersUpdate, PermAgentsRead,
+			PermServersRead, PermServersUpdate, PermAgentsRead, PermAgentsManage,
 			PermTasksRead, PermTasksCreate, PermTasksCancel,
 			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
 			PermEventsRead, PermUsersRead, PermUsersManage,

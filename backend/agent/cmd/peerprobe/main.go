@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"os"
@@ -28,11 +29,12 @@ func main() {
 	sock := flag.String("sock", "/run/vesper/root.sock", "rootd UDS path")
 	op := flag.String("op", "canary.whoami", "registry op name (any string; unknown ops exercise the reject path)")
 	params := flag.String("params", "{}", "per-op params as JSON")
+	rawParams := flag.String("raw-params", "", "hex-encoded raw params bytes (bypasses protojson — exercises rootd param_invalid with wire-level garbage)")
 	idem := flag.String("idem", fmt.Sprintf("peerprobe-%d", time.Now().UnixNano()), "idempotency key")
 	timeout := flag.Duration("timeout", 10*time.Second, "dial+invoke deadline")
 	flag.Parse()
 
-	paramsMsg, err := buildParams(*op, *params)
+	paramsMsg, err := buildParams(*op, *params, *rawParams)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "params:", err)
 		os.Exit(1)
@@ -75,9 +77,17 @@ func main() {
 }
 
 // buildParams resolves the per-op params JSON into the registry's declared
-// request type. peerprobe knows the rootd op table by name (P1: two ops);
-// unknown ops go out with empty params to exercise the reject path.
-func buildParams(op, paramsJSON string) ([]byte, error) {
+// request type. -raw-params (hex) bypasses protojson entirely: the bytes go
+// on the wire as-is, so rootd's param_invalid path is reachable from a typed
+// client (the raw-wire probe).
+func buildParams(op, paramsJSON, rawHex string) ([]byte, error) {
+	if rawHex != "" {
+		b, err := hex.DecodeString(rawHex)
+		if err != nil {
+			return nil, fmt.Errorf("raw-params hex: %w", err)
+		}
+		return b, nil
+	}
 	var msg proto.Message
 	switch op {
 	case "canary.mark":
