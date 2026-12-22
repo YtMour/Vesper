@@ -53,7 +53,7 @@ func (c *Client) Healthy(ctx context.Context) (bool, string) {
 	probeCtx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
 	defer cancel()
 	var resp vespercv1.CanaryWhoamiResponse
-	pr, err := c.Invoke(probeCtx, "canary.whoami", &vespercv1.CanaryWhoamiRequest{}, &resp, "canary-probe")
+	pr, err := c.Invoke(probeCtx, "canary.whoami", &vespercv1.CanaryWhoamiRequest{}, &resp, "canary-probe", "canary-probe")
 
 	c.hm.Lock()
 	defer c.hm.Unlock()
@@ -87,13 +87,16 @@ func (c *Client) ensureConn(ctx context.Context) (vespercv1.PrivilegedServiceCli
 	return c.client, nil
 }
 
-// Invoke runs one privileged op. params/result are per-op proto messages.
-func (c *Client) Invoke(ctx context.Context, op string, params, result proto.Message, idempotencyKey string) (*vespercv1.PrivilegedResponse, error) {
+// Invoke runs one privileged op. params/result are per-op proto messages;
+// sessionId propagates the task/correlation id into the rootd audit records
+// (PrivilegedRequest.SessionId is audited on both intent and result), so the
+// task ↔ audit chain joins on one key.
+func (c *Client) Invoke(ctx context.Context, op string, params, result proto.Message, idempotencyKey, sessionId string) (*vespercv1.PrivilegedResponse, error) {
 	cli, err := c.ensureConn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	req := &vespercv1.PrivilegedRequest{Op: op, IdempotencyKey: idempotencyKey}
+	req := &vespercv1.PrivilegedRequest{Op: op, IdempotencyKey: idempotencyKey, SessionId: sessionId}
 	if params != nil {
 		// PrivilegedRequest.Params carries raw per-op message bytes (the
 		// registry resolves the type); no Any wrapper on the helper lane.

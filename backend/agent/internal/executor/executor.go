@@ -31,7 +31,7 @@ type Sender interface {
 
 // RootdInvoker runs a root-privileged op through the helper UDS channel.
 type RootdInvoker interface {
-	Invoke(ctx context.Context, op string, params, result proto.Message, idempotencyKey string) (*vespercv1.PrivilegedResponse, error)
+	Invoke(ctx context.Context, op string, params, result proto.Message, idempotencyKey, sessionId string) (*vespercv1.PrivilegedResponse, error)
 }
 
 // Executor runs dispatched tasks.
@@ -171,7 +171,13 @@ func (e *Executor) Handle(ctx context.Context, task *vespercv1.DispatchTask) {
 		var runErr error
 		if useRootd {
 			resMsg := spec.ResultProto.ProtoReflect().New().Interface()
-			resp, rErr := e.rootd.Invoke(ctx, task.GetOp(), req, resMsg, task.GetIdempotencyKey())
+			// correlation_id (fallback: task id) joins the rootd audit
+			// intent/result pair to the central task — one key, three hops.
+			corrID := task.GetCorrelationId()
+			if corrID == "" {
+				corrID = task.GetTaskId()
+			}
+			resp, rErr := e.rootd.Invoke(ctx, task.GetOp(), req, resMsg, task.GetIdempotencyKey(), corrID)
 			if rErr != nil {
 				runErr = rErr
 			} else if !resp.GetOk() {

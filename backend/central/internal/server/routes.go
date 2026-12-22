@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -178,6 +179,49 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		var items []db.Agent
 		s.db.Where("server_id = ?", c.Param("id")).Find(&items)
 		c.JSON(http.StatusOK, gin.H{"items": items})
+	})
+
+	// Revoke the agent's current certificate (C4 acceptance + operations):
+	// any live status (issued|rotated|superseded) flips to revoked — the
+	// Phase C finding was that a superseded current cert made a naive
+	// `status = 'issued'` update a silent no-op. The next hello from the
+	// agent fails with cert_revoked.
+	api.POST("/agents/:id/revoke-cert", authsvc.Require(authsvc.PermAgentsManage), func(c *gin.Context) {
+		var body struct {
+			Reason string `json:"reason"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		reason := body.Reason
+		if reason == "" {
+			reason = "admin"
+		}
+		var agent db.Agent
+		if err := s.db.Where("id = ?", c.Param("id")).First(&agent).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "agent not found"})
+			return
+		}
+		if agent.CurrentCertID == nil {
+			c.JSON(http.StatusConflict, gin.H{"error": "agent has no current certificate"})
+			return
+		}
+		now := time.Now()
+		res := s.db.Model(&db.AgentCertificate{}).
+			Where("id = ? AND status IN ?", *agent.CurrentCertID, []string{"issued", "rotated", "superseded"}).
+			Updates(map[string]any{
+				"status":        "revoked",
+				"revoked_at":    &now,
+				"revoke_reason": reason,
+			})
+		if res.Error != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": res.Error.Error()})
+			return
+		}
+		if res.RowsAffected == 0 {
+			c.JSON(http.StatusConflict, gin.H{"error": "current certificate is not revocable (already revoked or expired)"})
+			return
+		}
+		slog.Info("cert revoked via REST", "agent_id", agent.ID, "cert_id", *agent.CurrentCertID, "reason", reason)
+		c.JSON(http.StatusOK, gin.H{"agent_id": agent.ID, "cert_id": *agent.CurrentCertID, "status": "revoked", "reason": reason})
 	})
 
 	// Enrollments.
