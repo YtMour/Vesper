@@ -31,6 +31,34 @@
 | 验收标准 | ① 2 台真机 enroll，杀 Central 重连任务状态正确（unknown→reconcile）② 重复派发同 idempotency_key 不二次执行 ③ revoked 证书拒连 ④ 每个写操作有审计 ⑤ agent idle RSS ≤ 30MB ⑥ enrollment token 重放被拒 ⑦ E2E：登录→加机器→跑任务→看日志→查审计 全绿 ⑧ **主进程以 vesper-agent 用户运行，root canary op 经 Helper UDS 执行，伪 uid 调用被拒，rootd 挂时快速失败降级** ⑨ metrics 批量入库+断网续传+去重 |
 | 主要风险 | 任务状态机与 reconcile 语义复杂（对策：状态机先写测试再写实现，抄 RFC-001 §14 故障矩阵）；proto 契约反复（对策：Phase 0 实验先验证流形态；契约变更走 ADR）；前后端并行节奏（对策：REST 契约先行，前端 mock server 起步）；**双进程编排复杂度（对策：Helper 只做四件事，Phase 1 零业务 root op，canary 走测试）** |
 
+### Phase 1 进度日志
+
+> 按提交顺序记录已完成块 + 证据。滚动更新。
+
+| 块 | 提交 | 证据 |
+|---|---|---|
+| 治理（CHARTER + 15 ADR） | `7035927` | ADR-0001..0015 Accepted 2026-12-22 |
+| 契约 v1 + 三 module 骨架 | `5e87f12` | buf lint clean；go.work 聚合；`go build ./...` 全绿 |
+| Central 骨架（config/db/pki/enrollment/gRPC/REST healthz） | `cf80450` | 单测 + enroll 单测 |
+| Agent 骨架（config/store/enroll CLI/serve） | `03bca5f` | store 单测；enroll 冒烟 |
+| Enrollment 服务端 + 冒烟修复 | `d570d17` `ea5e39d` | enrollment 集成测试；`.smoke/` 冒烟脚本化 |
+| 控制平面（stream/Hello/心跳/journal 锚点/dispatch/reconcile/cancel/metrics ack/audit batch 去重/重连+revoked 拒绝） | `5888738` `385b345` `cfd2311` | 集成 4 测试全绿；E2E 冒烟：serve→connected→heartbeat→kill→disconnected |
+| Agent 任务引擎（ops.proto P1 op 契约 + journal + opregistry + executor 五路 reject + StreamSender） | `ed63c88` | executor 5 单测（sys.info e2e/unknown/duplicate/capacity/lock）+ journal 回环 + registry |
+| Central 任务引擎（创建/幂等/派发/状态机/sweeper/journal reconcile/REST tasks） | `23fd013` | 集成 5 测试全绿（含 TestTaskEngineDispatchToResult） |
+| **全链路 E2E**（REST→派发→真 agent 执行→结果落库） | 本块 | 见下 |
+
+**全链路 E2E 证据（2026-12-22，Windows 开发机，PG 容器 + 真双进程）**：
+
+- `POST /api/v1/tasks {op: sys.info}` → 201 → 派发 → agent 执行 → `succeeded`，全程 ~20ms（dispatched_at→finished_at）；result 落 `tasks.result`：`{"hostname":"DESKTOP-S2IHKI9","platform":"windows","cpuCount":"32","osInfo":"windows"}`
+- `sys.disk {path:"/"}` → succeeded，真实磁盘数据（184GB total）
+- 同 idempotency_key 重放 → `replayed: true` 同任务 ID，不二次执行
+- `ghost.op` → 400 `taskengine: unknown op`
+- agent 侧：vesper.db journal 行 + task.db 镜像 + idempotency 表（单测覆盖回环）
+
+> 待确认: 验收 ①「杀 Central 重连任务状态正确」目前只验证到断线重连+revoked 拒绝（集成测试），**任务进行中杀 Central** 的 reconcile 路径要靠 metrics/journal 重发联测覆盖——排进 ⑬⑭ 前的补测。
+
+**已知债务**：go.mod `go 1.26.0`（TECH_STACK 基线 1.27+，工具链 1.26.4 先行）；`ecdsa.PublicKey.Equal` 指针/值比较 quirk（测试用 D.Cmp 绕开）；ops.proto 的 TaskProgress 第 2 字段占位（P2 补 step 序号）。
+
 ## Phase 2 — 核心运维（Core Ops）→ **MVP 达成**
 
 | 项 | 内容 |
