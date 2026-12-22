@@ -88,6 +88,9 @@ type Transport struct {
 	Inventory func() (load1, memUsedPct, diskUsedPct float64, memTotal, diskTotal int64)
 	// HelperState feeds heartbeat/helper fields (nil = unhealthy/unknown).
 	HelperState func() (healthy bool, version string)
+	// AuditCursor reports the last shipped rootd audit position (gen, seq);
+	// central uses it as the agent's consumed watermark (nil = unknown).
+	AuditCursor func() (gen, seq int64)
 }
 
 // Run connects and serves the control stream until ctx ends or the server
@@ -288,6 +291,11 @@ func (t *Transport) heartbeatLoop(ctx context.Context, st vespercv1.AgentService
 		}
 		if t.HelperState != nil {
 			hb.HelperHealthy, hb.HelperVersion = t.HelperState()
+		}
+		if t.AuditCursor != nil {
+			if g, s := t.AuditCursor(); g > 0 {
+				hb.AuditCursor = &vespercv1.AuditCursor{Gen: g, Seq: s}
+			}
 		}
 		if err := st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_Heartbeat{Heartbeat: hb}}); err != nil {
 			return // stream dying; recv loop will report

@@ -158,6 +158,10 @@ func main() {
 
 		srvCtx, srvCancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer srvCancel()
+		tp.HelperState = func() (bool, string) {
+			return rootdCli.Healthy(srvCtx)
+		}
+		tp.AuditCursor = tailer.Cursor
 		go coll.Run(srvCtx)
 		go flusher.Run(srvCtx)
 		go tailer.Run(srvCtx)

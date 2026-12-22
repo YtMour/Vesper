@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
@@ -23,6 +24,10 @@ type AuditTailer struct {
 	meta     MetaStore
 	sender   BatchSender
 	every    time.Duration
+
+	mu      sync.Mutex
+	lastGen int64
+	lastSeq int64
 }
 
 // MetaStore is the subset of the agent store the tailer needs (vesper.db meta).
@@ -151,5 +156,16 @@ func (t *AuditTailer) Poll() {
 	}
 	t.meta.MetaSet("rootd_audit_offset", strconv.FormatInt(newOffset, 10))
 	t.meta.MetaSet("rootd_audit_path", path)
+	t.mu.Lock()
+	t.lastGen = batch[len(batch)-1].Gen
+	t.lastSeq = batch[len(batch)-1].Seq
+	t.mu.Unlock()
 	slog.Info("rootd audit shipped", "records", len(batch), "gen", batch[0].Gen)
+}
+
+// Cursor reports the last shipped (gen, seq) watermark for heartbeats.
+func (t *AuditTailer) Cursor() (int64, int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.lastGen, t.lastSeq
 }
