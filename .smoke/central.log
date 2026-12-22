@@ -1,0 +1,5 @@
+{"time":"2026-12-22T23:31:58.2717888+08:00","level":"INFO","msg":"vesper-central starting","version":"dev","go":"go1.26.4","rest_addr":":8080","grpc_addr":":8443"}
+{"time":"2026-12-22T23:31:58.7948028+08:00","level":"INFO","msg":"database ready"}
+{"time":"2026-12-22T23:31:58.7958032+08:00","level":"INFO","msg":"agent CA generated","dir":"D:/Github/Vesper/.smoke/pki","fingerprint":"e4bac3ca2a2e1ab15226d459ceec685ec2afd549cec060f806d0d4abc7df7910"}
+{"time":"2026-12-22T23:31:58.7968027+08:00","level":"INFO","msg":"grpc listening","addr":":8443"}
+{"time":"2026-12-22T23:31:58.7973054+08:00","level":"INFO","msg":"http listening","addr":":8080"}

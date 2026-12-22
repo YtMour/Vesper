@@ -11,17 +11,20 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+
+	"github.com/vesper/vesper/backend/central/internal/enrollment"
 )
 
 // Server is the HTTP surface.
 type Server struct {
-	db   *gorm.DB
-	eng  *gin.Engine
-	http *http.Server
+	db     *gorm.DB
+	enroll *enrollment.Service
+	eng    *gin.Engine
+	http   *http.Server
 }
 
-// New builds the HTTP server.
-func New(db *gorm.DB) *Server {
+// New builds the HTTP server. enroll may be nil (health-only tests).
+func New(d *gorm.DB, enroll *enrollment.Service) *Server {
 	gin.SetMode(gin.ReleaseMode)
 	eng := gin.New()
 	eng.Use(gin.Recovery())
@@ -31,11 +34,11 @@ func New(db *gorm.DB) *Server {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 	eng.GET("/readyz", func(c *gin.Context) {
-		if db == nil {
+		if d == nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "degraded", "reason": "db handle"})
 			return
 		}
-		sqlDB, err := db.DB()
+		sqlDB, err := d.DB()
 		if err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "degraded", "reason": "db handle"})
 			return
@@ -47,7 +50,30 @@ func New(db *gorm.DB) *Server {
 		c.JSON(http.StatusOK, gin.H{"status": "ready"})
 	})
 
-	return &Server{db: db, eng: eng, http: &http.Server{
+	// Enrollment token creation (AUTH: session middleware lands with the
+	// REST commit; until then this route is the bootstrap surface).
+	if enroll != nil {
+		eng.POST("/api/v1/enrollments", func(c *gin.Context) {
+			var body struct {
+				ServerHint string `json:"server_hint"`
+				MaxUses    int    `json:"max_uses"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			plain, id, exp, err := enroll.CreateToken(c.Request.Context(), body.ServerHint, body.MaxUses, "web")
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusCreated, gin.H{
+				"id":          id,
+				"token":       plain,
+				"expires_at":  exp,
+				"server_hint": body.ServerHint,
+			})
+		})
+	}
+
+	return &Server{db: d, enroll: enroll, eng: eng, http: &http.Server{
 		Handler: eng,
 		// Skeleton: defaults; tuned with the REST commit.
 		ReadHeaderTimeout: 10 * time.Second,

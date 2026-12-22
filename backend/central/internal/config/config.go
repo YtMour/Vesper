@@ -23,6 +23,8 @@ type Config struct {
 	// MasterKeyFile is the envelope-encryption master key path
 	// (/etc/vesper/pki/master.key) or empty to read VESPER_MASTER_KEY env.
 	MasterKeyFile string
+	// PKIDir holds the CA + server leaf (ca.crt/ca.key/server.crt/server.key).
+	PKIDir string
 	// LogLevel: debug|info|warn|error.
 	LogLevel string
 
@@ -43,6 +45,7 @@ func Default() Config {
 		GRPCAddr:           ":8443",
 		PGDSN:              "postgres://vesper:vesper@127.0.0.1:5432/vesper?sslmode=disable",
 		MasterKeyFile:      "/etc/vesper/pki/master.key",
+		PKIDir:             "/etc/vesper/pki",
 		LogLevel:           "info",
 		SessionTTL:         12 * time.Hour,
 		MetricsRetention:   48 * time.Hour,
@@ -59,6 +62,7 @@ func Load() (Config, error) {
 	c.GRPCAddr = envStr("VESPER_GRPC_ADDR", c.GRPCAddr)
 	c.PGDSN = envStr("VESPER_PG_DSN", c.PGDSN)
 	c.MasterKeyFile = envStr("VESPER_MASTER_KEY_FILE", c.MasterKeyFile)
+	c.PKIDir = envStr("VESPER_PKI_DIR", c.PKIDir)
 	c.LogLevel = envStr("VESPER_LOG_LEVEL", c.LogLevel)
 
 	var err error
