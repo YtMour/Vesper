@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc"
@@ -24,11 +25,44 @@ type Client struct {
 
 	client vespercv1.PrivilegedServiceClient
 	conn   *grpc.ClientConn
+
+	// Health probe cache: heartbeat asks every few seconds, the canary
+	// probe runs at most once per probeTTL.
+	probeTTL  time.Duration
+	hm        sync.Mutex
+	lastProbe time.Time
+	healthy   bool
+	hVersion  string
 }
 
 // New builds a client (no dial until first Invoke).
 func New(sockPath string) *Client {
-	return &Client{sockPath: sockPath, dialTimeout: 5 * time.Second}
+	return &Client{sockPath: sockPath, dialTimeout: 5 * time.Second, probeTTL: 10 * time.Second}
+}
+
+// Healthy probes the helper with canary.whoami (cached for probeTTL) and
+// reports (healthy, helper version).
+func (c *Client) Healthy(ctx context.Context) (bool, string) {
+	c.hm.Lock()
+	if time.Since(c.lastProbe) < c.probeTTL {
+		defer c.hm.Unlock()
+		return c.healthy, c.hVersion
+	}
+	c.hm.Unlock()
+
+	probeCtx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
+	defer cancel()
+	var resp vespercv1.CanaryWhoamiResponse
+	pr, err := c.Invoke(probeCtx, "canary.whoami", &vespercv1.CanaryWhoamiRequest{}, &resp, "canary-probe")
+
+	c.hm.Lock()
+	defer c.hm.Unlock()
+	c.lastProbe = time.Now()
+	c.healthy = err == nil && pr.GetOk()
+	if c.healthy {
+		c.hVersion = resp.GetHelperVersion()
+	}
+	return c.healthy, c.hVersion
 }
 
 func (c *Client) ensureConn(ctx context.Context) (vespercv1.PrivilegedServiceClient, error) {
