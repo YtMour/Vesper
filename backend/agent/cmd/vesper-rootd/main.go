@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -32,7 +33,13 @@ func main() {
 		allowed  = flag.String("allowed-uids", envOr("VESPER_ROOTD_ALLOWED_UIDS", ""), "comma-separated peer uid:gid whitelist (empty = any)")
 		rotation = flag.Int64("rotation-bytes", rootd.DefaultRotationBytes, "JSONL rotation size")
 		reserve  = flag.Int64("reserve-bytes", rootd.DefaultReserveBytes, "minimum free bytes before audit_capacity")
-		logLevel = flag.String("log-level", envOr("VESPER_ROOTD_LOG_LEVEL", "info"), "debug|info|warn|error")
+		// The root-serve path (vesper-agent root-serve) reads
+		// VESPER_ROOTD_ADMISSION_QUOTA from the environment; the standalone
+		// entry needs the same knob or a dedicated-instance test (F2 capacity
+		// gradient) silently runs on the 512MB default.
+		quotaEnv, _ = strconv.ParseInt(envOr("VESPER_ROOTD_ADMISSION_QUOTA", "0"), 10, 64)
+		quota       = flag.Int64("admission-quota", quotaEnv, "audit budget bytes for the admission gate (0 = 512MB default)")
+		logLevel    = flag.String("log-level", envOr("VESPER_ROOTD_LOG_LEVEL", "info"), "debug|info|warn|error")
 	)
 	flag.Parse()
 
@@ -52,7 +59,7 @@ func main() {
 
 	err := rootd.Run(ctx, rootd.RunConfig{
 		Sock: *sock, AuditDir: *auditDir, AllowedUIDs: splitNonEmpty(*allowed),
-		RotationBytes: *rotation, ReserveBytes: *reserve, Version: Version,
+		RotationBytes: *rotation, ReserveBytes: *reserve, AdmissionQuota: *quota, Version: Version,
 	})
 	if err != nil {
 		slog.Error("rootd", "error", err)
