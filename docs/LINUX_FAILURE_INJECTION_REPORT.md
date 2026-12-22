@@ -127,6 +127,29 @@ ERROR: rootd audit batch insert  agent_id=01a29f0f-261d...  error=22P02
 | tc netem loss 变体 | **follow-up**（链路层已覆盖） |
 | netns+veth 变体 | **follow-up**（需第二 netns 挪 agent） |
 
+### E4b 增补 — 40s 分区（transport 日志链 + backoff 升级，e4b-netcut-40s.txt）
+
+E4 第一轮 12s 窗太短，断流日志滚过没截到。第二轮 **40s 分区**（19:20:32.553 加 → 19:21:12.558 撤）抓到完整链：
+
+```
+19:20:50 ERROR control stream error: read tcp 127.0.0.1:50634->8443: connection timed out
+19:20:50 INFO  reconnecting in=1s
+19:20:58 WARN  metrics batch send failed, will retry (batch_seq=76, transport: no live stream)
+19:21:11 ERROR control stream error: dial tcp 8443: i/o timeout
+19:21:11 INFO  reconnecting in=2s          ← backoff 升级 1s→2s
+19:21:13 INFO  control stream established  journal_seq_synced=116   ← 撤除后 0.6s 重连
+```
+
+| 检查 | 实测 | 判定 |
+|---|---|---|
+| transport error | `connection timed out` + `dial i/o timeout` 两轮 | ✅ |
+| **backoff 升级** | 1s → 2s | ✅ |
+| metrics 缓冲重试 | batch_seq=76 `will retry`（no live stream 不丢批） | ✅ |
+| 恢复 | 撤除后 0.6s established，seq_synced=116 对齐 | ✅ |
+| 三件套 + probe | 750/660/白名单逐字不变 + whoami ok | ✅ |
+
+**marker #10 闭合**（E4 transport 日志捕获窗——E4b 就是那个窗）。
+
 ## 容量实弹（F2/F3，VPS 侧）
 
 **F1 物理预分配（real-linux-verified）**：
@@ -140,14 +163,19 @@ $ xxd 前 160 字节 → 全零（ftruncate 稀疏填充）
 
 rootd 换二进制（f2ed8e9）→ 重启 → events.jsonl **创建即 1048576 字节** + 全零尾部 + 0600 + 0700 目录。`dataWatermark` 读最后完整行（全零 = 0），重启不报假耗尽。
 
-**F2 75/90/100 梯度**（专用目录 `/opt/vesper-f2/`，64KB admission quota，第二 rootd 实例）：
+**F2 75/90/100 梯度（real-linux-verified）**——专用目录 `/opt/vesper-f2/`，第二 rootd 实例，`VESPER_ROOTD_ADMISSION_QUOTA=65536`（ef8bfb3 后的 standalone 入口才读得到）：
 
-| 档位 | 期望 | 状态 |
-|---|---|---|
-| <75% | mark 全过 | 实弹 |
-| ≥75% | capacity_warning（audit_state/日志） | 实弹 |
-| ≥90% | `audit_capacity` 拒绝 + truncate 最老 gen 重试 + reserve intent/result | 实弹 |
-| 100% + truncate 无救 | reserve 事件（audit.truncated / reserve_exhausted） | 实弹 |
+| 档 | usage | probe | 期望 | 实测 | 判定 |
+|---|---|---|---|---|---|
+| 校准 | 5057（7%） | 10 发 mark | 全过 | 全过，mark 文件 531B | ✅ |
+| 75% 档 | 49441（75%） | canary.mark | **admit**（75% 只警告） | `ok=true intent_persisted=true`（53537 < 58982） | ✅ |
+| ~90% 档 | 54909（83%） | canary.mark | **refuse**（54909+4096=59005 > 58982） | `ok=false error_code=audit_capacity` | ✅ |
+| 100%+ 档 | 70000（106%，garbage `rootd-audit-99.jsonl` 顶上去） | canary.mark | refuse + tier=100% 警告 | `audit_capacity` + `tier=100% usage=70225 quota=65536` | ✅ |
+
+- **capacity_warning 逐档触发**：reserve 事件 `tier=79/80/81/82/83/84%` 连发（usage 跨档即警告）+ `tier=100%`。
+- **拒绝数学精确咬 65536**：58982 = 65536×90/100——**ef8bfb3 quota fix 的实弹自证**：若 quota 回落 512MB 默认，54909+4096 会 admit，拒绝线不会咬在 58982。
+- **两个旋钮别混**：audit_state `reserve_quota=1048576` 是 **ReserveBytes**（物理预分配封顶，默认 1MB），不是 AdmissionQuota——`.reserve/events.jsonl` 1MB 是 ReserveBytes 生效，admission 拒绝线 58982 是 AdmissionQuota 生效，梯度数学已自证后者。
+- 终态 audit_state：`usage_bytes=70225, write_failures=2, dropped_events=2`（两发被拒 probe 计数）, `reserve_written=1134`；mark 文件 111 行；gen 文件 `rootd-audit-1.jsonl` 55362 + garbage `rootd-audit-99.jsonl` 14863。
 
 Go 侧钉死（f2ed8e9）：`TestAdmission_TierBoundaries`（750/800+100==900 admit，801+100 refuse，1000 全拒）、`TestReserveWriter_PhysicalPreallocation`（size==4096 written==0）、`TestReserveWriter_RestartOverPreallocatedTail`。
 
