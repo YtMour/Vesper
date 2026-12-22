@@ -3,25 +3,22 @@
 // agent, checks SO_PEERCRED against a whitelist, and writes the JSONL audit
 // trail the agent tailer forwards to central.
 //
+// The agent binary exposes the same Helper as `vesper-agent root-serve`
+// (D11 single-binary, dual-process); this command is the standalone entry.
+//
 // P1 scope: canary.whoami + audit trail + peer whitelist. Destructive ops,
 // lanes (InvokeStream pty) and the installer land with later chunks.
 package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"log/slog"
-	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 
-	"google.golang.org/grpc"
-
-	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/agent/internal/rootd"
 )
 
@@ -49,57 +46,16 @@ func main() {
 		level = slog.LevelError
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
-	rootd.HelperVersion = Version
-
-	audit, err := rootd.NewAuditWriter(*auditDir, *rotation, *reserve)
-	if err != nil {
-		slog.Error("audit writer", "error", err)
-		os.Exit(1)
-	}
-	defer audit.Close()
-
-	reg := rootd.NewRootRegistry()
-	if err := rootd.RegisterCanary(reg); err != nil {
-		slog.Error("canary register", "error", err)
-		os.Exit(1)
-	}
-
-	allowedUIDs := splitNonEmpty(*allowed)
-	srv := rootd.NewServer(reg, audit, allowedUIDs)
-
-	// UDS listener (AF_UNIX; grpc "unix://" target on the client side).
-	if err := os.MkdirAll(filepath.Dir(*sock), 0o755); err != nil {
-		slog.Error("sock dir", "error", err)
-		os.Exit(1)
-	}
-	os.Remove(*sock) // stale socket from a previous run
-	lis, err := net.Listen("unix", *sock)
-	if err != nil {
-		slog.Error("listen", "error", err)
-		os.Exit(1)
-	}
-	// 0660 root:vesper-agent in production; group chown lands with the
-	// installer (P1 dev: agent runs as the same user).
-	if err := os.Chmod(*sock, 0o660); err != nil {
-		slog.Warn("sock chmod", "error", err)
-	}
-
-	grpcSrv := grpc.NewServer()
-	vespercv1.RegisterPrivilegedServiceServer(grpcSrv, srv)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	go func() {
-		<-ctx.Done()
-		grpcSrv.GracefulStop()
-	}()
 
-	gen, seq := audit.Cursor()
-	slog.Info("vesper-rootd starting",
-		"version", Version, "sock", *sock, "audit_dir", *auditDir,
-		"gen", gen, "seq", seq, "ops", reg.Names(), "allowed_uids", allowedUIDs)
-	if err := grpcSrv.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-		slog.Error("serve", "error", err)
+	err := rootd.Run(ctx, rootd.RunConfig{
+		Sock: *sock, AuditDir: *auditDir, AllowedUIDs: splitNonEmpty(*allowed),
+		RotationBytes: *rotation, ReserveBytes: *reserve, Version: Version,
+	})
+	if err != nil {
+		slog.Error("rootd", "error", err)
 		os.Exit(1)
 	}
 	slog.Info("vesper-rootd stopped")

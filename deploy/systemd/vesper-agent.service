@@ -1,0 +1,28 @@
+[Unit]
+Description=Vesper Agent (low-privilege)
+After=network-online.target vesper-rootd.service
+Wants=network-online.target
+# The agent degrades gracefully when rootd is absent (helper_unavailable
+# reject + helper_healthy=false), so rootd is wanted, not required.
+Wants=vesper-rootd.service
+
+[Service]
+Type=simple
+User=vesper-agent
+Group=vesper-agent
+EnvironmentFile=/etc/vesper/agent.env
+ExecStart=/usr/local/bin/vesper-agent serve
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/vesper
+# UDS access: /run/vesper is root:vesper-agent 0750 (RuntimeDirectory of
+# vesper-rootd), the socket itself is root:vesper-agent 0660.
+CapabilityBoundingSet=
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
