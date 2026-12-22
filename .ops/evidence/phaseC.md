@@ -239,3 +239,24 @@ certs:  01a29f0f-2620 superseded (real, by A re-enroll)
    needs a raw-wire probe to exercise rootd's decode path.
 6. **taskengine routing ignores current_agent_id** — `Order("id DESC")` picks the
    newest connected agent per server (see phaseD finding 2).
+## Phase C addendum (closed during phase E)
+
+Three phase-C open issues got live-fire closures after the 726dd41/e667423
+binary+image round; full captures live in phaseE.md:
+
+| Item | Closure | Detail |
+|---|---|---|
+| C4.3/C4.4 revoke path | **REST revoke-cert live** (supersedes the psql UPDATE method) | 200 `{status:revoked}` + DB revoked_at/revoke_reason + agent `hello rejected: cert_revoked` + recovery via DB flip → phaseE.md §C4b |
+| R3 param_invalid unreachable | **peerprobe `-raw-params 0affff`** → server-side `param_invalid` exit 2 (no audit record — reject precedes intent) | phaseE.md §R3 |
+| SessionId gap (open issue #1) | **fixed in 726dd41, verified live**: audit intent/result carry `session_id=<correlation_id>` | phaseE.md §E0b |
+| C4.6 expiry knob | still open (follow-up marker, short CA) | — |
+
+## Phase C open issues — final status
+
+1. SessionId gap → **fixed (726dd41) + live-verified** (phaseE E0b)
+2. Task routing newest-agent → follow-up marker (roadmap P2)
+3. Re-enroll supersede no stream evict → follow-up marker (security note)
+4. No revoke REST → **fixed (726dd41) + live-verified** (phaseE C4b)
+5. Expiry knob → follow-up marker
+6. param_invalid unreachable → **fixed (726dd41) + live-verified** (phaseE R3)
+7. Audit REST no cursor → follow-up marker (P2)

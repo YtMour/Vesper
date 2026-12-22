@@ -1,0 +1,19 @@
+=== E4b: 40s partition (force stream error) ===
+add: 19:20:32.553
+del: 19:21:12.558
+=== wait (35s) ===
+=== agent journal ===
+Dec 22 19:20:50 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:20:50.171335472Z","level":"ERROR","msg":"control stream error","error":"rpc error: code = Unavailable desc = error reading from server: read tcp 127.0.0.1:50634->127.0.0.1:8443: read: connection timed out"}
+Dec 22 19:20:50 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:20:50.171364137Z","level":"INFO","msg":"reconnecting","in":1000000000}
+Dec 22 19:20:58 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:20:58.916159275Z","level":"WARN","msg":"metrics batch send failed, will retry","batch_seq":76,"error":"transport: no live stream"}
+Dec 22 19:21:11 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:21:11.173515648Z","level":"ERROR","msg":"control stream error","error":"rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 127.0.0.1:8443: i/o timeout\""}
+Dec 22 19:21:11 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:21:11.17407436Z","level":"INFO","msg":"reconnecting","in":2000000000}
+Dec 22 19:21:13 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:21:13.184169175Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":116}
+=== REST agents ===
+01a29f0f-261d connected
+01a29f1b-ef52 disconnected
+01a29f1b-ee65 disconnected
+=== stat three-piece ===
+/run/vesper | root vesper-agent 750 drwxr-x---
+/run/vesper/root.sock | root vesper-agent 660 srw-rw----
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "he

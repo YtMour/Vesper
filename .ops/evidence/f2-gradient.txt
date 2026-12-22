@@ -1,0 +1,49 @@
+.ops/vpsx.sh: line 5: warning: command substitution: ignored null byte in input
+=== tier 0: calibration (10 marks) ===
+usage after 10 marks: 5057 bytes (7%)
+-rw-r----- 1 root root  531 Dec 22 19:22 /opt/vesper-f2/audit/canary-marks.jsonl
+-rw-r----- 1 root root 5057 Dec 22 19:22 /opt/vesper-f2/audit/rootd-audit-1.jsonl
+=== tier 1: fill to >=75% (49152) ===
+tier1 usage: 49441 (75%)
+--- probe at 75% ---
+op=canary.mark ok=true intent_persisted=true duration_ms=1 result={"path":"/opt/vesper-f2/audit/canary-marks.jsonl", "bytesAppended":"56", "lines":"101"}
+--- rootd.log warn/capacity lines ---
+--- audit_state.json ---
+{"gen":1,"seq":203,"usage_bytes":49949,"reserve_written":206,"reserve_cursor":0,"reserve_quota":1048576,"reserve_dropped":0,"reserve_exhausted":false,"write_failures":0,"dropped_events":0,"truncated_gens_total":0}
+=== tier 2: fill to >=54886 (90%-4096, truncate-rescue zone) ===
+tier2 usage: 54909 (83%)
+--- probe at ~90% ---
+op=canary.mark ok=false error_code=audit_capacity error=audit capacity exhausted duration_ms=1
+--- reserve events (tail 6) ---
+{"op":"audit.capacity_warning","params_redacted":"tier=80% usage=52429 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=81% usage=53421 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=82% usage=53917 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=83% usage=54413 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=84% usage=55137 quota=65536","result":"intent"}
+
+total events: 11
+--- gen list ---
+-rw-r----- 1 root root  5898 Dec 22 19:22 /opt/vesper-f2/audit/canary-marks.jsonl
+-rw-r----- 1 root root 55137 Dec 22 19:22 /opt/vesper-f2/audit/rootd-audit-1.jsonl
+=== tier 3: garbage top-up to >100% ===
+garbage: +14863 bytes, usage now 70000 (106%)
+--- probe at >100% ---
+op=canary.mark ok=false error_code=audit_capacity error=audit capacity exhausted duration_ms=1
+--- reserve events (tail 8) ---
+{"op":"audit.capacity_warning","params_redacted":"tier=79% usage=51933 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=80% usage=52429 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=81% usage=53421 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=82% usage=53917 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=83% usage=54413 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=84% usage=55137 quota=65536","result":"intent"}
+{"op":"audit.capacity_warning","params_redacted":"tier=100% usage=70225 quota=65536","result":"intent"}
+
+total events: 12
+--- final gen list ---
+-rw-r----- 1 root root  5898 Dec 22 19:22 /opt/vesper-f2/audit/canary-marks.jsonl
+-rw-r----- 1 root root 55362 Dec 22 19:22 /opt/vesper-f2/audit/rootd-audit-1.jsonl
+-rw-r--r-- 1 root root 14863 Dec 22 19:22 /opt/vesper-f2/audit/rootd-audit-99.jsonl
+--- audit_state.json final ---
+{"gen":1,"seq":225,"usage_bytes":70225,"reserve_written":1134,"reserve_cursor":0,"reserve_quota":1048576,"reserve_dropped":0,"reserve_exhausted":false,"write_failures":2,"dropped_events":2,"truncated_gens_total":0}
+--- mark file lines ---
+111 /opt/vesper-f2/audit/canary-marks.jsonl

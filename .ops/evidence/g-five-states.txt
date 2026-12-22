@@ -1,0 +1,20 @@
+=== docker stats snapshot (before) ===
+CONTAINER ID   NAME                CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O        PIDS
+46684601c6cb   vesper-central-1    0.07%     8.301MiB / 1.875GiB   0.43%     173kB / 265kB     0B / 0B          6
+8bdd00d0e357   vesper-postgres-1   0.13%     32MiB / 1.875GiB      1.67%     6.34MB / 4.35MB   348kB / 45.2MB   7
+=== idle ===
+{"label":"idle","ts":"2026-12-22T19:41:52Z","agent_rss_kb":22212,"agent_cpu_pct":0.00,"rootd_rss_kb":13004,"rootd_cpu_pct":0.00,"central":"8.336MiB / 1.875GiB 0.08%","postgres":"32.03MiB / 1.875GiB 0.13%","pg_conns":"2","audit":{"audit_lines":378,"mark_lines":61,"reserve_file_bytes":1048576},"latency":[]}
+=== longconn ===
+{"label":"longconn","ts":"2026-12-22T19:42:15Z","agent_rss_kb":22296,"agent_cpu_pct":0.10,"rootd_rss_kb":13004,"rootd_cpu_pct":0.00,"central":"8.344MiB / 1.875GiB 0.09%","postgres":"32.07MiB / 1.875GiB 3.14%","pg_conns":"2","audit":{"audit_lines":379,"mark_lines":61,"reserve_file_bytes":1048576},"latency":[]}
+=== collecting ===
+{"label":"collecting","ts":"2026-12-22T19:42:38Z","agent_rss_kb":22372,"agent_cpu_pct":0.00,"rootd_rss_kb":13004,"rootd_cpu_pct":0.00,"central":"8.344MiB / 1.875GiB 0.07%","postgres":"32.1MiB / 1.875GiB 0.05%","pg_conns":"2","audit":{"audit_lines":381,"mark_lines":61,"reserve_file_bytes":1048576},"latency":[]}
+=== executing (10 dispatches, latency) ===
+{"label":"executing","ts":"2026-12-22T19:42:52Z","agent_rss_kb":22392,"agent_cpu_pct":0.00,"rootd_rss_kb":13004,"rootd_cpu_pct":0.00,"central":"8.355MiB / 1.875GiB 0.08%","postgres":"32.11MiB / 1.875GiB 0.08%","pg_conns":"2","audit":{"audit_lines":382,"mark_lines":61,"reserve_file_bytes":1048576},"latency":{"n":10,"min_ms":-1,"avg_ms":-1.0,"max_ms":-1,"all":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]}}
+=== sustained (60 tasks @1/s background load, sample at +6s) ===
+{"label":"sustained","ts":"2026-12-22T19:43:21Z","agent_rss_kb":22696,"agent_cpu_pct":0.20,"rootd_rss_kb":13004,"rootd_cpu_pct":0.00,"central":"76.19MiB / 1.875GiB 0.40%","postgres":"37.38MiB / 1.875GiB 4.35%","pg_conns":"4","audit":{"audit_lines":413,"mark_lines":61,"reserve_file_bytes":1048576},"latency":[]}
+=== docker stats snapshot (after) ===
+CONTAINER ID   NAME                CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O        PIDS
+46684601c6cb   vesper-central-1    0.12%     83.29MiB / 1.875GiB   4.34%     688kB / 922kB     0B / 0B          7
+8bdd00d0e357   vesper-postgres-1   0.07%     38.53MiB / 1.875GiB   2.01%     6.91MB / 4.74MB   381kB / 51.5MB   9
+=== task outcomes of sustained load ===
+g-sust tasks: 50 {'succeeded': 50}

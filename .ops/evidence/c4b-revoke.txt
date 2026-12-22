@@ -1,0 +1,30 @@
+[vpsx retry 1 after timeout]
+csrf=cb3fd571efbaba4abdb230160d970078
+=== C4b.1 REST revoke sim B cert ===
+{"agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0","cert_id":"01a29f1b-ef54-797d-a75f-c68ada0ffe74","reason":"phaseE-rest-revoke","status":"revoked"}
+=== DB verify (revoked_at + revoke_reason) ===
+                  id                  |               agent_id               | status  |          revoked_at          |   revoke_reason    
+--------------------------------------+--------------------------------------+---------+------------------------------+--------------------
+ 01a29f1b-ef54-797d-a75f-c68ada0ffe74 | 01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0 | revoked | 2026-12-22 19:16:14.98175+00 | phaseE-rest-revoke
+(1 row)
+
+=== C4b.2 serve B (revoked cert) ===
+--- b.log (expect cert_revoked) ---
+{"time":"2026-12-22T19:16:16.062616648Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+{"time":"2026-12-22T19:16:16.062799952Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0"}
+{"time":"2026-12-22T19:16:16.070388112Z","level":"ERROR","msg":"control stream error","error":"transport: hello rejected: cert_revoked"}
+{"time":"2026-12-22T19:16:16.070505392Z","level":"ERROR","msg":"control plane","error":"transport: hello rejected: cert_revoked"}
+--- central: revoked ---
+{"time":"2026-12-22T19:16:14.98264869Z","level":"INFO","msg":"cert revoked via REST","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0","cert_id":"01a29f1b-ef54-797d-a75f-c68ada0ffe74","reason":"phaseE-rest-revoke"}
+{"time":"2026-12-22T19:16:16.069652659Z","level":"WARN","msg":"hello revoked cert","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0"}
+=== C4b.3 recovery: DB flip back to issued ===
+UPDATE 1
+--- wait backoff (15s) ---
+--- still down: restart serve ---
+{"time":"2026-12-22T19:16:37.160037778Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+{"time":"2026-12-22T19:16:37.160237423Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0"}
+{"time":"2026-12-22T19:16:37.168722582Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0","journal_seq_synced":8}
+=== REST agents final ===
+01a29f1b-ef52 connected
+01a29f0f-261d connected
+01a29f1b-ee65 disconnected

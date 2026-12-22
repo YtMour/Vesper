@@ -1,0 +1,93 @@
+=== E2 baseline ===
+3 /var/lib/vesper/rootd/audit/canary-marks.jsonl
+audit seq before: 114
+=== fire + kill ===
+fired 30 tasks in 0.57s
+rootd killed at t+0.591s
+create states: {'pending': 30}
+=== stale socket right after kill ===
+total 0
+drwxr-x---  2 root vesper-agent   60 Dec 22 19:05 .
+drwxr-xr-x 36 root root         1160 Dec 22 19:07 ..
+srw-rw----  1 root vesper-agent    0 Dec 22 19:05 root.sock
+/run/vesper/root.sock | root vesper-agent 660
+=== wait systemd restart ===
+active
+Dec 22 19:07:14 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=killed, status=9/KILL
+Dec 22 19:07:14 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'signal'.
+Dec 22 19:07:17 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 1.
+Dec 22 19:07:17 srv-493420 vesper-rootd[53480]: time=2026-12-22T19:07:17.861Z level=INFO msg="vesper-rootd starting" version=dev sock=/run/vesper/root.sock audit_dir=/var/lib/vesper/rootd/audit gen=1 seq=174 ops="[canary.mark canary.whoami]" allowed_uids="[0:0 997:988]"
+=== peerprobe after recovery ===
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797966437", "peerUid":"0:0", "ops":["canary.mark", "canary.whoami"]}
+=== collect ===
+clean dispatch: id=01a29f26-a9a2-7baf-b85f-9b9e7e4d65c7
+=== task outcomes (31 tasks) ===
+  succeeded: 31
+  1    succeeded  
+  29   succeeded  
+  25   succeeded  
+  17   succeeded  
+  2    succeeded  
+  26   succeeded  
+  28   succeeded  
+  30   succeeded  
+  5    succeeded  
+  12   succeeded  
+  13   succeeded  
+  21   succeeded  
+  6    succeeded  
+  11   succeeded  
+  22   succeeded  
+  19   succeeded  
+  4    succeeded  
+  15   succeeded  
+  14   succeeded  
+  23   succeeded  
+  7    succeeded  
+  9    succeeded  
+  20   succeeded  
+  10   succeeded  
+  27   succeeded  
+  16   succeeded  
+  8    succeeded  
+  18   succeeded  
+  24   succeeded  
+  3    succeeded  
+  clean succeeded  
+=== orphan intents (intent without result) ===
+intents=34 results=34 orphans=0
+=== mark file lines: 34 ===
+  {"ts":1797965696,"note":"c2-probe","peer_uid":"0:0"}
+  {"ts":1797965716,"note":"c2-r2-probe","peer_uid":"0:0"}
+  {"ts":1797966094,"note":"phaseD-e2e","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-1","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-26","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-29","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-28","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-25","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-17","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-2","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-5","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-13","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-6","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-30","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-4","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-9","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-21","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-24","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-16","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-14","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-12","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-10","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-7","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-11","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-22","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-27","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-19","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-20","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-15","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-23","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-18","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-8","peer_uid":"997:988"}
+  {"ts":1797966434,"note":"e2-orphan-3","peer_uid":"997:988"}
+  {"ts":1797966440,"note":"e2-clean","peer_uid":"997:988"}

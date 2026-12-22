@@ -1,0 +1,11 @@
+=== swap main rootd ===
+active
+Dec 22 19:22:14 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+=== main F1 recheck (quota default -> reserve 1MB cap) ===
+/var/lib/vesper/rootd/audit/.reserve/events.jsonl size=1048576
+=== F2 second instance ===
+=== quota proof: reserve must be 65536 ===
+/opt/vesper-f2/audit/.reserve/events.jsonl size=1048576
+time=2026-12-22T19:22:16.178Z level=INFO msg="vesper-rootd starting" version=dev sock=/opt/vesper-f2/root.sock audit_dir=/opt/vesper-f2/audit gen=1 seq=0 ops="[canary.mark canary.whoami]" allowed_uids=[]
+=== peerprobe F2 socket (no whitelist) ===
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797967336", "peerUid":"0:0", "ops":["canary.mark", "canary.whoami"]}

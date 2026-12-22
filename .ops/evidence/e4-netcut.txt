@@ -1,0 +1,26 @@
+=== baseline stat (three-piece) ===
+/run/vesper | root vesper-agent 750 drwxr-x---
+/run/vesper/root.sock | root vesper-agent 660 srw-rw----
+VESPER_ROOTD_ALLOWED_UIDS=0:0,997:988
+=== fault injection: iptables OUTPUT DROP dport 8443 ===
+add at: 19:19:34.093
+Chain OUTPUT (policy ACCEPT)
+num  target     prot opt source               destination         
+1    DROP       6    --  0.0.0.0/0            0.0.0.0/0            tcp dpt:8443
+=== remove fault ===
+del at: 19:19:46.105
+Chain OUTPUT (policy ACCEPT)
+target     prot opt source               destination         
+=== wait reconnect (25s) ===
+=== agent journal ===
+=== REST agents ===
+01a29f0f-261d connected
+01a29f1b-ef52 disconnected
+01a29f1b-ee65 disconnected
+=== stat after (three-piece must be identical) ===
+/run/vesper | root vesper-agent 750 drwxr-x---
+/run/vesper/root.sock | root vesper-agent 660 srw-rw----
+VESPER_ROOTD_ALLOWED_UIDS=0:0,997:988
+=== peerprobe both identities ===
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797966534", "peerUid":"0:0", "ops":["canary.mark", "canary.whoami"]}
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797966534", "peerUid":"997:988", "ops":["canary.mark", "canary.whoami"]}

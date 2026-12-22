@@ -1,0 +1,47 @@
+=== N0 ===
+   290
+
+   143
+
+=== park sim B (routing) ===
+B killed
+=== restart central ===
+down at: 19:18:26.892
+vesper-central-1
+restart cmd returned: 19:18:37.588
+=== window: rootd records while central down ===
+op=canary.mark ok=true intent_persisted=true duration_ms=5 result={"path":"/var/lib/vesper/rootd/audit/canary-marks.jsonl", "bytesAppended":"56", "lines":"60"}
+op=canary.mark ok=true intent_persisted=true duration_ms=2 result={"path":"/var/lib/vesper/rootd/audit/canary-marks.jsonl", "bytesAppended":"56", "lines":"61"}
+window done: 19:18:39.644
+=== wait central healthz ===
+healthz at 19:18:39.655
+=== wait agent ship (20s) ===
+=== agent ship/tailer log ===
+Dec 22 19:17:43 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:17:43.91606517Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:17:58 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:17:58.916158981Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:18:13 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:18:13.916136402Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:18:28 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:18:28.916191816Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:18:39 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:18:39.951689852Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":116}
+Dec 22 19:18:43 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:18:43.916298235Z","level":"INFO","msg":"rootd audit shipped","records":8,"gen":1}
+Dec 22 19:18:58 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:18:58.916144321Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+=== N1 + dedup ===
+   292
+
+        145 |      145 |           145
+
+=== newest rootd audit rows ===
+ 2026-12-22 19:18:54.952+00 | rootd.canary.whoami | result |                | t
+ 2026-12-22 19:18:24.986+00 | rootd.canary.whoami | result |                | t
+ 2026-12-22 19:18:09.986+00 | rootd.canary.whoami | result |                | t
+ 2026-12-22 19:17:54.986+00 | rootd.canary.whoami | result |                | t
+ 2026-12-22 19:17:39.986+00 | rootd.canary.whoami | result |                | t
+ 2026-12-22 19:17:24.986+00 | rootd.canary.whoami | result |                | t
+ 2026-12-22 19:17:09.986+00 | rootd.canary.whoami | result |                | t
+ 2026-12-22 19:16:54.986+00 | rootd.canary.whoami | result |                | t
+
+=== central log ===
+{"time":"2026-12-22T19:18:43.921208805Z","level":"INFO","msg":"github.com/vesper/vesper/backend/central/internal/controlplane/service.go:329 ERROR: invalid input syntax for type json (SQLSTATE 22P02)\n[2.288ms] [rows:0] INSERT INTO \"audit_logs\" (\"id\",\"ts\",\"actor_type\",\"actor_id\",\"actor_name\",\"actor_ip\",\"source\",\"server_id\",\"action\",\"target\",\"params_redacted\",\"result\",\"error\",\"duration_ms\",\"correlation_id\",\"source_event_id\") VALUES ('01a29f31-15ce-7ac1-a2bb-64c8da58b37c','2026-12-22 19:18:39.614','agent','01a29f0f-261d-7b2c-be11-3d232f01d48e','','','agent_rootd','01a29f0f-261f-703a-bb0b-ff044b1314bf','rootd.canary.whoami','{\"channel\":\"rootd_jsonl\",\"gen\":1,\"kind\":\"\",\"op\":\"canary.whoami\",\"seq\":275}','{}','result','',0,'','01a29f31-04fe-79fc-b5b0-02a546b78777'),('01a29f31-15ce-7ad2-a79c-23b151820b58','2026-12-22 19:18:39.62','agent','01a29f0f-261d-7b2c-be11-3d232f01d48e','','','agent_rootd','01a29f0f-261f-703a-bb0b-ff044b1314bf','rootd.canary.whoami','{\"channel\":\"rootd_jsonl\",\"gen\":1,\"kind\":\"\",\"op\":\"canary.whoami\",\"seq\":276}','{}','result','',0,'','01a29f31-0504-7507-be7a-8b66d7409fad'),('01a29f31-15ce-7ade-af39-654ea9017b1e','2026-12-22 19:18:39.625','agent','01a29f0f-261d-7b2c-be11-3d232f01d48e','','','agent_rootd','01a29f0f-261f-703a-bb0b-ff044b1314bf','rootd.canary.whoami','{\"channel\":\"rootd_jsonl\",\"gen\":1,\"kind\":\"\",\"op\":\"canary.whoami\",\"seq\":277}','{}','result','',0,'','01a29f31-0509-7247-8a4b-87f531028e5f'),('01a29f31-15ce-7ae9-aff7-09549ce5c067','2026-12-22 19:18:39.629','agent','01a29f0f-261d-7b2c-be11-3d232f01d48e','','','agent_rootd','01a29f0f-261f-703a-bb0b-ff044b1314bf','rootd.canary.mark','{\"channel\":\"rootd_jsonl\",\"gen\":1,\"kind\":\"intent\",\"op\":\"canary.mark\",\"seq\":278}','\n\u000be3-window-1','intent','',0,'01a29f31-050d-7b5c-9a3e-ffd371d32f8a','01a29f31-050d-7b62-97b0-cc51cae91bd2'),('01a29f31-15ce-7b01-a7ed-3ff64d7d04da','2026-12-22 19:18:39.634','agent','01a29f0f-261d-7b2c-be11-3d232f01d48e','','','agent_rootd','01a29f0f-261f-703a-bb0b-ff044b1314bf','rootd.canary.mark','{\"channel\":\"rootd_jsonl\",\"gen\":1,\"kind\":\"result\",\"op\":\"canary.mark\",\"seq\":279}','\n\u000be3-window-1','result','',5,'01a29f31-050d-7b5c-9a3e-ffd371d32f8a','01a29f31-0512-7c76-8ba8-9511399b552d'),('01a29f31-15ce-7b0b-b654-d8eb8ba1bb9b','2026-12-22 19:18:39.639','agent','01a29f0f-261d-7b2c-be11-3d232f01d48e','','','agent_rootd','01a29f0f-261f-703a-bb0b-ff044b1314bf','rootd.canary.mark','{\"channel\":\"rootd_jsonl\",\"gen\":1,\"kind\":\"intent\",\"op\":\"canary.mark\",\"seq\":280}','\n\u000be3-window-2','intent','',0,'01a29f31-0517-7d77-9ba1-52a95e5a615f','01a29f31-0517-7d7d-990b-9e61e2457827'),('01a29f31-15ce-7b15-83f2-22750f3bdaa6','2026-12-22 19:18:39.641','agent','01a29f0f-261d-7b2c-be11-3d232f01d48e','','','agent_rootd','01a29f0f-261f-703a-bb0b-ff044b1314bf','rootd.canary.mark','{\"channel\":\"rootd_jsonl\",\"gen\":1,\"kind\":\"result\",\"op\":\"canary.mark\",\"seq\":281}','\n\u000be3-window-2','result','',2,'01a29f31-0517-7d77-9ba1-52a95e5a615f','01a29f31-0519-7e93-960c-48356a76fa22'),('01a29f31-15ce-7b20-bb93-b0ce9ecc2fc9','2026-12-22 19:18:39.947','agent','01a29f0f-261d-7b2c-be11-3d232f01d48e','','','agent_rootd','01a29f0f-261f-703a-bb0b-ff044b1314bf','rootd.canary.whoami','{\"channel\":\"rootd_jsonl\",\"gen\":1,\"kind\":\"\",\"op\":\"canary.whoami\",\"seq\":282}','{}','result','',0,'','01a29f31-064b-79c5-9ae5-4b0f406a6d32') ON CONFLICT (\"source_event_id\") DO NOTHING"}
+{"time":"2026-12-22T19:18:43.921377512Z","level":"ERROR","msg":"rootd audit batch insert","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","error":"ERROR: invalid input syntax for type json (SQLSTATE 22P02)"}
+=== mark file tail ===
+{"ts":1797967119,"note":"e3-window-1","peer_uid":"0:0"}
+{"ts":1797967119,"note":"e3-window-2","peer_uid":"0:0"}

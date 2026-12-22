@@ -1,0 +1,43 @@
+[vpsx retry 1 after timeout]
+login ok, csrf=9b8c2ac6...
+=== REST task outcomes ===
+  failed: 19
+  running: 1
+  i=1 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=8 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=7 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=4 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=3 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=5 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=2 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=10 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=6 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=20 running rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=19 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=11 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=9 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=14 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=16 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=15 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=13 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=12 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=18 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+  i=17 failed rootdclient: invoke canary.mark: rpc error: code = Unavailable desc = connection error: desc = "transport: Err
+=== peerprobe flood log ===
+ok=24 ok_false=0 other=16
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = error reading from server: EOF
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+  RAW: invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.
+=== orphan intents ===
+intents=59 results=58 orphans=1
+  seq=233 ts=1797966531341 op=canary.mark peer=0:0 params='\n\x0ce2b-probe-25' op_id=01a29f28-0b0d-78b2-b41f-06bb9fb43aae
+=== mark file lines: 58 ===

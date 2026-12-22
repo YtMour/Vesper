@@ -1,0 +1,22 @@
+=== swap rootd ===
+active
+Dec 22 19:05:58 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+=== F1: reserve physical preallocation ===
+/var/lib/vesper/rootd/audit/.reserve | root vesper-agent 700 drwx------ | size=4096
+/var/lib/vesper/rootd/audit/.reserve/events.jsonl | root vesper-agent 600 -rw------- | size=1048576
+stat: cannot statx '/var/lib/vesper/rootd/audit/.reserve/events.jsonl.state': No such file or directory
+total 8
+drwx------ 2 root vesper-agent    4096 Dec 22 18:41 .
+drwxr-s--- 3 root vesper-agent    4096 Dec 22 18:54 ..
+-rw------- 1 root vesper-agent 1048576 Dec 22 19:05 events.jsonl
+--- reserve events.jsonl first bytes (should be empty/sparse) ---
+0000000  \0  \0  \0  \0  \0  \0  \0  \0  \0  \0  \0  \0  \0  \0  \0  \0
+*
+0000160  \0  \0  \0  \0  \0  \0  \0  \0
+=== agent helper redial check ===
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797966358", "peerUid":"0:0", "ops":["canary.mark", "canary.whoami"]}
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797966358", "peerUid":"997:988", "ops":["canary.mark", "canary.whoami"]}
+=== audit_state.json (rootd observability) ===
+{"gen":1,"seq":109}
+=== reserve state file? ===
+events.jsonl

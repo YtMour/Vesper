@@ -1,0 +1,45 @@
+Traceback (most recent call last):
+  File "/opt/vesper/e2_collect2.py", line 25, in <module>
+    items = call("/api/v1/tasks")["items"]
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/vesper/e2_collect2.py", line 17, in call
+    with opener.open(req) as r:
+         ^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 521, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 630, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 559, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 401: Unauthorized
+=== baseline ===
+34 /var/lib/vesper/rootd/audit/canary-marks.jsonl
+audit seq: 184
+=== floods + kill ===
+rootd killed at +0.15s
+total 0
+drwxr-x---  2 root vesper-agent   60 Dec 22 19:07 .
+drwxr-xr-x 36 root root         1160 Dec 22 19:08 ..
+srw-rw----  1 root vesper-agent    0 Dec 22 19:07 root.sock
+flood done
+fired 20 REST tasks in 0.45s
+=== wait restart ===
+active
+=== peerprobe post-recovery ===
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797966534", "peerUid":"0:0", "ops":["canary.mark", "canary.whoami"]}
+=== collect ===
+=== mark tail ===
+{"ts":1797966531,"note":"e2b-probe-19","peer_uid":"0:0"}
+{"ts":1797966531,"note":"e2b-probe-20","peer_uid":"0:0"}
+{"ts":1797966531,"note":"e2b-probe-21","peer_uid":"0:0"}
+{"ts":1797966531,"note":"e2b-probe-22","peer_uid":"0:0"}
+{"ts":1797966531,"note":"e2b-probe-24","peer_uid":"0:0"}
+{"ts":1797966531,"note":"e2b-probe-23","peer_uid":"0:0"}

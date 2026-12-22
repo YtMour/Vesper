@@ -1,0 +1,18 @@
+[vpsx retry 1 after timeout]
+ Container vesper-central-1  Starting
+ Container vesper-central-1  Started
+{"status":"ok"}
+vesper-central-1 Up 4 seconds
+vesper-postgres-1 Up 35 minutes (healthy)
+=== agent reconnect after central restart ===
+Dec 22 19:13:54 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:13:54.985884892Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":114}
+=== session_id check: dispatch canary.mark corr=phaseE-session ===
+task: 01a29f2c-c1ff-7314-b4ce-ffd5e1808326 pending
+final: succeeded
+=== audit tail (session_id field) ===
+{"event_id":"01a29f2c-c208-7648-a3f5-3c8073f01e2a","gen":1,"seq":255,"ts":1797966840328,"op":"canary.mark","peer_uid":"997:988","session_id":"phaseE-session","params_redacted":"\n\u000ephaseE-session","result":"intent","kind":"intent","op_id":"01a29f2c-c208-763f-b963-ec36a4e2d0d4"}
+{"event_id":"01a29f2c-c20b-7ce7-8cf5-3f218442cbe8","gen":1,"seq":256,"ts":1797966840331,"op":"canary.mark","peer_uid":"997:988","session_id":"phaseE-session","params_redacted":"\n\u000ephaseE-session","duration_ms":3,"result":"result","kind":"result","op_id":"01a29f2c-c208-763f-b963-ec36a4e2d0d4"}
+=== R3 raw-params (server-side param_invalid) ===
+op=canary.whoami ok=false error_code=param_invalid error=proto: cannot parse invalid wire-format data duration_ms=0
+exit=2
+{"event_id":"01a29f2c-c20b-7ce7-8cf5-3f218442cbe8","gen":1,"seq":256,"ts":1797966840331,"op":"canary.mark","peer_uid":"997:988","session_id":"phaseE-session","params_redacted":"\n\u000ephaseE-session","duration_ms":3,"result":"result","kind":"result","op_id":"01a29f2c-c208-763f-b963-ec36a4e2d0d4"}

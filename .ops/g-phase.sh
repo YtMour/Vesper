@@ -47,6 +47,11 @@ if [[ -n "${VESPER_TOKEN:-}" ]]; then
   CURL_AUTH=(-H "Authorization: Bearer ${VESPER_TOKEN}")
 elif [[ -n "${VESPER_COOKIE:-}" ]]; then
   CURL_AUTH=(-b "${VESPER_COOKIE}")
+  # deploy patch: POST routes need the CSRF header; re-login to mint one
+  _CSRF=$(curl -s -c "${VESPER_COOKIE}" -b "${VESPER_COOKIE}" -X POST "${REST}/api/v1/auth/login" \
+    -H 'Content-Type: application/json' -d '{"name":"admin","password":"admin"}' \
+    | sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p')
+  CURL_AUTH=(-b "${VESPER_COOKIE}" -H "X-Vesper-CSRF: ${_CSRF}")
 fi
 
 rss_kb() { # pid
