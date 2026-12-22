@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,9 @@ type restEnv struct {
 
 func newRestEnv(t *testing.T) *restEnv {
 	t.Helper()
-	d, err := gorm.Open(sqlite.Open(t.TempDir()+"/rest.db"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	dir := t.TempDir()
+	dbPath := dir + "/rest.db"
+	d, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -43,6 +46,15 @@ func newRestEnv(t *testing.T) *restEnv {
 	t.Cleanup(func() {
 		if sqlDB, err := d.DB(); err == nil {
 			sqlDB.Close()
+		}
+		// glebarez sqlite sidecars (-wal/-shm/-journal) can linger past
+		// Close; t.TempDir's RemoveAll (registered first, so it runs last
+		// under LIFO) then races them and fails flakily with
+		// "directory not empty" (CI run 51152157575, a docs-only commit).
+		// Remove the sidecars here, while this cleanup still runs before
+		// RemoveAll.
+		for _, s := range []string{"-wal", "-shm", "-journal"} {
+			_ = os.Remove(dbPath + s)
 		}
 	})
 	auth := authsvc.New(d, time.Hour, false)
