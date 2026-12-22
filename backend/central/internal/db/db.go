@@ -65,6 +65,13 @@ func Migrate(d *gorm.DB) error {
 			return fmt.Errorf("automigrate %T: %w", m, err)
 		}
 	}
+	// Unique index for rootd audit dedup by source_event_id. Plain (not
+	// partial): PG unique indexes allow unlimited NULLs, and ON CONFLICT
+	// (source_event_id) inference does not match partial indexes (42P10).
+	if err := d.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_audit_logs_source_event_id
+		ON audit_logs (source_event_id)`).Error; err != nil {
+		return fmt.Errorf("audit dedup index: %w", err)
+	}
 	return nil
 }
 

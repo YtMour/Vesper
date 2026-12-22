@@ -23,8 +23,8 @@ import (
 	"github.com/vesper/vesper/backend/central/internal/pki"
 )
 
-// New builds the gRPC server with enrollment registered.
-func New(pkiDir string, ca *pki.CA, svc *enrollment.Service) (*grpc.Server, error) {
+// New builds the gRPC server with enrollment + control plane registered.
+func New(pkiDir string, ca *pki.CA, enroll *enrollment.Service, agent vespercv1.AgentServiceServer) (*grpc.Server, error) {
 	hostname, _ := os.Hostname()
 	leaf, err := pki.EnsureServerLeaf(pkiDir, ca,
 		[]string{"localhost", hostname},
@@ -48,7 +48,8 @@ func New(pkiDir string, ca *pki.CA, svc *enrollment.Service) (*grpc.Server, erro
 		grpc.MaxRecvMsgSize(4<<20), // 4MB (CSR + future batches)
 		grpc.MaxSendMsgSize(8<<20), // 8MB (cert chains + audit batches)
 	)
-	vespercv1.RegisterEnrollmentServiceServer(s, &enrollmentAdapter{svc: svc})
+	vespercv1.RegisterEnrollmentServiceServer(s, &enrollmentAdapter{svc: enroll})
+	vespercv1.RegisterAgentServiceServer(s, agent)
 	return s, nil
 }
 
