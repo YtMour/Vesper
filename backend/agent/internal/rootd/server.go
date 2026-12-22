@@ -2,6 +2,7 @@ package rootd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -418,6 +419,64 @@ func RegisterCanary(reg *RootRegistry) error {
 
 // HelperVersion is the build-time rootd version.
 var HelperVersion = "dev"
+
+// --- canary.mark op ---------------------------------------------------------------
+
+// RegisterCanaryMark installs canary.mark — the safe root-privileged WRITE
+// op (ops.proto seven-element declaration). It appends one JSON line to
+// <auditDir>/canary-marks.jsonl: append-only, no deletion, no overwrite.
+// Destructive=true so the op rides the admission + intent-first path
+// (ADR-0011 §121) — the gentlest op that exercises the full capacity
+// machinery, and a single observable side effect for the task audit chain.
+// Rollback: delete the mark file (documented, no automated rollback in P1).
+func RegisterCanaryMark(reg *RootRegistry, auditDir string) error {
+	markPath := filepath.Join(auditDir, "canary-marks.jsonl")
+	return reg.Register(&RootSpec{
+		Name:        "canary.mark",
+		Params:      &vespercv1.CanaryMarkRequest{},
+		Result:      &vespercv1.CanaryMarkResponse{},
+		Destructive: true,
+		Handler: func(ctx context.Context, req proto.Message, peerUID string) (proto.Message, error) {
+			m, ok := req.(*vespercv1.CanaryMarkRequest)
+			if !ok {
+				return nil, fmt.Errorf("canary.mark: bad request type %T", req)
+			}
+			note := m.GetNote()
+			if note == "" {
+				note = "mark"
+			}
+			line, err := json.Marshal(struct {
+				TS   int64  `json:"ts"`
+				Note string `json:"note"`
+				Peer string `json:"peer_uid"`
+			}{time.Now().Unix(), note, peerUID})
+			if err != nil {
+				return nil, fmt.Errorf("canary.mark: marshal: %w", err)
+			}
+			line = append(line, '\n')
+			f, err := os.OpenFile(markPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o640)
+			if err != nil {
+				return nil, fmt.Errorf("canary.mark: open %s: %w", markPath, err)
+			}
+			defer func() { _ = f.Close() }()
+			n, err := f.Write(line)
+			if err != nil {
+				return nil, fmt.Errorf("canary.mark: write %s: %w", markPath, err)
+			}
+			if err := f.Sync(); err != nil { // fsync per critical write (ADR-0011 discipline)
+				return nil, fmt.Errorf("canary.mark: sync %s: %w", markPath, err)
+			}
+			// Mark files stay tiny (P1); count lines by re-reading.
+			var lines int64
+			if b, rErr := os.ReadFile(markPath); rErr == nil {
+				lines = int64(strings.Count(string(b), "\n"))
+			}
+			return &vespercv1.CanaryMarkResponse{
+				Path: markPath, BytesAppended: int64(n), Lines: lines,
+			}, nil
+		},
+	})
+}
 
 // --- helpers ---------------------------------------------------------------------
 

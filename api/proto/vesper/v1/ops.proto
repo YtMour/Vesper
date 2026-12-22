@@ -79,3 +79,24 @@ message CanaryWhoamiResponse {
   string peer_uid = 6;  // as rootd saw the caller
   repeated string ops = 7;
 }
+
+// canary.mark: the safe root-privileged WRITE op (ADR-0011 seven-element
+// declaration). It appends one JSON line to canary-marks.jsonl inside the
+// audit directory — append-only, no deletion, no overwrite. Deliberately
+// the gentlest destructive op there is: it exercises the intent-first +
+// admission + reserve path end to end, and gives the task audit chain a
+// single observable side effect (the mark file + its rootd audit pair).
+//
+// Seven elements: name canary.mark / params {note} / result {path,
+// bytes_appended, lines} / risk destructive (it mutates state) /
+// run_as root (rootd Helper) / lock key canary.mark / rollback
+// "delete the mark file" / audit template rootd-audit intent+result.
+message CanaryMarkRequest {
+  string note = 1; // free-form note, defaults to "mark"
+}
+
+message CanaryMarkResponse {
+  string path = 1;          // absolute path of the mark file
+  int64 bytes_appended = 2; // bytes written by this call
+  int64 lines = 3;          // total lines in the file after the append
+}
