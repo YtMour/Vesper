@@ -1,0 +1,76 @@
+// Package db opens the central PostgreSQL connection and runs migrations.
+//
+// ADR-0003: PostgreSQL + GORM + golang-migrate-style forward migrations.
+// Phase 1 skeleton uses GORM AutoMigrate for the schema; partitioned tables
+// (metric_samples, audit_logs, task_logs) get their raw DDL in the
+// metrics/audit commits. All primary keys are application-generated UUIDv7
+// (ADR-0014), transferred as strings on the wire.
+package db
+
+import (
+	"fmt"
+	"log/slog"
+	"time"
+
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+// Open connects to PostgreSQL and applies migrations.
+func Open(dsn string, logLevel slog.Leveler) (*gorm.DB, error) {
+	d, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+		Logger: logger.New(slogWriter{}, logger.Config{
+			SlowThreshold:             500 * time.Millisecond,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
+		}),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("open postgres: %w", err)
+	}
+	sqlDB, err := d.DB()
+	if err != nil {
+		return nil, fmt.Errorf("unwrap sql.DB: %w", err)
+	}
+	sqlDB.SetMaxOpenConns(25)
+	sqlDB.SetMaxIdleConns(10)
+	sqlDB.SetConnMaxLifetime(time.Hour)
+
+	if err := Migrate(d); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return d, nil
+}
+
+// Migrate applies the Phase 1 schema. Table order matters for FK references.
+func Migrate(d *gorm.DB) error {
+	models := []any{
+		// Identity & permissions (DATABASE_DESIGN §2).
+		&User{}, &Role{}, &Permission{}, &UserRole{}, &RolePermission{},
+		&ServerGrant{}, &Session{}, &APIKey{},
+		// Assets: servers & agents (§3).
+		&ServerGroup{}, &Server{}, &Enrollment{}, &AgentCertificate{}, &Agent{},
+		// Credentials (§4).
+		&Credential{},
+		// Tasks (§5).
+		&Task{}, &TaskLog{}, &Schedule{}, &TerminalLease{}, &TerminalSession{},
+		// Metrics (§6) — P1 raw only; rollups are P2+.
+		&MetricSample{},
+		// Audit & settings (§7).
+		&AuditLog{}, &Setting{},
+	}
+	for _, m := range models {
+		if err := d.AutoMigrate(m); err != nil {
+			return fmt.Errorf("automigrate %T: %w", m, err)
+		}
+	}
+	return nil
+}
+
+// slogWriter adapts gorm's logger.Writer interface to slog.
+type slogWriter struct{}
+
+func (slogWriter) Print(v ...any)                 { slog.Info(fmt.Sprint(v...)) }
+func (slogWriter) Printf(format string, v ...any) { slog.Info(fmt.Sprintf(format, v...)) }
+func (slogWriter) Println(v ...any)               { slog.Info(fmt.Sprint(v...)) }
