@@ -1,0 +1,14 @@
+# buf generation config (run from api/proto via scripts/gen-proto.sh)
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: ../gen
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: ../gen
+    opt: paths=source_relative
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/vesper/vesper/api/gen

@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Privileged Helper channel (ADR-0011): agent <-> rootd over UDS
+// /run/vesper/root.sock, gRPC-over-UDS reusing the same op param messages.
+// Peer identity comes from SO_PEERCRED (kernel), never from the wire.
+// Invoke = change lane (lock-serialized); InvokeStream = concurrent lane
+// (terminal pty / progress streams).
+// ---------------------------------------------------------------------------
+
+service PrivilegedService {
+  // Invoke is a single request/response privileged op.
+  rpc Invoke(PrivilegedRequest) returns (PrivilegedResponse);
+  // InvokeStream carries concurrent lanes keyed by session_id (pty stdio).
+  rpc InvokeStream(stream PrivilegedRequest) returns (stream PrivilegedFrame);
+}
+
+message PrivilegedRequest {
+  // Registry op name (must exist in the rootd registry with privilege=root).
+  string op = 1;
+  // Per-op params (per-op proto message bytes; registry resolves).
+  bytes params = 2;
+  // Stream lane session id (terminal session); empty for Invoke.
+  string session_id = 3;
+  // Idempotency key (dedup at rootd for at-least-once agent retries).
+  string idempotency_key = 4;
+  // Lane control (InvokeStream only).
+  FrameKind kind = 5;
+  // Lane payload (pty stdin bytes, resize spec...).
+  bytes data = 6;
+}
+
+message PrivilegedResponse {
+  bool ok = 1;
+  // Per-op result message bytes.
+  bytes result = 2;
+  string error = 3;
+  // helper_unavailable | param_invalid | lock_rejected | jail_denied |
+  // audit_capacity | intent_failed | internal
+  string error_code = 4;
+  int64 duration_ms = 5;
+  // Two-phase audit: intent persisted before execution (destructive ops).
+  bool intent_persisted = 6;
+}
+
+// PrivilegedFrame is an InvokeStream lane frame.
+message PrivilegedFrame {
+  string session_id = 1;
+  FrameKind kind = 2;
+  bytes data = 3;
+  // EXIT frame: exit code. RESIZE frame: cols/rows packed as "cols,rows".
+  int64 ts = 4;
+}
+
+enum FrameKind {
+  FRAME_KIND_UNSPECIFIED = 0;
+  FRAME_KIND_OPEN = 1;   // spawn pty (params carry spec)
+  FRAME_KIND_STDIN = 2;  // client -> pty
+  FRAME_KIND_STDOUT = 3; // pty -> client
+  FRAME_KIND_STDERR = 4;
+  FRAME_KIND_RESIZE = 5; // data = "cols,rows"
+  FRAME_KIND_EXIT = 6;   // pty exited (data = exit code); rootd restart = EOF + helper_restarted audit mark
+  FRAME_KIND_CLOSE = 7;  // explicit close
+}

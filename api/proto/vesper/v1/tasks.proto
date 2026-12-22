@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+import "vesper/v1/common.proto";
+import "google/protobuf/any.proto";
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Task dispatch and lifecycle (ADR-0001 task engine; ADR-0008 params as
+// per-op proto messages). DispatchTask params carry google.protobuf.Any
+// wrapping the per-op request message — the registry resolves the type URL.
+// ---------------------------------------------------------------------------
+
+// DispatchTask is central -> agent. Every dispatch MUST be answered by a
+// TaskAck (accepted or rejected+reason) before execution starts.
+message DispatchTask {
+  // Central-generated uuid v7.
+  string task_id = 1;
+  string server_id = 2;
+  // Registry op name, e.g. "docker.container.restart".
+  string op = 3;
+  // Per-op params (google.protobuf.Any of the op request message).
+  google.protobuf.Any params = 4;
+  // Idempotency key: unique on both ends; duplicate => rejected without
+  // re-execution (effective exactly-once).
+  string idempotency_key = 5;
+  // Correlation id: REST request -> task -> audit -> journal chain.
+  string correlation_id = 6;
+  // Dispatch deadline (unix seconds); past deadline before execution => expired.
+  int64 deadline_ts = 7;
+  // Execution timeout after acceptance.
+  int32 timeout_seconds = 8;
+  // Resolved from the op registry privilege field: "agent" | "root".
+  string run_as = 9;
+  // Central dispatch sequence (ordering + reconcile coordinate).
+  int64 dispatch_seq = 10;
+  // Risk level snapshot from the registry (audit trail).
+  RiskLevel risk = 11;
+}
+
+// TaskAck answers a DispatchTask. accepted=true -> task entered running;
+// accepted=false -> reject_reason set, task terminal (rejected).
+message TaskAck {
+  string task_id = 1;
+  bool accepted = 2;
+  // op_not_found | bad_params | lock_rejected | duplicate | capacity |
+  // deadline_expired | helper_unavailable | internal
+  string reject_reason = 3;
+  // Agent journal sequence after the ack append.
+  int64 journal_seq = 4;
+  int64 ts = 5;
+}
+
+// TaskProgress streams step-level progress (P1: coarse; steps are P2).
+message TaskProgress {
+  string task_id = 1;
+  int32 step_index = 2;
+  string step_name = 3;
+  int32 percent = 4;
+  string message = 5;
+  int64 ts = 6;
+}
+
+// TaskResult closes a task on the agent side.
+message TaskResult {
+  string task_id = 1;
+  // succeeded | failed | cancelled
+  TaskState state = 2;
+  string error = 3;
+  int64 duration_ms = 4;
+  // Reference into task_log_lines (P1: inline count; content forwarded P2).
+  string output_ref = 5;
+  int64 journal_seq = 6;
+  int64 ts = 7;
+}
+
+// CancelTask: central -> agent admin kill (P1 minimal; UI is P2).
+message CancelTask {
+  string task_id = 1;
+  string actor = 2; // audit actor (user/api_key/system)
+  int64 ts = 3;
+}
+
+// JournalEntry is one agent journal record (task state mirror row).
+message JournalEntry {
+  int64 journal_seq = 1;
+  string task_id = 2;
+  string op = 3;
+  string idempotency_key = 4;
+  TaskState state = 5;
+  string error = 6;
+  int64 ts = 7;
+  string correlation_id = 8;
+  string reject_reason = 9;
+}
+
+// JournalBatch replays journal entries after from_seq (reconcile response).
+message JournalBatch {
+  int64 from_seq = 1;
+  repeated JournalEntry entries = 2;
+  // complete=false means the agent hit a window cap; central re-requests.
+  bool complete = 3;
+  int64 latest_seq = 4;
+}
+
+// ReconcileRequest: central -> agent, asking for journal entries after
+// the given sequence (sent in HelloAck when central is behind).
+message ReconcileRequest {
+  int64 from_seq = 1;
+  int32 max_entries = 2; // window cap, default 500
+}

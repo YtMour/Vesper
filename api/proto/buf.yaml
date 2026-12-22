@@ -1,0 +1,17 @@
+# buf module root for api/proto/vesper/v1
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  # Vesper contract style: AgentMessage/CentralMessage are oneof envelopes
+  # (not per-RPC request types); PrivilegedRequest/Frame intentionally serve
+  # both Invoke and InvokeStream (shared lane protocol, ADR-0011).
+  except:
+    - RPC_REQUEST_STANDARD_NAME
+    - RPC_RESPONSE_STANDARD_NAME
+    - RPC_REQUEST_RESPONSE_UNIQUE
+breaking:
+  use:
+    - FILE
