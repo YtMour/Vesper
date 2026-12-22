@@ -60,7 +60,12 @@ fi
 install -d -m 0755 /etc/vesper
 # Agent user OWNS its data dir: enroll + serve write the SQLite DBs here.
 install -d -m 0750 -o vesper-agent -g vesper-agent /var/lib/vesper
-install -d -m 0755 /run/vesper
+# root:vesper-agent 0750 so the agent can reach root.sock; tmpfiles.d
+# recreates it at boot (the rootd unit dropped RuntimeDirectory= -- see
+# the unit comment: systemd resets runtime-dir ownership post-ExecStartPost).
+install -d -m 0750 -o root -g vesper-agent /run/vesper
+printf 'd /run/vesper 0750 root vesper-agent -\n' > /etc/tmpfiles.d/vesper.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/vesper.conf 2>/dev/null || true
 
 # --- binaries ------------------------------------------------------------------
 install -m 0755 "$AGENT_BIN" /usr/local/bin/vesper-agent
