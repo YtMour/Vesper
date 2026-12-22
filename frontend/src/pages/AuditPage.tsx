@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { AuditLog } from "../lib/types";
-import { Badge, Card, CardHeader, Input, Mono, Table, Td, Th } from "../components/ui";
+import { Badge, Button, Card, CardHeader, Input, Mono, StatusDot, Table, Td, Th } from "../components/ui";
 import { useState } from "react";
 
 export function AuditPage() {
@@ -61,9 +61,12 @@ export function AuditPage() {
                 <Td><Mono>{a.action}</Mono></Td>
                 <Td><Badge tone={a.source === "rest" ? "accent" : "muted"}>{a.source}</Badge></Td>
                 <Td>
-                  <Badge tone={a.result === "success" ? "success" : "destructive"}>
-                    {a.result}
-                  </Badge>
+                  <span className="flex items-center gap-2">
+                    <StatusDot status={a.result} />
+                    <Badge tone={a.result === "success" ? "success" : "destructive"}>
+                      {a.result}
+                    </Badge>
+                  </span>
                   {a.error && <span className="ml-2 text-xs text-destructive">{a.error}</span>}
                 </Td>
                 <Td className="text-xs text-muted-foreground">{a.duration_ms}ms</Td>

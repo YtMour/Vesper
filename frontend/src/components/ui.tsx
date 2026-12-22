@@ -89,15 +89,24 @@ export function Badge({
   );
 }
 
+// StatusDot: semantic status dot. failed/failure are destructive red (they
+// used to share the grey offline branch); success/healthy join the green
+// branch so audit/agent rows can reuse this mapping directly.
 export function StatusDot({ status }: { status: string }) {
   const color =
-    status === "online" || status === "connected" || status === "succeeded"
+    status === "online" ||
+    status === "connected" ||
+    status === "succeeded" ||
+    status === "success" ||
+    status === "healthy"
       ? "bg-success"
-      : status === "offline" || status === "disconnected" || status === "failed"
-        ? "bg-muted-foreground"
-        : status === "degraded" || status === "running" || status === "dispatched"
-          ? "bg-warning"
-          : "bg-accent";
+      : status === "failed" || status === "failure"
+        ? "bg-destructive"
+        : status === "offline" || status === "disconnected"
+          ? "bg-muted-foreground"
+          : status === "degraded" || status === "running" || status === "dispatched"
+            ? "bg-warning"
+            : "bg-accent";
   return <span className={`inline-block size-2 rounded-full ${color}`} />;
 }
 
