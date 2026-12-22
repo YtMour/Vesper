@@ -130,7 +130,7 @@ Vesper/
 ├── docs/
 │   ├── architecture/             # ★ 本次 9 份规划文档（REFERENCE_ANALYSIS.md 为本地研究材料，gitignored）
 │   ├── decisions/                # ADR-0001..0015（Proposed，待签核）+ 索引 README
-│   ├── reviews/                  # 阶段一致性审查报告（PHASE0-CONSISTENCY-REVIEW.md）
+│   ├── reviews/                  # 阶段审查与签署包（PHASE0-CONSISTENCY-REVIEW / PHASE0-SIGNOFF-PACKAGE）
 │   └── dev/                      # 开发笔记、运行手册（Phase 1 起）
 │
 └── vendor/                       # ★ 只读参考（gitignored）
