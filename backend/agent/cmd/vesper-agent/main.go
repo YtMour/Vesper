@@ -19,8 +19,13 @@ import (
 	"syscall"
 	"time"
 
+	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/agent/internal/config"
 	"github.com/vesper/vesper/backend/agent/internal/enrollcli"
+	"github.com/vesper/vesper/backend/agent/internal/executor"
+	"github.com/vesper/vesper/backend/agent/internal/journal"
+	"github.com/vesper/vesper/backend/agent/internal/opregistry"
+	"github.com/vesper/vesper/backend/agent/internal/ops"
 	"github.com/vesper/vesper/backend/agent/internal/store"
 	"github.com/vesper/vesper/backend/agent/internal/transport"
 )
@@ -103,7 +108,23 @@ func main() {
 			AgentVersion:   Version,
 			HeartbeatEvery: cfg.HeartbeatInterval,
 		})
-		// JournalSeq/JournalReader/OnDispatch wire up with the task engine.
+
+		// Task engine: journal + op registry + executor wired into transport.
+		jr := journal.New(stores.Vesper)
+		opreg := opregistry.New()
+		ops.RegisterAll(opreg, Version)
+		sender := &transport.StreamSender{}
+		ex := executor.New(opreg, jr, stores, sender, Version, 8)
+		tp.Sender = sender
+		tp.JournalSeq = func() int64 {
+			s, _ := jr.LastSeq()
+			return s
+		}
+		tp.JournalReader = jr.ReadFrom
+		tp.OnDispatch = func(ctx context.Context, task *vespercv1.DispatchTask) {
+			ex.Handle(ctx, task)
+		}
+		slog.Info("ops registered", "ops", opreg.Names())
 
 		srvCtx, srvCancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer srvCancel()

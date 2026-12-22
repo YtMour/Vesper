@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Typed operation contracts (ADR-0008: per-op proto messages; ADR-0001 task
+// engine: DispatchTask.params carries google.protobuf.Any of the op request).
+//
+// P1 read-only op set (non-privileged, agent privilege level):
+//   sys.info   — identity + boot snapshot
+//   sys.uptime — uptime + boot time
+//   sys.disk   — filesystem usage for a path
+//
+// Each op declares the seven elements in the agent op registry (name, params,
+// result, risk, privilege, lock key, audit template). Root ops join here when
+// the Helper lands; run_as is resolved from the registry privilege field.
+// ---------------------------------------------------------------------------
+
+// --- sys.info ----------------------------------------------------------------
+
+// SysInfoRequest carries no parameters.
+message SysInfoRequest {}
+
+// SysInfoResponse is the sys.info result payload.
+message SysInfoResponse {
+  string hostname = 1;
+  string os_info = 2; // /etc/os-release PRETTY_NAME or equivalent
+  string platform = 3; // linux | windows | darwin
+  string agent_version = 4;
+  int64 uptime_seconds = 5;
+  int64 boot_time = 6; // unix seconds (0 when unknown)
+  string kernel_version = 7;
+  int64 mem_total_bytes = 8;
+  int64 cpu_count = 9;
+}
+
+// --- sys.uptime --------------------------------------------------------------
+
+// SysUptimeRequest carries no parameters.
+message SysUptimeRequest {}
+
+// SysUptimeResponse is the sys.uptime result payload.
+message SysUptimeResponse {
+  int64 uptime_seconds = 1;
+  int64 boot_time = 2; // unix seconds
+}
+
+// --- sys.disk ----------------------------------------------------------------
+
+// SysDiskRequest asks for filesystem usage of a path ("" = platform default:
+// "/" on unix, the system drive on windows).
+message SysDiskRequest {
+  string path = 1;
+}
+
+// SysDiskResponse is the sys.disk result payload.
+message SysDiskResponse {
+  string path = 1;
+  int64 total_bytes = 2;
+  int64 free_bytes = 3;
+  int64 used_bytes = 4;
+  double used_percent = 5;
+}

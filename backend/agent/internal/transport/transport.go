@@ -15,6 +15,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc"
@@ -66,6 +67,10 @@ func New(opts Options) *Transport {
 // Transport runs the control stream.
 type Transport struct {
 	opts Options
+
+	// Sender is the thread-safe send handle the executor writes through.
+	// runOnce installs the live stream into it after HelloAck.
+	Sender *StreamSender
 
 	// JournalSeq reports the agent's last persisted journal sequence
 	// (nil = 0). Set by the task/journal commit.
@@ -208,6 +213,17 @@ func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64
 	if !ack.Accepted {
 		return &RejectedError{Reason: ack.RejectReason}
 	}
+	// Install the live stream into the executor's sender.
+	if t.Sender != nil {
+		t.Sender.mu.Lock()
+		t.Sender.st = st
+		t.Sender.mu.Unlock()
+		defer func() {
+			t.Sender.mu.Lock()
+			t.Sender.st = nil
+			t.Sender.mu.Unlock()
+		}()
+	}
 	slog.Info("control stream established",
 		"central", t.opts.CentralAddr, "agent_id", t.opts.AgentID,
 		"journal_seq_synced", ack.JournalSeqSynced,
@@ -317,4 +333,21 @@ func (t *Transport) resendJournal(st vespercv1.AgentService_StreamClient, fromSe
 	if err := st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_JournalBatch{JournalBatch: batch}}); err != nil {
 		slog.Error("journal resend", "error", err)
 	}
+}
+
+// StreamSender is a thread-safe handle to the live agent stream, shared with
+// the executor (which sends TaskAck/TaskResult outside the recv loop).
+type StreamSender struct {
+	mu sync.Mutex
+	st vespercv1.AgentService_StreamClient
+}
+
+// Send delivers one message; ErrNoLiveStream when the stream is down.
+func (s *StreamSender) Send(m *vespercv1.AgentMessage) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.st == nil {
+		return errors.New("transport: no live stream")
+	}
+	return s.st.Send(m)
 }
