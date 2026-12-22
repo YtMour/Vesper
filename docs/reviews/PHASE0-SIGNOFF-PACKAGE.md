@@ -70,31 +70,28 @@ docs/decisions/
 | 层 | 名称 | 默认 | 到期行为 |
 |---|---|---|---|
 | L1 | Lease TTL | 60s | 租约签发→WS 握手消费；未消费即失效（denied）；消费后只剩审计价值 |
-| L2 | Disconnect Grace | **DP-1** | WS/stream 断开→会话收敛 |
+| L2 | Disconnect Grace | **0（DP-1 已决议）** | WS/stream 断开→立即收敛 + 杀 PTY 进程树 |
 | L3 | Session Lifetime | idle 15min / absolute 4h | idle / max_age 收割 |
 
 - **无续期不杀死正常会话的证明**：租约 t=0 握手原子消费，此后会话存续权威 = `terminal_sessions` 行（L3 计时从激活起算）+ 活流；租约在会话生命周期内不再被引用。idle 只被客户端→pty 输入字节刷新；absolute 不受刷新。
 - **关闭原因**：close_reason 6 值 5 路（user / idle / max_age / shell_exit / admin_killed / agent_offline）；**denied 移出 close_reason**——`status=denied` + 独立审计事件 `terminal.session.denied` + `deny_reason` 7 值枚举（lease_expired / lease_replayed / lease_consumed / origin_mismatch / perm_denied / grant_denied / rate_limited）。DATABASE_DESIGN §5b 已同步。
-- **DP-1（待 owner 确认）**：
-  - **A：grace = 0**（断开即关）——利：与"明确不做重连/接管"零冲突、无新状态、root pty 暴露窗最小；弊：网络抖动杀会话（实际损失仅 pty 进程树，反正无 resume）。
-  - **B：grace = 30s 可配**（closing/grace 子态 + 新租约重挂 soft re-attach，不回放字节）——利：抖动存活、用户无感；弊：事实上引入 resume-lite（须改写"不做接管"条款）、无人值守 root pty 多活 30s、新增状态与重挂鉴权。
-  - 两案均不动 L1/L3。**倾向 A**，B 留作 Phase 5 resume 评估合并对象。
+- **DP-1（已决议：选项 A，2026-12-22 → [PHASE0-DP-RESOLUTION.md](PHASE0-DP-RESOLUTION.md)）**：grace = 0——断开即收敛 + 立即终止 PTY 进程树；无 Session Resume/接管/重挂；重连必须新 session_id + 新 PTY；Lease TTL 60s 只用于握手消费；lifetime 仍由 idle/absolute 控制；idle 仅客户端输入字节刷新；denied 独立审计事件。选项 B（30s re-attach）归档为 Phase 5 resume 候选。
 
 ### 4.2 ADR-0011 — rootd JSONL 审计管道
 
 | 规格项 | 定稿 |
 |---|---|
 | 记录格式 | 每行 JSON：`event_id`(uuid v7，去重主键) + `(gen, seq)`(位点坐标) + ts/op/peer_uid/session_id?/params_redacted/argv_digest/duration_ms/result/error? |
-| 持久化时机 | op 完成后一条；流式 op 在 stream 关闭时写；append + 行级 flush；fsync 见 DP-2；崩溃窗口由 agent journal + Central 任务审计兜底 |
+| 持久化时机 | **混合（DP-2 决议）**：普通 op 行级 flush + 5s 周期 fsync + 轮转/关闭同步（断电可能丢 ≤5s，不宣称绝对零丢失）；破坏性 op Intent（执行前 fsync，落不了盘 fail-closed）/ Result（success/failed/unknown），rootd 重启清扫补 unknown 不推断 |
 | Agent 位点 | 游标 (gen,seq) 持久化 vesper.db meta；tailer 只读 `\n` 结尾完整行 |
 | Central 确认 | `RootdAuditBatch`（≤500/批）上行 → ack（批内最大 seq）→ **ack 后才推进游标**（at-least-once） |
 | 去重 | `audit_logs.source_event_id` 部分唯一索引（source=agent_rootd） |
 | 断点恢复 | rootd 重启续写当前 gen；半行等 flush；游标 offset > 文件大小 → gen 头重读（去重吸收）；agent 重启从 vesper.db 游标续读 |
-| Central 不可用 | rootd 只写本地**永不阻塞**；删除门控 = 心跳携带游标，janitor 只删严格低于游标 gen 的文件 → **本地审计一条不丢** |
-| 轮转/限额 | 32MB 或跨天轮转；硬顶 512MB / 30 天，超限删最老 gen + `truncated` 标记 + Central 告警 |
+| Central 不可用 | rootd 只写本地**永不阻塞**；删除门控 = 心跳携带游标，janitor 只删严格低于游标 gen 的文件 → **未确认记录保留至容量上限**（有限容量下不宣称无限期零丢失） |
+| 轮转/限额 | 32MB 或跨天轮转；**容量保护三级**：≥75% 告警（心跳 rootd_audit_bytes）/ ≥90% 破坏性 op fail-closed / 100% 显式 truncated 标记 + 告警（非静默删除） |
 | 权限/损坏 | 目录 0750 root:vesper-agent、文件 0640 root:vesper-agent（rootd 写、agent 只读）；解析失败跳行 + 计数器进心跳；损坏文件保留 7 天取证 |
 
-- **DP-2（待 owner 确认）**：fsync 强度（a：行 flush + 5s 周期 fsync + 轮转/关闭 fsync，倾向 / b：每事件 fsync）× 破坏性 op 记录形态（单条后置，倾向 / 两段式 intent+result）。
+- **DP-2（已决议：混合，2026-12-22 → [PHASE0-DP-RESOLUTION.md](PHASE0-DP-RESOLUTION.md)）**：普通 = 行 flush + 5s 周期 fsync（断电边界明写）；破坏性 = 两段式 Intent/Result + rootd 重启清扫；分类机制：注册表声明 risk、rootd.yml 只能收紧不能放宽、CI registry_lint 卡 Intent/Result 配对；覆盖清单 12 类固化。
 
 ### 4.3 ADR-0015 — LocalStorage
 
@@ -102,15 +99,15 @@ docs/decisions/
 |---|---|
 | 固定根目录 | `storage.local.root` 配置单点（默认 `/var/lib/vesper/backups`，Central/节点同配置项），**启动时固定**运行期不可变；接口无 per-call root；根 0750 + `.tmp/` 同 fs 暂存 |
 | 对象 ID 映射 | **key 即对象 ID**（无独立表）；key 由 Central 备份服务构造 `vesper/<scope>/<server_id>/<backup_id>/...`（UUIDv7 不撞）；LocalStorage 不解析语义只做校验；MANIFEST 固定 `<key>/MANIFEST` |
-| 穿越防护五道闸 | ① 接口层禁令（五动词只收 key，无路径参数）② 字符集白名单 `[A-Za-z0-9._-]` + 拒 NUL/反斜杠/空段/`.`/`..`/绝对前缀 ③ Clean 后 prefix 判定 ④ 逐段 Lstat walk 拒软链越界 ⑤ 越界 = ErrObjectPath + 审计 |
-| 覆盖策略 | Put = create-or-replace 原子（.tmp 写入 → fsync → rename）；约定备份流只增不改；覆盖写审计事件；Delete = unlink + 空目录 prune |
+| 穿越防护（内核强制优先） | ① 接口层禁令（五动词只收 key，无路径参数）② **openat2(RESOLVE_BENEATH\|RESOLVE_NO_SYMLINKS) + rooted dirfd**（Linux ≥5.6，内核保证不越根不跟软链）③ 回退 dirfd + 逐组件 O_NOFOLLOW walk（经安全评估，字符串检查非唯一防线）④ 字符串层第三层（白名单 + prefix 判定）⑤ 越界 = ErrObjectPath/ErrClosedDirectory + 审计 |
+| 覆盖策略 | Put 管线全程 dirfd：openat2 打开 .tmp（O_CREAT\|O_EXCL\|O_NOFOLLOW）→ write → fsync 文件 → renameat2(REPLACE) → **fsync 父目录** → 覆盖审计（key/旧 size/mtime/新 size）；备份流只增不改；Delete = unlink + 空目录 prune |
 | 权限边界 | 节点侧 Helper（root）直写，不经主进程；Central 侧进程用户自持；**调用方传不了绝对路径**（第 ① 闸） |
 
-- **DP-3（待 owner 确认）**：对象 ID 形态——key 即 ID（倾向，零额外表/S3 语义对齐）vs 不透明 object_id + 映射表（路径可演进但多一表一 join）。
+- **DP-3（已决议：key 即对象 ID，2026-12-22 → [PHASE0-DP-RESOLUTION.md](PHASE0-DP-RESOLUTION.md)）**：无映射表；Central 构造 Key；LocalStorage 不解析业务语义；接口只接受受控 Key；根目录启动时固定；禁止任意绝对路径；openat2 主路径 + dirfd/O_NOFOLLOW 回退。
 
 ## 5. Phase 1 开发前置条件
 
-1. **owner 签核**：DP-1/DP-2/DP-3 确认 → ADR-0001..0015 状态 Proposed → Accepted（§2 表）。
+1. **owner 签核**：DP-1/DP-2/DP-3 已决议（[PHASE0-DP-RESOLUTION.md](PHASE0-DP-RESOLUTION.md)，提交 `49996cb`）→ ADR-0001..0015 状态 Proposed → Accepted（§2 表）。
 2. **版本锁定**：首个 commit 写 `go.mod`/`package.json` 精确版本 + `scripts/check-versions.sh`（TECH_STACK §7 基线：Go 1.27.x / Node 22 LTS / PG 16.x / gRPC-Go 1.8x / google/uuid ≥1.20）。
 3. **测试环境**：2 台真实 Linux 服务器（验收 ①⑦⑧）+ testcontainers 开发机。
 4. **可选实验**（不阻塞）：proto POC / mTLS enrollment POC / React shell POC / PG 写入压测（预期 200 行/s 均值，ARCHITECTURE §7.1 容量账）。
@@ -136,15 +133,13 @@ docs/decisions/
 
 ## 7. 最终 Git Diff 摘要
 
-**本轮（签署准备，`5b0f40b..HEAD`，含本包）**：
+**DP 决议轮（`5b0f40b..49996cb` 累计）**：
 
 ```text
- 13 files changed, 498 insertions(+), 94 deletions(-)   # 规格补充提交 50599e8
-   ARCHITECTURE.md +4/-2  DATABASE_DESIGN.md +5/-1  SECURITY_DESIGN.md +1/-1
-   ADR-0005 +34  ADR-0011 +51  ADR-0015 +45
+ 15 files changed, 701 insertions(+), 104 deletions(-)
 ```
 
-**全 Phase 0 签署轮（R1 决策提交 `5b0f40b` → 本包提交）**：
+**全 Phase 0 签署轮（R1 决策提交 `5b0f40b` → 本包）**：
 
 | 提交 | 内容 | 规模 |
 |---|---|---|
@@ -152,12 +147,14 @@ docs/decisions/
 | `9eaf3f5` | 一致性修复（34 项）：9 文档 + 4 ADR + README | 11 文件 +152/−86 |
 | `d2f5e04` | 审查报告 + DIRECTORY docs 树 | 2 文件 +216/−3 |
 | `50599e8` | 三项规格补充 + 传播 | 6 文件 +133/−8 |
-| 本包 | PHASE0-SIGNOFF-PACKAGE.md | 1 文件 |
+| `c1b2d2d` | PHASE0-SIGNOFF-PACKAGE.md | 1 文件 |
+| `49996cb` | **DP-1/DP-2/DP-3 决议 + 容量保护 + 10 文档同步** | 10 文件 +84/−54 |
+| 本包 | PHASE0-DP-RESOLUTION.md + 签署包更新 | 2 文件 |
 
 > 注：docs/architecture/ 共 9 个 .md = 8 份入库规划文档 + REFERENCE_ANALYSIS.md（第 9 份，gitignored 本地研究材料，与 vendor/ 配套）。
 
-**累计**：18 个文档/ADR 文件被本轮触碰，净增约 +1000 行规格与审查文字；**零代码、零 vendor 触碰、零新依赖**——Phase 0 边界守住。
+**累计**：15 个文档/ADR 文件被签署轮触碰（+701/−104 至 `49996cb`，加决议记录与本包约 +830 行）；**零代码、零 vendor 触碰、零新依赖**——Phase 0 边界守住。
 
 ---
 
-*签署包编制：lead（富江），2026-12-22。停止点：等 owner 对 DP-1/DP-2/DP-3 拍板 + 15 份 ADR 正式签署。*
+*签署包编制：lead（富江），2026-12-22。DP-1/DP-2/DP-3 已决议（[PHASE0-DP-RESOLUTION.md](PHASE0-DP-RESOLUTION.md)）。停止点：等 owner 对 15 份 ADR 正式签署。*
