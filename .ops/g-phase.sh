@@ -41,16 +41,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-auth_header() {
-  if [[ -n "${VESPER_TOKEN:-}" ]]; then
-    echo -H "Authorization: Bearer ${VESPER_TOKEN}"
-  elif [[ -n "${VESPER_COOKIE:-}" ]]; then
-    echo -H "Cookie: $(cat "${VESPER_COOKIE}")"
-  else
-    echo -H "Cookie: vesper_session=$(ls /run/vesper 2>/dev/null | head -1)"
-  fi
-}
-# simpler: build curl args array
+# curl auth args (token or cookie jar)
 CURL_AUTH=()
 if [[ -n "${VESPER_TOKEN:-}" ]]; then
   CURL_AUTH=(-H "Authorization: Bearer ${VESPER_TOKEN}")
