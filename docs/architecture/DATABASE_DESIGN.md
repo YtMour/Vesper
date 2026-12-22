@@ -111,7 +111,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 | cols、rows、capture_enabled | 终端尺寸；命令级录制开关（Phase 4） |
 | correlation_id | 串审计（租约签发/握手/开启/关闭/kill 同一 correlation） |
 
-配套 `terminal_leases`：id、server_id、user_id、token_hash、ttl（默认 60s）、consumed_at、consumed_by_session_id?、correlation_id（与会话审计同流）、created_at。租约原子消费（`UPDATE ... WHERE consumed_at IS NULL` 判影响行数）；**单次消费、无续期**（ARCHITECTURE §3.4 租约语义）。
+配套 `terminal_leases`：id、server_id、user_id、token_hash、ttl（默认 60s）、consumed_at、consumed_by_session_id?、correlation_id（与会话审计同流）、created_at。租约原子消费（`UPDATE ... WHERE consumed_at IS NULL` 判影响行数）；**单次消费、无续期**；**Disconnect Grace = 0**（DP-1 决议：断开即收敛，重连 = 新租约 + 新 session_id + 新 PTY）。
 
 ## 6. 监控与告警
 
