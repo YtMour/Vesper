@@ -70,6 +70,14 @@ func (r *Registry) Count() int {
 	return len(r.streams)
 }
 
+// Has reports whether agentID currently has a live stream.
+func (r *Registry) Has(agentID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.streams[agentID]
+	return ok
+}
+
 // Dispatch pushes one message to the agent's current stream.
 func (r *Registry) Dispatch(agentID string, msg *vespercv1.CentralMessage) error {
 	r.mu.Lock()

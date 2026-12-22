@@ -12,6 +12,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -201,4 +202,24 @@ var metricsMigrations = []string{
 
 func mkdirAll(dir string) error {
 	return os.MkdirAll(dir, 0o750)
+}
+
+// MetaGet reads one row from the meta key/value table (empty string when
+// absent — e.g. before enrollment).
+func (s *Stores) MetaGet(key string) (string, error) {
+	var v string
+	err := s.Vesper.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+// MetaSet upserts one meta row.
+func (s *Stores) MetaSet(key, value string) error {
+	_, err := s.Vesper.Exec(
+		`INSERT INTO meta (key, value) VALUES (?, ?)
+		 ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+		key, value)
+	return err
 }

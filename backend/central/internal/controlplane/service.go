@@ -132,24 +132,30 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 	st.Send(helloAck(true, "", agent.JournalSeqLast, s.RenewAfterSeconds))
 
 	// 7. Send loop: queued central -> wire.
-	sendErr := make(chan error, 1)
+	sendDone := make(chan struct{})
 	go func() {
+		defer close(sendDone)
 		for msg := range h.Send {
 			if err := st.Send(msg); err != nil {
-				sendErr <- err
+				slog.Warn("stream send failed", "agent_id", agentID, "error", err)
+				s.reg.Remove(agentID, h) // closes h.Send; recv loop unwinds
 				return
 			}
 		}
-		sendErr <- nil
 	}()
 
 	// 8. Recv loop: wire -> handlers.
 	for {
 		msg, err := st.Recv()
 		if err != nil {
-			// Clean close (io.EOF) or transport error: stream is over.
-			<-sendErr // let the send loop finish (Remove closed the channel)
-			s.markDisconnected(agentID)
+			// Clean close (io.EOF) or transport error. Remove first (closes
+			// h.Send so the send loop exits), then reap. A replaced stream
+			// (reconnect) must not mark the agent offline.
+			s.reg.Remove(agentID, h)
+			<-sendDone
+			if !s.reg.Has(agentID) {
+				s.markDisconnected(agentID)
+			}
 			return nil
 		}
 		s.handleMessage(ctx, st, h, agentID, msg)

@@ -1,0 +1,320 @@
+// Package transport is the agent side of the control stream (ADR-0001):
+// mTLS dial with the enrolled identity, Hello handshake, heartbeat ticker,
+// dispatch consumption and reconnect with exponential backoff.
+//
+// Rejection semantics: a HelloAck{accepted:false} is fatal for the reconnect
+// loop (cert revoked / agent_id mismatch / unknown agent) — retrying a
+// revoked cert with the same key just burns the connection. Transport
+// errors (network) reconnect with backoff.
+package transport
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"log/slog"
+	"os"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
+
+	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
+)
+
+// Options configures the transport.
+type Options struct {
+	CentralAddr    string
+	CertFile       string // agent.pem
+	KeyFile        string // agent.key
+	CAFile         string // ca.pem
+	AgentID        string
+	AgentVersion   string
+	HeartbeatEvery time.Duration
+	// DispatchQueue is the buffered dispatch channel size.
+	DispatchQueue int
+}
+
+func (o *Options) withDefaults() {
+	if o.HeartbeatEvery <= 0 {
+		o.HeartbeatEvery = 30 * time.Second
+	}
+	if o.DispatchQueue <= 0 {
+		o.DispatchQueue = 64
+	}
+}
+
+// RejectedError: central rejected the Hello (cert revoked, id mismatch,
+// unknown agent). Fatal for the reconnect loop.
+type RejectedError struct{ Reason string }
+
+func (e *RejectedError) Error() string { return "transport: hello rejected: " + e.Reason }
+
+// IsRejected reports a fatal Hello rejection.
+func IsRejected(err error) bool {
+	var re *RejectedError
+	return errors.As(err, &re)
+}
+
+// New builds a transport from options.
+func New(opts Options) *Transport {
+	return &Transport{opts: opts}
+}
+
+// Transport runs the control stream.
+type Transport struct {
+	opts Options
+
+	// JournalSeq reports the agent's last persisted journal sequence
+	// (nil = 0). Set by the task/journal commit.
+	JournalSeq func() int64
+	// JournalReader resends journal entries after ReconcileRequest
+	// (nil = empty batch). Set by the task/journal commit.
+	JournalReader func(fromSeq int64, limit int) (entries []*vespercv1.JournalEntry, latest int64, err error)
+	// OnDispatch handles one dispatched task (nil = log + internal reject).
+	OnDispatch func(ctx context.Context, task *vespercv1.DispatchTask)
+	// OnCancel handles a task cancellation (nil = log only).
+	OnCancel func(task *vespercv1.CancelTask)
+	// Inventory feeds heartbeat fields (nil = zeros; metrics commit fills).
+	Inventory func() (load1, memUsedPct, diskUsedPct float64, memTotal, diskTotal int64)
+	// HelperState feeds heartbeat/helper fields (nil = unhealthy/unknown).
+	HelperState func() (healthy bool, version string)
+}
+
+// Run connects and serves the control stream until ctx ends or the server
+// rejects the Hello.
+func (t *Transport) Run(ctx context.Context) error {
+	t.opts.withDefaults()
+	hostname, _ := os.Hostname()
+	bootTime := time.Now().Unix()
+
+	backoff := time.Second
+	for {
+		connected := time.Now()
+		err := t.runOnce(ctx, hostname, bootTime)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			slog.Error("control stream error", "error", err)
+		}
+		if IsRejected(err) {
+			return err // fatal: cert/key problem, not a network blip
+		}
+		// A stream that lived a while resets the backoff.
+		if time.Since(connected) > time.Minute {
+			backoff = time.Second
+		}
+		slog.Info("reconnecting", "in", backoff)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(backoff):
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+		}
+	}
+}
+
+func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64) error {
+	cert, err := tls.LoadX509KeyPair(t.opts.CertFile, t.opts.KeyFile)
+	if err != nil {
+		return err
+	}
+	caPEM, err := os.ReadFile(t.opts.CAFile)
+	if err != nil {
+		return err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		return errors.New("transport: no certs in CA file")
+	}
+	// No ServerName override: verify against the dial target (IP or DNS),
+	// which is what the server leaf cert is provisioned for.
+	creds := credentials.NewTLS(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+		RootCAs:      pool,
+		MinVersion:   tls.VersionTLS12,
+	})
+	conn, err := grpc.NewClient(t.opts.CentralAddr,
+		grpc.WithTransportCredentials(creds),
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{
+			Time:                30 * time.Second,
+			Timeout:             10 * time.Second,
+			PermitWithoutStream: false,
+		}),
+	)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	client := vespercv1.NewAgentServiceClient(conn)
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	st, err := client.Stream(streamCtx)
+	if err != nil {
+		return err
+	}
+
+	// Hello.
+	journalSeq := int64(0)
+	if t.JournalSeq != nil {
+		journalSeq = t.JournalSeq()
+	}
+	hello := &vespercv1.Hello{
+		AgentId:      t.opts.AgentID,
+		AgentVersion: t.opts.AgentVersion,
+		Hostname:     hostname,
+		JournalSeq:   journalSeq,
+		BootTime:     bootTime,
+	}
+	if t.HelperState != nil {
+		hello.HelperHealthy, hello.HelperVersion = t.HelperState()
+	}
+	if err := st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_Hello{Hello: hello}}); err != nil {
+		return err
+	}
+
+	// HelloAck with a deadline.
+	type ackRes struct {
+		msg *vespercv1.CentralMessage
+		err error
+	}
+	ackCh := make(chan ackRes, 1)
+	go func() {
+		m, err := st.Recv()
+		ackCh <- ackRes{m, err}
+	}()
+	var ackMsg *vespercv1.CentralMessage
+	select {
+	case r := <-ackCh:
+		if r.err != nil {
+			return r.err
+		}
+		ackMsg = r.msg
+	case <-time.After(15 * time.Second):
+		return errors.New("transport: HelloAck deadline exceeded")
+	case <-streamCtx.Done():
+		return streamCtx.Err()
+	}
+	ack := ackMsg.GetHelloAck()
+	if ack == nil {
+		return errors.New("transport: first central message is not HelloAck")
+	}
+	if !ack.Accepted {
+		return &RejectedError{Reason: ack.RejectReason}
+	}
+	slog.Info("control stream established",
+		"central", t.opts.CentralAddr, "agent_id", t.opts.AgentID,
+		"journal_seq_synced", ack.JournalSeqSynced,
+	)
+
+	// Heartbeat ticker.
+	hbCtx, hbCancel := context.WithCancel(streamCtx)
+	defer hbCancel()
+	go t.heartbeatLoop(hbCtx, st)
+
+	// Dispatch consumer.
+	dispatch := make(chan *vespercv1.DispatchTask, t.opts.DispatchQueue)
+	go t.dispatchLoop(streamCtx, st, dispatch)
+
+	// Receive loop.
+	for {
+		msg, err := st.Recv()
+		if err != nil {
+			return err // network: reconnect
+		}
+		switch p := msg.GetPayload().(type) {
+		case *vespercv1.CentralMessage_Dispatch:
+			select {
+			case dispatch <- p.Dispatch:
+			default:
+				slog.Warn("dispatch queue full", "task_id", p.Dispatch.GetTaskId())
+			}
+		case *vespercv1.CentralMessage_Reconcile:
+			t.resendJournal(st, p.Reconcile.GetFromSeq())
+		case *vespercv1.CentralMessage_Cancel:
+			if t.OnCancel != nil {
+				t.OnCancel(p.Cancel)
+			} else {
+				slog.Info("cancel (no engine)", "task_id", p.Cancel.GetTaskId(), "actor", p.Cancel.GetActor())
+			}
+		case *vespercv1.CentralMessage_MetricsAck, *vespercv1.CentralMessage_AuditAck:
+			// Cursor advancement lands with the metrics/audit commits.
+		case *vespercv1.CentralMessage_HelloAck:
+			// Re-ack on a live stream: ignore.
+		}
+	}
+}
+
+func (t *Transport) heartbeatLoop(ctx context.Context, st vespercv1.AgentService_StreamClient) {
+	tick := time.NewTicker(t.opts.HeartbeatEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		hb := &vespercv1.Heartbeat{Ts: time.Now().Unix()}
+		if t.Inventory != nil {
+			hb.Load1, hb.MemUsedPct, hb.DiskUsedPct, hb.MemTotalBytes, hb.DiskTotalBytes = t.Inventory()
+		}
+		if t.HelperState != nil {
+			hb.HelperHealthy, hb.HelperVersion = t.HelperState()
+		}
+		if err := st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_Heartbeat{Heartbeat: hb}}); err != nil {
+			return // stream dying; recv loop will report
+		}
+	}
+}
+
+func (t *Transport) dispatchLoop(ctx context.Context, st vespercv1.AgentService_StreamClient, tasks <-chan *vespercv1.DispatchTask) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case task, ok := <-tasks:
+			if !ok {
+				return
+			}
+			if t.OnDispatch != nil {
+				t.OnDispatch(ctx, task)
+				continue
+			}
+			// No task engine wired yet: acknowledge so central leaves the
+			// task in a terminal state instead of retrying forever.
+			slog.Info("dispatch (no engine)", "task_id", task.GetTaskId(), "op", task.GetOp())
+			ack := &vespercv1.TaskAck{
+				TaskId:       task.GetTaskId(),
+				Accepted:     false,
+				RejectReason: "internal",
+				Ts:           time.Now().Unix(),
+			}
+			if err := st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_Ack{Ack: ack}}); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func (t *Transport) resendJournal(st vespercv1.AgentService_StreamClient, fromSeq int64) {
+	batch := &vespercv1.JournalBatch{FromSeq: fromSeq}
+	if t.JournalReader != nil {
+		entries, latest, err := t.JournalReader(fromSeq, 500)
+		if err != nil {
+			slog.Error("journal read for reconcile", "from_seq", fromSeq, "error", err)
+			return
+		}
+		batch.Entries = entries
+		batch.LatestSeq = latest
+		batch.Complete = true
+	}
+	if err := st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_JournalBatch{JournalBatch: batch}}); err != nil {
+		slog.Error("journal resend", "error", err)
+	}
+}
