@@ -13,23 +13,24 @@ import (
 func time_now() int64 { return time.Now().Unix() }
 
 // DiskUsage returns total and free bytes for a path via GetDiskFreeSpaceExW.
+// API order: (dir, freeBytesAvailableToCaller, totalNumberOfBytes,
+// totalNumberOfFreeBytes).
 func DiskUsage(path string) (total, free int64, err error) {
 	root := volumeRoot(path)
 	kernel32 := syscall.NewLazyDLL("kernel32.dll")
 	proc := kernel32.NewProc("GetDiskFreeSpaceExW")
-	var getFree int64
-	var totalAll, totalFree int64
+	var freeAvail, totalBytes, totalFree int64
 	rootPtr, _ := syscall.UTF16PtrFromString(root)
 	r1, _, e := proc.Call(
 		uintptr(unsafe.Pointer(rootPtr)),
-		uintptr(unsafe.Pointer(&getFree)),
+		uintptr(unsafe.Pointer(&freeAvail)),
+		uintptr(unsafe.Pointer(&totalBytes)),
 		uintptr(unsafe.Pointer(&totalFree)),
-		uintptr(unsafe.Pointer(&totalAll)),
 	)
 	if r1 == 0 {
 		return 0, 0, errWin32(root, e)
 	}
-	return totalAll, getFree, nil
+	return totalBytes, freeAvail, nil
 }
 
 func volumeRoot(path string) string {
