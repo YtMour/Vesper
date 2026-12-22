@@ -24,6 +24,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/enrollcli"
 	"github.com/vesper/vesper/backend/agent/internal/executor"
 	"github.com/vesper/vesper/backend/agent/internal/journal"
+	"github.com/vesper/vesper/backend/agent/internal/metrics"
 	"github.com/vesper/vesper/backend/agent/internal/opregistry"
 	"github.com/vesper/vesper/backend/agent/internal/ops"
 	"github.com/vesper/vesper/backend/agent/internal/store"
@@ -126,8 +127,27 @@ func main() {
 		}
 		slog.Info("ops registered", "ops", opreg.Names())
 
+		// Metrics pipeline (ADR-0006 P1): collector samples into the
+		// metrics.db ring; the flusher ships batches through the live stream
+		// (retry on failure, central dedups on replay).
+		coll := metrics.NewCollector(stores.Metrics, cfg.MetricsInterval)
+		flusher := metrics.NewFlusher(stores.Metrics, sender, cfg.MetricsBatchInterval)
+		tp.OnMetricsAck = flusher.OnAck
+		tp.Inventory = func() (load1, memUsedPct, diskUsedPct float64, memTotal, diskTotal int64) {
+			latest := func(metric string) float64 {
+				var v float64
+				stores.Metrics.QueryRow(
+					`SELECT value FROM samples WHERE metric = ? ORDER BY ts DESC LIMIT 1`, metric).Scan(&v)
+				return v
+			}
+			return latest("load.load1"), latest("mem.used_pct"), latest("disk.used_pct"),
+				int64(latest("mem.total_bytes")), int64(latest("disk.total_bytes"))
+		}
+
 		srvCtx, srvCancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer srvCancel()
+		go coll.Run(srvCtx)
+		go flusher.Run(srvCtx)
 		slog.Info("control plane starting", "central", centralAddr, "agent_id", agentID)
 		if err := tp.Run(srvCtx); err != nil {
 			slog.Error("control plane", "error", err)

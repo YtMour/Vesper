@@ -18,6 +18,7 @@ import (
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/metricsingest"
 	"github.com/vesper/vesper/backend/central/internal/pki"
 	"gorm.io/datatypes"
 )
@@ -38,6 +39,8 @@ type Service struct {
 	db    *gorm.DB
 	reg   *Registry
 	tasks TaskHandler
+	// metrics receives MetricsBatches (nil = ack without ingest).
+	metrics *metricsingest.Service
 
 	// PeerAgentID resolves the authenticated agent id from the stream context
 	// (mTLS peer cert SAN). Overridable in tests (bufconn has no TLS).
@@ -58,6 +61,9 @@ func New(d *gorm.DB, reg *Registry) *Service {
 
 // SetTaskHandler registers the task engine.
 func (s *Service) SetTaskHandler(h TaskHandler) { s.tasks = h }
+
+// SetMetrics registers the metrics ingest service.
+func (s *Service) SetMetrics(m *metricsingest.Service) { s.metrics = m }
 
 // Stream runs one agent control stream.
 func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
@@ -198,11 +204,20 @@ func (s *Service) handleMessage(ctx context.Context, st vespercv1.AgentService_S
 		}
 
 	case *vespercv1.AgentMessage_MetricsBatch:
-		// Metrics pipeline lands with the metrics commit; P1 acks immediately
-		// so the agent advances its upload cursor.
+		// Metrics pipeline (ADR-0006 P1): ingest into metric_samples
+		// (dedup via unique key) then ack so the agent advances its cursor.
+		ackErr := ""
+		accepted := true
+		if s.metrics != nil {
+			if _, err := s.metrics.Ingest(ctx, agentID, p.MetricsBatch); err != nil {
+				slog.Error("metrics ingest", "agent_id", agentID, "error", err)
+				ackErr = err.Error()
+				accepted = false
+			}
+		}
 		select {
 		case h.Send <- &vespercv1.CentralMessage{Payload: &vespercv1.CentralMessage_MetricsAck{
-			MetricsAck: &vespercv1.MetricsAck{BatchSeq: p.MetricsBatch.BatchSeq, Accepted: true},
+			MetricsAck: &vespercv1.MetricsAck{BatchSeq: p.MetricsBatch.BatchSeq, Accepted: accepted, Error: ackErr},
 		}}:
 		default:
 		}
