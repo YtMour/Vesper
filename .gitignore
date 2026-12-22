@@ -11,3 +11,6 @@
 backend/central/vesper-central
 backend/agent/vesper-agent
 /bin/
+
+# Smoke test artifacts (local only: binaries, PKI, agent data dirs)
+.smoke/
