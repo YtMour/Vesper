@@ -165,7 +165,9 @@ func TestCAFileRoundTripVerify(t *testing.T) {
 	if !ca2.Cert.Equal(ca.Cert) {
 		t.Fatal("reloaded cert differs")
 	}
-	if ca2.PrivKey.D.Cmp(ca.PrivKey.D) != 0 {
+	// Public-key equality: the reloaded EC key covers the same curve point
+	// (PrivateKey.D is deprecated in go1.26; the cert check above pins the CA).
+	if !ca2.PrivKey.PublicKey.Equal(&ca.PrivKey.PublicKey) {
 		t.Fatal("reloaded key differs")
 	}
 	// Agent-side key + server leaf signed by the RELOADED CA.

@@ -105,7 +105,7 @@ func (s *Service) Enroll(ctx context.Context, token string, req *vespercv1.Enrol
 	// 2. CSR parse + P-256 check.
 	csr, err := pki.ParseCSR(req.CsrPem)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidToken, err) // bad CSR = bad contact
+		return nil, fmt.Errorf("%w: %w", ErrInvalidToken, err) // bad CSR = bad contact
 	}
 	pub, ok := csr.PublicKey.(*ecdsa.PublicKey)
 	if !ok || pub.Curve != elliptic.P256() {

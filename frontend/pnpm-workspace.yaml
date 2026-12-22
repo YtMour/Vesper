@@ -1,4 +1,4 @@
-# pnpm 10+ requires explicit approval for dependency build scripts
-# (pnpm approve-builds); esbuild's postinstall is the only one we run.
-onlyBuiltDependencies:
-  - esbuild
+# pnpm 11/12: dependency build scripts need explicit approval
+# (onlyBuiltDependencies was merged into allowBuilds — {name: true|false}).
+allowBuilds:
+  esbuild: true

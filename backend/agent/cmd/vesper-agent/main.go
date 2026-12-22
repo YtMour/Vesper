@@ -93,7 +93,7 @@ func main() {
 			slog.Error("store open", "error", err)
 			os.Exit(1)
 		}
-		defer stores.Close()
+		defer func() { _ = stores.Close() }()
 		slog.Info("stores ready", "dbs", "vesper/task/metrics")
 
 		// Identity: enrolled agent_id + central address from meta.
@@ -147,7 +147,7 @@ func main() {
 		tp.Inventory = func() (load1, memUsedPct, diskUsedPct float64, memTotal, diskTotal int64) {
 			latest := func(metric string) float64 {
 				var v float64
-				stores.Metrics.QueryRow(
+				_ = stores.Metrics.QueryRow(
 					`SELECT value FROM samples WHERE metric = ? ORDER BY ts DESC LIMIT 1`, metric).Scan(&v)
 				return v
 			}

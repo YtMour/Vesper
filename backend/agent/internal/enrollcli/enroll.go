@@ -77,7 +77,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("dial: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	// 3. Enroll RPC.
 	hostname, _ := os.Hostname()
@@ -121,7 +121,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("store: %w", err)
 	}
-	defer stores.Close()
+	defer func() { _ = stores.Close() }()
 	if _, err := stores.Vesper.Exec(`INSERT INTO meta(key, value) VALUES ('agent_id', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, resp.AgentId); err != nil {
 		return err
 	}

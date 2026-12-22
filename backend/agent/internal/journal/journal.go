@@ -49,7 +49,7 @@ func (w *Writer) ReadFrom(fromSeq int64, limit int) ([]*vespercv1.JournalEntry, 
 	if err != nil {
 		return nil, fromSeq, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	latest := fromSeq
 	var entries []*vespercv1.JournalEntry
 	for rows.Next() {

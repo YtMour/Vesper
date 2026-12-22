@@ -138,7 +138,7 @@ func run() error {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				metricsIng.Sweep(ctx)
+				_, _ = metricsIng.Sweep(ctx) // best-effort retention sweep
 			}
 		}
 	}()
