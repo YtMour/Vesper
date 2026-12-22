@@ -113,7 +113,7 @@
 - **身份**：Helper 对每条连接取 **SO_PEERCRED**（`golang.org/x/sys/ucred`，内核保证、不可伪造）→ uid 必须命中 `/etc/vesper/rootd.yml`（0600 root 属主）允许清单（默认仅 vesper-agent uid）。无 token、无 TLS——文件权限 + 内核身份即认证。
 - **op 分发**：注册表每个 op 声明 `privilege: agent | root`；executor 对 root op 透明代理（SubTask 语义不变，调用方无感）；**Helper 侧独立二次校验参数**（不信任主进程已校验——mini-panel "every value is checked again" 纪律）。
 - **并发模型**：变更类 op 按锁键**串行**（mini-panel Server.mu 同理）；`InvokeStream`（进度/终端字节）走独立并发通道，per-session 上限。
-- **审计**：Helper 写 **rootd 本地 append-only 审计**（`/var/log/vesper/rootd/audit-*.jsonl`，0600 root 属主——**不写 agent 的 vesper.db**，保住单写者纪律），记录 op、peer uid、redacted 参数、argv 级、耗时、结果；agent 侧 tail 该文件（带 offset 游标）转发 Central audit。root 面留痕**不依赖主进程诚实**：agent 被攻陷最多延迟/扣留转发，取证兜底是磁盘上的 root 属主文件（rootd 直推 Central 留 Phase 5 评估）。
+- **审计**：Helper 写 **rootd 本地 append-only 审计**（`/var/log/vesper/rootd/audit-<gen>.jsonl`，文件 0640 root:vesper-agent / 目录 0750——**不写 agent 的 vesper.db**，保住单写者纪律；rootd 写、agent 只读），记录 event_id（uuid v7，去重主键）+ (gen, seq) 位点坐标 + op、peer uid、redacted 参数、argv 级、耗时、结果；agent tail 该文件（游标 (gen,seq) 存 vesper.db meta），经控制流 `RootdAuditBatch` 转发 Central（≤500 条/批，**ack 后才推进游标**），Central 按 `audit_logs.source_event_id` 去重。root 面留痕**不依赖主进程诚实**：Central 不可用时 rootd 只写本地、删除门控靠心跳游标（完整管道规格见 ADR-0011 规格补充）。
 - **机密**：secret 字段只存在于 UDS 帧内存（socket 0660 + journal redact）；Phase 5 可选 side-channel 强化。
 - **故障域**：rootd 挂 → root ops 快速失败 `helper-unavailable`，非特权功能（指标/列表/读取）照常；systemd 各自 `Restart=always`；Helper 健康进心跳，Dashboard 可见。
 - **Docker 不进组**：`vesper-agent` 用户**不进 docker 组**（进组 = root 等价）；docker/compose 全部 op 标记 root，经 Helper 调 SDK/CLI。
@@ -227,7 +227,7 @@ service EnrollmentService {
 
 **租约语义与断开行为**（审查明确）：
 
-- 租约是**一次性引导凭证**：只认证 WS 握手这一次，**无续期**（renewal 不存在）；握手消费后，会话的存续权威归 `terminal_sessions` 记录本身（双超时 + 并发上限管生命周期），租约行只剩审计价值。
+- 租约是**一次性引导凭证**：只认证 WS 握手这一次，**无续期**（renewal 不存在）；握手消费后，会话的存续权威归 `terminal_sessions` 记录本身（双超时 + 并发上限管生命周期），租约行只剩审计价值。**三层时间模型**：L1 Lease TTL 60s（握手窗）/ L2 Disconnect Grace（断开宽限，默认 0 = 断开即关，DP-1 待 owner 定）/ L3 Session Lifetime（idle 15min + absolute 4h）——租约只在 L1 存在，**不会在 60 秒后带走正常会话**；idle 只被客户端→pty 输入字节刷新。规格见 ADR-0005 规格补充。
 - **浏览器 WS 断开/重连**：重连 = 新租约 + 新会话；旧会话按断开时机以 `user`（主动关）或 `agent_offline` 收敛——**无接管**（Phase 5 tmux 式 resume 候选）。
 - **Agent 控制流断开**：终端 stream 随连接死亡 → Helper 检测 EOF 杀 pty → Central 按 `agent_offline` 关会话；无会话内续传。
 - **rootd 重启**：全部会话 stream EOF → agent 逐会话关闭（close_reason=shell_exit + 审计标记 helper_restarted）；无 schema 变化。

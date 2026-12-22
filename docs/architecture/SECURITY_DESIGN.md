@@ -181,7 +181,7 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 **双写模型**：
 
 1. **Central 审计**（`audit_logs`，PG）：
-   - 来源三类：REST 中间件（声明式元数据：handler tag 声明 `audit=action 模板`——1Panel `@x-panel-log` swagger 注释思路的 Go tag 版）、任务终态回调（correlation_id 串联）、认证事件（登录/失败/锁定/APIKey 使用）。
+   - 来源四类：REST 中间件（声明式元数据：handler tag 声明 `audit=action 模板`——1Panel `@x-panel-log` swagger 注释思路的 Go tag 版）、任务终态回调（correlation_id 串联）、认证事件（登录/失败/锁定/APIKey 使用）、**agent_rootd 转发**（rootd JSONL 审计经 RootdAuditBatch 上行，source_event_id 去重，ADR-0011 规格补充）。
    - 字段：actor（user/api_key/system）、ip、source、server、action、target、params_redacted、result、duration、correlation_id。
    - 检索：actor/action/server/时间/相关性五维 + 导出 CSV/JSON。
    - 防篡改：分区 + 保留策略先行；**哈希链**（prev_hash）Phase 5 评估（写放大 vs 合规）。

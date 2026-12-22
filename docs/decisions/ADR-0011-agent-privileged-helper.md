@@ -56,3 +56,52 @@ R0 原案：Agent 以 root 单进程运行，靠 typed op 注册表 + 风险分�
 - **Phase 3**：nginx/site/ssl/git/db 特权 op 迁入。
 - **Phase 4**：backup/restore（受保护目录、S3 凭据注入）。
 - **Phase 5**：可选精细化——AmbientCapabilities 拆权、secret side-channel、per-class socket、资源限额、rootd fuzz。
+
+---
+
+## 规格补充：rootd 审计管道（Owner 签署准备，2026-12-22）
+
+### 记录格式与唯一事件 ID
+
+每行一个 JSON 事件：`{event_id (uuid v7), gen, seq, ts, op, peer_uid, session_id?, params_redacted, argv_digest, duration_ms, result, error?}`。`event_id` 全局唯一 = **去重主键**；`(gen, seq)` 单调递增 = **位点坐标**（gen = 文件代际，seq = 文件内序号）。
+
+### 持久化时机
+
+- op 执行**完成后**写一条（结果已知）；流式 op（terminal/进度流）在 stream 关闭时写（带字节数/时长）。
+- 写 = append + 行级 flush；fsync 强度见 DP-2。
+- 崩溃窗口（执行完 → 落盘前）丢记录：agent 侧 vesper.db journal + Central 任务审计做任务级兜底——rootd 审计是 **op 级取证层**，不是唯一真相源。
+
+### Agent 读取位点与 Central 确认
+
+- Agent tailer 按行读（只认 `\n` 结尾的完整行），游标 = `(gen, seq)`，持久化在 **vesper.db meta**（`rootd_audit_cursor`）。
+- 转发：控制流新增 `RootdAuditBatch`（≤500 条/批）上行；Central 回 ack（批内最大 seq）；**agent 收到 ack 才推进游标**——at-least-once 转发。
+- Central 去重：`audit_logs.source_event_id` 唯一索引（source=agent_rootd 部分索引），重复批静默吞掉。
+
+### 重启与断点恢复
+
+- **rootd 重启**：续写当前 gen（跨天/超限时开新 gen）；终端会话语义不变（决策 9：stream EOF → shell_exit + helper_restarted）。
+- **rootd 崩溃留下半行**：tailer 只读完整行，半行等下一次 flush，轮转后忽略；游标 offset > 文件大小（文件被截断/轮转）→ 从该 gen 头部重读，重复由 Central 去重吸收。
+- **agent 重启**：游标在 vesper.db，恢复即续读。
+- **Central 长时间不可用**：rootd 只写本地文件、**永不阻塞等 Central**；agent 游标停推进、文件随轮转增长；恢复后按游标回放——本地审计一条不丢。
+
+### 轮转与磁盘限额
+
+- 轮转：单文件 32MB 或跨天（先到先转）；gen 命名 `audit-<n>.jsonl`。
+- **删除门控**：心跳携带 agent 的 `(gen, seq)` 游标；janitor 只删**严格低于游标 gen** 的旧文件——Central 不可用 → 游标停 → 不删 → 本地审计不丢。
+- 硬顶兜底：目录总量 512MB 或 30 天，超限删最老 gen 并写 `truncated` 标记事件 + Central 告警（防 agent 永久失联把盘写满）。
+
+### 权限与损坏处理
+
+- 目录 `/var/log/vesper/rootd/` **0750 root:vesper-agent**；文件 **0640 root:vesper-agent**——rootd（root）写，agent（vesper-agent 组成员）只读；agent 被攻陷改不了历史审计。
+- 损坏：JSON 解析失败 = 跳行 + 计数器（`audit_parse_errors` 进心跳）；半行/截断按上节；损坏文件保留供取证（同 DATABASE_DESIGN §8.4 纪律：corrupt 保留 7 天）。
+
+### DP-2：fsync 与破坏性 op 记录形态（多方案，待 owner 确认）
+
+| 项 | 方案 | 利 | 弊 |
+|---|---|---|---|
+| fsync | **a：行 flush + 周期 fsync（5s）+ 轮转/关闭时 fsync**（倾向） | 性能接近纯 append；进程崩溃不丢（写穿 OS cache）；断电最多丢 ≤5s | 极端断电丢 ≤5s 已 flush 未 fsync 的行 |
+| | b：每事件 fsync | 断电级最硬 | 每个 root op 多一次 fsync（VPS 盘 1–10ms），审计换性能 |
+| 破坏性 op | **单条后置记录**（倾向） | 简单；1 op 1 行 | 执行完→落盘前崩溃丢该条（journal 兜底） |
+| | 两段式 intent + result | 有"死前在做什么"的现场 | 2 行/op；崩溃中间态需合并逻辑 |
+
+两案均不违反决策 6；DP-2 只定持久化强度。**倾向 a + 单条后置**。

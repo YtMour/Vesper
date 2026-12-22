@@ -60,3 +60,46 @@
 - **Phase 2**：LocalStorage 实现 + 全量接口测试（文件 jail、原子写、并发）。
 - **Phase 4**：S3Compatible（aws-sdk-go-v2）+ 备份业务（策略/任务/恢复向导/MANIFEST 签名）+ provider 健康检查 + 凭据 UI。
 - **Phase 5+**：rclone/restic 第三实现评估、分块上传调优、跨 region 复制策略。
+
+---
+
+## 规格补充：LocalStorage（Owner 签署准备，2026-12-22）
+
+### 固定根目录
+
+- 配置单点：`storage.local.root`（Central 侧默认 `/var/lib/vesper/backups`；节点侧经 Helper 用同配置项，默认同路径）。**进程启动时固定**，运行期不可变；Provider 接口没有 per-call root 参数。
+- 根目录权限 0750（属主 = 进程运行用户）；内部布局：`<root>/<key>` + `<root>/.tmp/`（原子写暂存，与根同文件系统——rename 原子性的前提）。
+
+### 对象 ID 映射
+
+- **key 即对象 ID**（无独立对象表）：key 由 Central 备份服务从元数据构造 `vesper/<scope>/<server_id>/<backup_id>/...`（backup_id = UUIDv7，天然不撞）；LocalStorage **不解析 key 语义**，只做字符集 + jail 校验。
+- MANIFEST 固定位于 `<key>/MANIFEST`；List 按前缀 walk，返回相对 key（排序稳定）。
+
+### 路径穿越防护（五道闸，全部在 LocalStorage 内部）
+
+1. **接口层禁令**：Provider 五动词只收 `key string`，**无路径参数**——调用方传不了绝对路径（接口即边界）。
+2. 字符集白名单：key 段仅 `[A-Za-z0-9._-]`；拒绝 NUL/反斜杠/空段/`.`/`..` 段/绝对前缀。
+3. `filepath.Clean` 后与根做 **prefix 判定**（`<root>/` 含分隔符）。
+4. symlink 纪律：逐段 Lstat walk，任何软链越界即拒（末段可 O_NOFOLLOW）。
+5. 越界 = `ErrObjectPath` 协议错误（非 panic）+ 审计事件。
+
+### 覆盖策略
+
+- Put = **create-or-replace，原子**：写 `<root>/.tmp/<rand>.part` → fsync → `rename`（同 fs 原子替换）；size 已知则预检磁盘余量（Capabilities.max_object_size 语义）。
+- 约定层面备份流**只增不改**（backup_id 唯一）；覆盖只发生在重跑同名 backup-id 的修复场景——覆盖写审计事件。
+- Delete = unlink + 空目录自下而上 prune；Stat 返回 size/mtime。
+
+### 权限边界
+
+- 节点侧：Helper（root）经 LocalStorage 写 `/var/lib/vesper/backups`，目录属主 root 0750；节点备份对象**不经过主进程**。
+- Central 侧：Central 进程用户 0750 自持。
+- **禁止调用方直接传任意系统绝对路径**（第 1 闸）；jail 外对象只可能来自磁盘手工放置——List 按 key walk 不会漏出根外。
+
+### DP-3：对象 ID 形态（多方案，待 owner 确认）
+
+| 方案 | 利 | 弊 |
+|---|---|---|
+| **key 即 ID**（倾向） | 零额外表；key 可读可审计；S3 语义对齐 | 改 key 规则 = 改存储路径（版本化前缀可破） |
+| 不透明 object_id + 映射表 | 路径规则可自由演进 | 多一张表 + 一次 join；单人项目收益薄 |
+
+**倾向 key 即 ID**；映射表留作 Phase 5+ 存储迁移需求出现时再加。
