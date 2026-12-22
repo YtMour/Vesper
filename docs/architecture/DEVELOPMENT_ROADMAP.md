@@ -195,6 +195,7 @@ ADR 全部确认 → Phase 1 开工。
 | 726dd41 | revoke REST 端点 + session_id 审计链传导 + peerprobe raw-params |
 | ef8bfb3 | rootd standalone 入口读 admission quota（F2 64KB 盘静默失效坑，review #15） |
 | e667423 | **central jsonb params wrap + 逐条兜底**（E3 实弹抓出 22P02 整批陪葬 8 条） |
+| 051bb52+5ef11ce+7e3b8c9 | g-phase.sh 采样器三连：AUDIT_DIR 默认路径 / pct_cpu 100× 公式 + pg_conns 引号 / CSRF re-login（ops 工具，非产品路径） |
 
 ### 8.3 Follow-up markers（P2 承接，验收期发现不扩scope）
 
@@ -210,6 +211,10 @@ ADR 全部确认 → Phase 1 开工。
 | 8 | 终端 orphan PTY 回填（P1 lanes_unsupported，PTY 是 P2 Helper 派生） | E2 |
 | 9 | ~~E3 窗口 8 条回填~~ **已执行闭合**（meta `rootd_audit_offset` 71493→54204 → 重发 99 → PG 0→8 行 + dedup 244\|244，wrap 实弹生效） | E3 22P02 |
 | 10 | ~~E4 transport error 日志捕获窗~~ **E4b 40s 分区闭合**（stream error → backoff 1s→2s → metrics retry → 0.6s 重连） | E4/E4b |
+| 11 | **ack-on-failed-insert**：e667423 把批灭缩到单条坏行，但 ship 失败 ack 照发仍静默丢——P2 做 batch-result 回传 | E3 |
+| 12 | 僵尸 `running` task（E2 round 2 i=20）——sweeper 该 expire | E2 |
+| 13 | truncateOldest 救不了单 gen 目录（小 quota 部署场景） | F2b |
+| 14 | rotation 保留窗口静默封顶 usage（F3 第一跑 32908 发才发现）——监控该盯 gens 数 | F3 |
 
 ### 8.4 Phase 2 入口条件
 
