@@ -36,5 +36,13 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SysDiskRequest{},
 			ResultProto:  &vespercv1.SysDiskResponse{},
 		},
+		// canary.whoami: the ADR-0011 root-Helper probe (runs inside
+		// rootd, not the agent). Declared here because the central table
+		// mirrors every op the dispatch API accepts.
+		"canary.whoami": {
+			Name: "canary.whoami", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.CanaryWhoamiRequest{},
+			ResultProto:  &vespercv1.CanaryWhoamiResponse{},
+		},
 	}
 }

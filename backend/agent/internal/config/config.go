@@ -25,6 +25,9 @@ type Config struct {
 	KeyFile  string
 	// RootdSock is the privileged helper UDS path (ADR-0011).
 	RootdSock string
+	// RootdAuditDir is rootd's JSONL audit directory (the agent tailer
+	// forwards it to central).
+	RootdAuditDir string
 	// HeartbeatInterval is the heartbeat pulse period (default 30s).
 	HeartbeatInterval time.Duration
 	// MetricsInterval is the sample collection period (default 30s).
@@ -44,6 +47,7 @@ func Default() Config {
 		CertFile:             "/etc/vesper/agent/agent.pem",
 		KeyFile:              "/etc/vesper/agent/agent.key",
 		RootdSock:            "/run/vesper/root.sock",
+		RootdAuditDir:        "/var/lib/vesper/rootd/audit",
 		HeartbeatInterval:    30 * time.Second,
 		MetricsInterval:      30 * time.Second,
 		MetricsBatchInterval: 30 * time.Second,
@@ -60,6 +64,7 @@ func Load() (Config, error) {
 	c.CertFile = envStr("VESPER_AGENT_CERT", c.CertFile)
 	c.KeyFile = envStr("VESPER_AGENT_KEY", c.KeyFile)
 	c.RootdSock = envStr("VESPER_AGENT_ROOTD_SOCK", c.RootdSock)
+	c.RootdAuditDir = envStr("VESPER_AGENT_ROOTD_AUDIT_DIR", c.RootdAuditDir)
 
 	var err error
 	if c.HeartbeatInterval, err = envDur("VESPER_AGENT_HEARTBEAT_INTERVAL", c.HeartbeatInterval); err != nil {

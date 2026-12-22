@@ -27,6 +27,8 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/metrics"
 	"github.com/vesper/vesper/backend/agent/internal/opregistry"
 	"github.com/vesper/vesper/backend/agent/internal/ops"
+	"github.com/vesper/vesper/backend/agent/internal/rootd"
+	"github.com/vesper/vesper/backend/agent/internal/rootdclient"
 	"github.com/vesper/vesper/backend/agent/internal/store"
 	"github.com/vesper/vesper/backend/agent/internal/transport"
 )
@@ -144,10 +146,21 @@ func main() {
 				int64(latest("mem.total_bytes")), int64(latest("disk.total_bytes"))
 		}
 
+		// Root Helper lane (ADR-0011): canary op routed through the UDS
+		// client; rootd's JSONL audit trail is tailer-forwarded to central.
+		_ = opreg.Register(&opregistry.Spec{
+			Name: "canary.whoami", ParamsProto: &vespercv1.CanaryWhoamiRequest{},
+			ResultProto: &vespercv1.CanaryWhoamiResponse{}, Risk: "read", Privilege: "root",
+		})
+		rootdCli := rootdclient.New(cfg.RootdSock)
+		ex.SetRootd(rootdCli)
+		tailer := rootd.NewAuditTailer(cfg.RootdAuditDir, stores, sender, 5*time.Second)
+
 		srvCtx, srvCancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer srvCancel()
 		go coll.Run(srvCtx)
 		go flusher.Run(srvCtx)
+		go tailer.Run(srvCtx)
 		slog.Info("control plane starting", "central", centralAddr, "agent_id", agentID)
 		if err := tp.Run(srvCtx); err != nil {
 			slog.Error("control plane", "error", err)

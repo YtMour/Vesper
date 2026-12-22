@@ -10,6 +10,7 @@ package executor
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -28,12 +29,18 @@ type Sender interface {
 	Send(m *vespercv1.AgentMessage) error
 }
 
+// RootdInvoker runs a root-privileged op through the helper UDS channel.
+type RootdInvoker interface {
+	Invoke(ctx context.Context, op string, params, result proto.Message, idempotencyKey string) (*vespercv1.PrivilegedResponse, error)
+}
+
 // Executor runs dispatched tasks.
 type Executor struct {
 	reg      *opregistry.Registry
 	jr       *journal.Writer
 	st       *store.Stores
 	sender   Sender
+	rootd    RootdInvoker
 	version  string
 	maxConc  int
 	mu       sync.Mutex
@@ -56,6 +63,9 @@ func New(reg *opregistry.Registry, jr *journal.Writer, st *store.Stores, sender 
 
 // Inflight returns the number of running tasks.
 func (e *Executor) Inflight() int { return len(e.sem) }
+
+// SetRootd installs the helper invoker (root-privileged ops route through it).
+func (e *Executor) SetRootd(r RootdInvoker) { e.rootd = r }
 
 // Handle processes one dispatch. Rejections are sent synchronously (cheap);
 // execution runs in a goroutine bounded by the semaphore.
@@ -118,6 +128,16 @@ func (e *Executor) Handle(ctx context.Context, task *vespercv1.DispatchTask) {
 		e.mu.Unlock()
 	}
 
+	// Root-privileged ops need the helper lane; refuse before journaling
+	// when the helper is absent (ADR-0011: fast-fail degradation).
+	useRootd := spec.Privilege == "root"
+	if useRootd && e.rootd == nil {
+		e.releaseLock(lockKey, taskID)
+		<-e.sem
+		e.reject(taskID, "helper_unavailable")
+		return
+	}
+
 	// Journal (dispatched) + task mirror.
 	jseq, err := e.jr.Append(taskID, task.GetOp(), task.GetIdempotencyKey(),
 		journal.StateName(vespercv1.TaskState_TASK_STATE_DISPATCHED), task.GetCorrelationId())
@@ -147,7 +167,21 @@ func (e *Executor) Handle(ctx context.Context, task *vespercv1.DispatchTask) {
 			<-e.sem
 		}()
 		start := time.Now()
-		result, runErr := spec.Handler(ctx, req)
+		var result proto.Message
+		var runErr error
+		if useRootd {
+			resMsg := spec.ResultProto.ProtoReflect().New().Interface().(proto.Message)
+			resp, rErr := e.rootd.Invoke(ctx, task.GetOp(), req, resMsg, task.GetIdempotencyKey())
+			if rErr != nil {
+				runErr = rErr
+			} else if !resp.GetOk() {
+				runErr = fmt.Errorf("%s (%s)", resp.GetError(), resp.GetErrorCode())
+			} else {
+				result = resMsg
+			}
+		} else {
+			result, runErr = spec.Handler(ctx, req)
+		}
 		state := vespercv1.TaskState_TASK_STATE_SUCCEEDED
 		errMsg := ""
 		outRef := ""
