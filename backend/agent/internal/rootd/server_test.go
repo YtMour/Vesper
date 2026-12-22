@@ -61,7 +61,7 @@ func TestCanaryInvoke(t *testing.T) {
 		t.Fatalf("not ok: %s (%s)", pr.Error, pr.ErrorCode)
 	}
 	if resp.Hostname == "" || len(resp.Ops) == 0 || resp.Ops[0] != "canary.whoami" {
-		t.Errorf("canary: %+v", resp)
+		t.Errorf("canary: hostname=%q ops=%v", resp.Hostname, resp.Ops)
 	}
 	if pr.DurationMs < 0 {
 		t.Errorf("duration: %d", pr.DurationMs)
