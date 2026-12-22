@@ -30,9 +30,11 @@
 | 真实重启 + reconcile | real-linux-verified |
 | 幂等重放（同 key 不重复执行） | real-linux-verified（D4） |
 
-## E2 — rootd kill -9（崩溃恢复 + stale socket）
+## E2 — rootd kill -9（崩溃恢复 + stale socket + 孤儿 intent）
 
-**注入**：30 发 canary.mark（0.57s 打完）+ 1 发 clean dispatch，t+0.591s `kill -9 $(pidof vesper-rootd)`。
+**两轮注入**：第一轮 30 发 canary.mark（0.57s 打完）+ t+0.591s kill；第二轮 20 发 peerprobe flood + t+**0.15s** kill（打进 handler 窗口）。
+
+### 第一轮 — 恢复链（kill 落在 handler 完成后）
 
 | 阶段 | 证据 |
 |---|---|
@@ -45,15 +47,27 @@
 | 审计配对 | intents=34 results=34 **orphans=0** |
 | mark 文件 | 34 行（3 基线 + 31 本轮），行数 == 成功数 |
 
-**孤儿 intent 时序说明**：30 发在 0.57s 内完成，kill 落在 t+0.591s——**handler 全部跑完**，所以本轮 orphans=0，E2 实弹验证的是「崩溃后恢复 + stale socket 替换 + 审计续号 + 零丢失」。孤儿 intent（有 intent 无 result）的**逻辑**由 Go 测试钉死：`TestServer_IntentWriteFailureReleasesReservation`（intent 落盘失败 → 拒绝 + 零执行 + 预留释放）与 `DestructiveSerializesUnderLock`（intent/result 同锁序）；VPS 侧要打到孤儿需要慢 handler（canary.mark 是毫秒级，窗口太窄）——标 **logically-simulated**。
+### 第二轮 — 真孤儿 intent（kill 落在 +0.15s，handler 在飞）
 
-**审计回填**：rootd 重启后 agent tailer 从 offset 续读（gen 文件不变，seq 续号 114→174），无重复 shipped。
+| 阶段 | 证据 |
+|---|---|
+| 击杀时机 | flood 20 发（0.45s）+ kill @ +0.15s —— **intent 与 handler 之间** |
+| 在飞流被切 | peerprobe flood：ok=24 other=16；`dial unix …root.sock` 连接拒绝/EOF + `error reading from server: EOF`（kill 切流） |
+| agent 侧任务 | REST 20 发：**19 failed** `rootdclient: invoke canary.mark: rpc error: Unavailable`（agent→rootd UDS 在飞死）+ 1 running |
+| **孤儿 intent** | **intents=59 results=58 orphans=1**：seq=233 `e2b-probe-25` op_id `01a29f28-0b0d-78b2-b41f-06bb9fb43aae` —— **intent fsync 落盘，result 没有** |
+| 副作用缺失 | mark 文件 58 行：probe-19..24 在，**probe-25 不在** —— kill 落在 intent fsync 之后、mark 写入之前/之中 |
+| 恢复 | systemd 拉起 active → peerprobe ok → 新 rootd 从 seq 233+ 续号，gen 文件无损坏 |
+
+**孤儿的审计语义**：intent 先于执行是 ADR-0011 §121 的两阶段纪律——崩溃恢复时**孤儿 intent 就是崩溃现场**：op_id 唯一标识该次执行，intent 在而 result 无 = 该 op 执行到一半被杀，副作用（mark 行）缺席可证 handler 未跑完。新 rootd 不需要回填——journal 侧 agent 记 failed（Unavailable），central 侧任务 failed 收敛，三端一致。
+
+**审计回填**：rootd 重启后 agent tailer 从 offset 续读（gen 文件不变，seq 续号 114→174→233+），无重复 shipped。
 
 | 判定 | |
 |---|---|
 | kill -9 → 3s 拉起 → stale socket 替换 → 审计续号 | real-linux-verified |
 | 恢复后双身份 peerprobe | real-linux-verified |
-| 孤儿 intent（intent 无 result）处理 | logically-simulated（Go 测试） |
+| **孤儿 intent（intent 无 result，副作用缺席）** | **real-linux-verified**（第二轮 seq=233 实弹） |
+| 在飞 RPC 切断（EOF/Unavailable）+ 任务收敛 failed | real-linux-verified |
 | orphan PTY 回填 | **P2**（P1 lanes_unsupported，PTY 由 Helper 派生是 Phase 2） |
 
 ## E3 — Central 重启（审计游标 + 无重复事件）
@@ -125,7 +139,7 @@ Go 侧钉死：`TestAdmission_ConcurrentNotBypassable`（200 goroutine 恰好 9 
 | 项 | real-linux | logically-simulated | needs-second-server |
 |---|---|---|---|
 | E1 agent 重启 | 全项 | — | — |
-| E2 rootd 崩溃 | 恢复/stale socket/续号/零丢失 | 孤儿 intent（Go 测试钉死）；orphan PTY（P2） | — |
+| E2 rootd 崩溃 | 恢复/stale socket/续号/零丢失/**孤儿 intent 实弹**/在飞切断收敛 | orphan PTY（P2） | — |
 | E3 central 重启 | 游标/无重复 | — | — |
 | E4 网络故障 | tc/iptables | netns 变体（follow-up） | — |
 | F1 预分配 | 1048576 实文件 | — | — |
