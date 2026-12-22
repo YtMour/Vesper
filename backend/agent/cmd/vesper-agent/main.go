@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -169,6 +171,20 @@ func main() {
 			return rootdCli.Healthy(srvCtx)
 		}
 		tp.AuditCursor = tailer.Cursor
+		// Rootd observability: read audit_state.json (rootd writes it after
+		// every destructive op / capacity event) into heartbeat fields.
+		tp.AuditStats = func() (usageBytes, reserveWritten, droppedEvents, writeFailures, truncatedGens int64, reserveExhausted bool) {
+			b, err := os.ReadFile(filepath.Join(cfg.RootdAuditDir, "audit_state.json"))
+			if err != nil {
+				return 0, 0, 0, 0, 0, false
+			}
+			var snap rootd.StateSnapshot
+			if json.Unmarshal(b, &snap) != nil {
+				return 0, 0, 0, 0, 0, false
+			}
+			return snap.UsageBytes, snap.ReserveWritten, snap.DroppedEvents,
+				snap.WriteFailures, snap.TruncatedGensTotal, snap.ReserveExhausted
+		}
 		go coll.Run(srvCtx)
 		go flusher.Run(srvCtx)
 		go tailer.Run(srvCtx)
@@ -184,14 +200,17 @@ func main() {
 		}
 		// D11 single binary: the agent binary doubles as the root Helper
 		// (vesper-agent root-serve). Config comes from the agent config;
-		// VESPER_ROOTD_ALLOWED_UIDS overrides the peer whitelist.
+		// VESPER_ROOTD_ALLOWED_UIDS overrides the peer whitelist;
+		// VESPER_ROOTD_ADMISSION_QUOTA sets the audit budget (0 = 512MB).
 		rootCtx, rootStop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer rootStop()
+		quota, _ := strconv.ParseInt(os.Getenv("VESPER_ROOTD_ADMISSION_QUOTA"), 10, 64)
 		if err := rootd.Run(rootCtx, rootd.RunConfig{
-			Sock:        cfg.RootdSock,
-			AuditDir:    cfg.RootdAuditDir,
-			AllowedUIDs: splitCSV(os.Getenv("VESPER_ROOTD_ALLOWED_UIDS")),
-			Version:     Version,
+			Sock:           cfg.RootdSock,
+			AuditDir:       cfg.RootdAuditDir,
+			AllowedUIDs:    splitCSV(os.Getenv("VESPER_ROOTD_ALLOWED_UIDS")),
+			AdmissionQuota: quota,
+			Version:        Version,
 		}); err != nil {
 			slog.Error("root-serve", "error", err)
 			os.Exit(1)
