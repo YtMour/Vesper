@@ -15,7 +15,8 @@ RUN cd backend/central && CGO_ENABLED=0 go build -trimpath \
 
 FROM alpine:3.21
 RUN addgroup -S vesper && adduser -S -G vesper vesper \
-    && mkdir -p /var/lib/vesper /etc/vesper
+    && mkdir -p /var/lib/vesper /etc/vesper \
+    && chown -R vesper:vesper /var/lib/vesper /etc/vesper
 COPY --from=build /out/vesper-central /usr/local/bin/vesper-central
 USER vesper
 EXPOSE 8080 8443
