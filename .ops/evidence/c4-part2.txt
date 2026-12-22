@@ -1,0 +1,44 @@
+=== DB snapshot: agents ===
+                  id                  |              server_id               |    status    
+--------------------------------------+--------------------------------------+--------------
+ 01a29f0f-261d-7b2c-be11-3d232f01d48e | 01a29f0f-261f-703a-bb0b-ff044b1314bf | disconnected
+ 01a29f1b-ee65-783b-be31-569218a68634 | 01a29f0f-261f-703a-bb0b-ff044b1314bf | connected
+ 01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0 | 01a29f0f-261f-703a-bb0b-ff044b1314bf | connected
+(3 rows)
+
+=== DB snapshot: certs ===
+                  id                  |               agent_id               |   status   |                      subject                      
+--------------------------------------+--------------------------------------+------------+---------------------------------------------------
+ 01a29f0f-2620-73f6-8261-66625b985e01 | 01a29f0f-261d-7b2c-be11-3d232f01d48e | superseded | vesper-agent-01a29f0f-261d-7b2c-be11-3d232f01d48e
+ 01a29f1b-ee68-75d0-a1b3-38c8f4ba76bd | 01a29f1b-ee65-783b-be31-569218a68634 | superseded | vesper-agent-01a29f1b-ee65-783b-be31-569218a68634
+ 01a29f1b-ef54-797d-a75f-c68ada0ffe74 | 01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0 | issued     | vesper-agent-01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0
+(3 rows)
+
+=== C4.3 cert swap: B serves with A cert ===
+--- b.log ---
+{"time":"2026-12-22T18:57:48.08880691Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+{"time":"2026-12-22T18:57:48.089024152Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0"}
+{"time":"2026-12-22T18:57:48.096508989Z","level":"ERROR","msg":"control stream error","error":"transport: hello rejected: agent_id_mismatch"}
+{"time":"2026-12-22T18:57:48.096526091Z","level":"ERROR","msg":"control plane","error":"transport: hello rejected: agent_id_mismatch"}
+--- central: mismatch ---
+{"time":"2026-12-22T18:57:48.095646494Z","level":"WARN","msg":"hello agent_id mismatch","cert_agent":"01a29f1b-ee65-783b-be31-569218a68634","hello_agent":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0"}
+=== restore B cert ===
+=== C4.4 revoke sim A cert (DB) ===
+UPDATE 0
+--- a.log ---
+{"time":"2026-12-22T18:57:53.184734963Z","level":"INFO","msg":"stores ready","dbs":"vesper/task/metrics"}
+{"time":"2026-12-22T18:57:53.184864198Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+{"time":"2026-12-22T18:57:53.185063135Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f1b-ee65-783b-be31-569218a68634"}
+{"time":"2026-12-22T18:57:53.192759914Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f1b-ee65-783b-be31-569218a68634","journal_seq_synced":0}
+--- central: revoked ---
+=== C4.5 invalid cert: corrupt B agent.pem ===
+--- b.log ---
+{"time":"2026-12-22T18:57:59.213750836Z","level":"ERROR","msg":"control stream error","error":"x509: malformed certificate"}
+{"time":"2026-12-22T18:57:59.213796983Z","level":"INFO","msg":"reconnecting","in":2000000000}
+{"time":"2026-12-22T18:58:01.214040859Z","level":"ERROR","msg":"control stream error","error":"x509: malformed certificate"}
+{"time":"2026-12-22T18:58:01.214076046Z","level":"INFO","msg":"reconnecting","in":4000000000}
+--- central: tls/handshake ---
+=== restore B cert + serve ===
+--- b.log restored ---
+{"time":"2026-12-22T18:58:03.242232754Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0"}
+{"time":"2026-12-22T18:58:03.249763679Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0","journal_seq_synced":0}

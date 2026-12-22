@@ -1,0 +1,30 @@
+=== C4.4 revoke sim A cert (any status) ===
+UPDATE 1
+                  id                  |               agent_id               | status  
+--------------------------------------+--------------------------------------+---------
+ 01a29f1b-ee68-75d0-a1b3-38c8f4ba76bd | 01a29f1b-ee65-783b-be31-569218a68634 | revoked
+(1 row)
+
+--- a.log (expect cert_revoked reject) ---
+{"time":"2026-12-22T18:58:21.724658399Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f1b-ee65-783b-be31-569218a68634"}
+{"time":"2026-12-22T18:58:21.732521993Z","level":"ERROR","msg":"control stream error","error":"transport: hello rejected: cert_revoked"}
+{"time":"2026-12-22T18:58:21.732539406Z","level":"ERROR","msg":"control plane","error":"transport: hello rejected: cert_revoked"}
+--- central: revoked ---
+{"time":"2026-12-22T18:58:21.731574298Z","level":"WARN","msg":"hello revoked cert","agent_id":"01a29f1b-ee65-783b-be31-569218a68634"}
+=== C4.7 real agent restart (reconnect identity) ===
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.831895667Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e"}
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.841926279Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":4}
+Dec 22 18:58:30 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:30.840328299Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+=== REST agents (expect 3, real connected, no dups) ===
+01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0 connected 2026-12-22T18:58:28.250891Z
+01a29f0f-261d-7b2c-be11-3d232f01d48e connected 2026-12-22T18:58:19.816013Z
+01a29f1b-ee65-783b-be31-569218a68634 disconnected 2026-12-22T18:58:18.194302Z
+count= 3
+=== DB final ===
+                  id                  |    status    
+--------------------------------------+--------------
+ 01a29f0f-261d-7b2c-be11-3d232f01d48e | connected
+ 01a29f1b-ee65-783b-be31-569218a68634 | disconnected
+ 01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0 | connected
+(3 rows)
+

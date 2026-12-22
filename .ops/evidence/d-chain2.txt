@@ -1,0 +1,24 @@
+=== install fixed agent ===
+active
+=== D chain rerun ===
+login ok, csrf=42348686...
+
+=== D1 destructive: op=canary.mark idem=phaseD2-e2e-1 ===
+create resp: id=01a29f20-ffda-70d1-b379-163cf65eb751 status=pending replayed=False
+final: status=failed
+  raw: {"id": "01a29f20-ffda-70d1-b379-163cf65eb751", "parent_id": null, "type": "canary.mark", "op": "canary.mark", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD2-e2e-1", "params": {"note": "phaseD-e2e"}, "status": "failed", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:01:09.726818Z", "started_at": null, "finished_at": "2026-12-22T19:01:09.729615Z", "error_code": "op_not_found", "error_message": "agent rejected: op_not_found", "result": null, "correlation_id": "phaseD-e2e", "risk": "destructive", "run_as": "root", "created_at": "2026-12-22T19:01:09.72309Z", "updated_at": "2026-12-22T19:01:09.730992Z"}
+
+=== D4 idempotency replay: op=canary.mark idem=phaseD2-e2e-1 ===
+create resp: id=01a29f20-ffda-70d1-b379-163cf65eb751 status=failed replayed=True
+final: status=failed
+  raw: {"id": "01a29f20-ffda-70d1-b379-163cf65eb751", "parent_id": null, "type": "canary.mark", "op": "canary.mark", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD2-e2e-1", "params": {"note": "phaseD-e2e"}, "status": "failed", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:01:09.726818Z", "started_at": null, "finished_at": "2026-12-22T19:01:09.729615Z", "error_code": "op_not_found", "error_message": "agent rejected: op_not_found", "result": null, "correlation_id": "phaseD-e2e", "risk": "destructive", "run_as": "root", "created_at": "2026-12-22T19:01:09.72309Z", "updated_at": "2026-12-22T19:01:09.730992Z"}
+
+=== D6 read op (no intent): op=canary.whoami idem=phaseD2-read-1 ===
+create resp: id=01a29f21-03df-7607-beb4-db308ac59e18 status=pending replayed=False
+final: status=failed
+  raw: {"id": "01a29f21-03df-7607-beb4-db308ac59e18", "parent_id": null, "type": "canary.whoami", "op": "canary.whoami", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD2-read-1", "params": {}, "status": "failed", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:01:10.753884Z", "started_at": "2026-12-22T19:01:10.75964Z", "finished_at": "2026-12-22T19:01:10.763808Z", "error_code": "task_failed", "error_message": "rootdclient: invoke canary.whoami: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial unix /opt/vesper-sim/b/root.sock: connect: no such file or directory\"", "result": null, "correlation_id": "phaseD-e2e", "risk": "read", "run_as": "root", "created_at": "2026-12-22T19:01:10.751776Z", "updated_at": "2026-12-22T19:01:10.764245Z"}
+
+=== D6 read op sys.info: op=sys.info idem=phaseD2-sysinfo-1 ===
+create resp: id=01a29f21-07da-70f2-93ac-7d7827b1c5ed status=pending replayed=False
+final: status=succeeded
+  raw: {"id": "01a29f21-07da-70f2-93ac-7d7827b1c5ed", "parent_id": null, "type": "sys.info", "op": "sys.info", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD2-sysinfo-1", "params": {}, "status": "succeeded", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:01:11.771589Z", "started_at": "2026-12-22T19:01:11.777529Z", "finished_at": "2026-12-22T19:01:11.781602Z", "error_code": "", "error_message": "", "result": {"osInfo": "Ubuntu 24.04.5 LTS", "bootTime": "1797962071", "cpuCount": "1", "hostname": "srv-493420", "platform": "linux", "agentVersion": "dev", "kernelVersion": "6.8.0-134-generic", "memTotalBytes": "2013061120", "uptimeSeconds": "4000"}, "correlation_id": "phaseD-e2e", "risk": "read", "run_as": "agent", "created_at": "2026-12-22T19:01:11.770353Z", "updated_at": "2026-12-22T19

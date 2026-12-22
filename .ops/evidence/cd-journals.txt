@@ -1,0 +1,479 @@
+Dec 22 18:40:58 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:40:58 srv-493420 vesper-rootd[42352]: {"time":"2026-12-22T18:40:58.402659875Z","level":"ERROR","msg":"root-serve","error":"mkdir /var/lib/vesper/rootd: permission denied"}
+Dec 22 18:40:58 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:40:58 srv-493420 chown[42353]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:40:58 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:40:58 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:40:58 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:01 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 1.
+Dec 22 18:41:01 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:01 srv-493420 vesper-rootd[42380]: {"time":"2026-12-22T18:41:01.60960287Z","level":"ERROR","msg":"root-serve","error":"mkdir /var/lib/vesper/rootd: permission denied"}
+Dec 22 18:41:01 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:01 srv-493420 chown[42381]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:01 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:01 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:01 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:04 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 2.
+Dec 22 18:41:04 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:04 srv-493420 vesper-rootd[42446]: {"time":"2026-12-22T18:41:04.729794997Z","level":"ERROR","msg":"root-serve","error":"mkdir /var/lib/vesper/rootd: permission denied"}
+Dec 22 18:41:04 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:04 srv-493420 chown[42447]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:04 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:04 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:04 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:07 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 3.
+Dec 22 18:41:07 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:07 srv-493420 vesper-rootd[42478]: {"time":"2026-12-22T18:41:07.864930816Z","level":"ERROR","msg":"root-serve","error":"mkdir /var/lib/vesper/rootd: permission denied"}
+Dec 22 18:41:07 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:07 srv-493420 chown[42479]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:07 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:07 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:07 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:11 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 4.
+Dec 22 18:41:11 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:11 srv-493420 vesper-rootd[42509]: {"time":"2026-12-22T18:41:11.119578169Z","level":"ERROR","msg":"root-serve","error":"mkdir /var/lib/vesper/rootd: permission denied"}
+Dec 22 18:41:11 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:11 srv-493420 chown[42510]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:11 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:11 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:11 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:14 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 5.
+Dec 22 18:41:14 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:14 srv-493420 chown[42520]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:14 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:14 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:14 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:17 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 6.
+Dec 22 18:41:17 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:17 srv-493420 vesper-rootd[42557]: {"time":"2026-12-22T18:41:17.607104587Z","level":"ERROR","msg":"root-serve","error":"mkdir /var/lib/vesper/rootd: permission denied"}
+Dec 22 18:41:17 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:17 srv-493420 chown[42558]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:17 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:17 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:17 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:20 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 7.
+Dec 22 18:41:20 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:20 srv-493420 vesper-rootd[42581]: {"time":"2026-12-22T18:41:20.893328527Z","level":"ERROR","msg":"root-serve","error":"mkdir /var/lib/vesper/rootd: permission denied"}
+Dec 22 18:41:20 srv-493420 chown[42587]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:20 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:20 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:20 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:20 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:24 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 8.
+Dec 22 18:41:24 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:24 srv-493420 vesper-rootd[42597]: {"time":"2026-12-22T18:41:24.114916637Z","level":"ERROR","msg":"root-serve","error":"mkdir /var/lib/vesper/rootd: permission denied"}
+Dec 22 18:41:24 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:24 srv-493420 chown[42598]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:24 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:24 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:24 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:27 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 9.
+Dec 22 18:41:27 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:27 srv-493420 chown[42627]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:27 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:27 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:27 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:30 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 10.
+Dec 22 18:41:30 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:30 srv-493420 chown[42704]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:30 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:30 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:30 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:33 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 11.
+Dec 22 18:41:33 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:33 srv-493420 chown[42732]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:33 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:33 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:33 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:37 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 12.
+Dec 22 18:41:37 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:37 srv-493420 chown[42808]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:37 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:37 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:37 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:39 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:39 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:39 srv-493420 vesper-rootd[42986]: {"time":"2026-12-22T18:41:39.837664847Z","level":"INFO","msg":"vesper-rootd starting","version":"dev","sock":"/run/vesper/root.sock","audit_dir":"/var/lib/vesper/rootd/audit","gen":1,"seq":0,"ops":["canary.whoami"],"allowed_uids":null}
+Dec 22 18:41:39 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:39 srv-493420 systemd[1]: Started vesper-agent.service - Vesper Agent (low-privilege).
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.940093188Z","level":"INFO","msg":"vesper-agent starting","mode":"serve","version":"dev","data_dir":"/var/lib/vesper"}
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.942450803Z","level":"INFO","msg":"stores ready","dbs":"vesper/task/metrics"}
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.942654948Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.942887057Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e"}
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.952129711Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":0}
+Dec 22 18:42:09 srv-493420 systemd[1]: Stopping vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:42:09 srv-493420 systemd[1]: vesper-rootd.service: Deactivated successfully.
+Dec 22 18:42:09 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:42:09 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:42:09 srv-493420 vesper-rootd[43351]: {"time":"2026-12-22T18:42:09.092632971Z","level":"INFO","msg":"vesper-rootd starting","version":"dev","sock":"/run/vesper/root.sock","audit_dir":"/var/lib/vesper/rootd/audit","gen":1,"seq":0,"ops":["canary.whoami"],"allowed_uids":null}
+Dec 22 18:42:09 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:42:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:42:09.94725Z","level":"INFO","msg":"metrics batch sent","batch_seq":1,"samples":21}
+Dec 22 18:42:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:42:09.952868017Z","level":"INFO","msg":"metrics batch acked","batch_seq":1,"deleted":21}
+Dec 22 18:42:25 srv-493420 systemd[1]: Stopping vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:42:25 srv-493420 systemd[1]: vesper-rootd.service: Deactivated successfully.
+Dec 22 18:42:25 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:42:25 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:42:25 srv-493420 vesper-rootd[43515]: {"time":"2026-12-22T18:42:25.188548381Z","level":"INFO","msg":"vesper-rootd starting","version":"dev","sock":"/run/vesper/root.sock","audit_dir":"/var/lib/vesper/rootd/audit","gen":1,"seq":0,"ops":["canary.whoami"],"allowed_uids":null}
+Dec 22 18:42:25 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:42:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:42:39.946701159Z","level":"INFO","msg":"metrics batch sent","batch_seq":2,"samples":14}
+Dec 22 18:42:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:42:39.955232235Z","level":"INFO","msg":"metrics batch acked","batch_seq":2,"deleted":14}
+Dec 22 18:43:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:43:09.94753184Z","level":"INFO","msg":"metrics batch sent","batch_seq":3,"samples":14}
+Dec 22 18:43:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:43:09.952308732Z","level":"INFO","msg":"metrics batch acked","batch_seq":3,"deleted":14}
+Dec 22 18:43:35 srv-493420 systemd[1]: /etc/systemd/system/vesper-rootd.service:21: Missing '=', ignoring line.
+Dec 22 18:43:35 srv-493420 systemd[1]: Stopping vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:43:35 srv-493420 systemd[1]: vesper-rootd.service: Deactivated successfully.
+Dec 22 18:43:35 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:35 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:43:35 srv-493420 vesper-rootd[44007]: {"time":"2026-12-22T18:43:35.799486319Z","level":"ERROR","msg":"root-serve","error":"listen unix /run/vesper/root.sock: bind: read-only file system"}
+Dec 22 18:43:35 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:35 srv-493420 chown[44008]: /bin/chown: changing ownership of '/run/vesper': Read-only file system
+Dec 22 18:43:35 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:35 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:43:35 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:38 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 1.
+Dec 22 18:43:38 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:43:38 srv-493420 vesper-rootd[44037]: {"time":"2026-12-22T18:43:38.858704661Z","level":"ERROR","msg":"root-serve","error":"listen unix /run/vesper/root.sock: bind: read-only file system"}
+Dec 22 18:43:38 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:38 srv-493420 chown[44038]: /bin/chown: changing ownership of '/run/vesper': Read-only file system
+Dec 22 18:43:38 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:38 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:43:38 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:43:39.946643856Z","level":"INFO","msg":"metrics batch sent","batch_seq":4,"samples":14}
+Dec 22 18:43:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:43:39.950742295Z","level":"INFO","msg":"metrics batch acked","batch_seq":4,"deleted":14}
+Dec 22 18:43:42 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 2.
+Dec 22 18:43:42 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:43:42 srv-493420 vesper-rootd[44106]: {"time":"2026-12-22T18:43:42.109159857Z","level":"ERROR","msg":"root-serve","error":"listen unix /run/vesper/root.sock: bind: read-only file system"}
+Dec 22 18:43:42 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:42 srv-493420 chown[44107]: /bin/chown: changing ownership of '/run/vesper': Read-only file system
+Dec 22 18:43:42 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:42 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:43:42 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:45 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 3.
+Dec 22 18:43:45 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:43:45 srv-493420 chown[44135]: /bin/chown: changing ownership of '/run/vesper': Read-only file system
+Dec 22 18:43:45 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:45 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:43:45 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:48 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 4.
+Dec 22 18:43:48 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:43:48 srv-493420 chown[44211]: /bin/chown: changing ownership of '/run/vesper': Read-only file system
+Dec 22 18:43:48 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:48 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:43:48 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:51 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 5.
+Dec 22 18:43:51 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:43:51 srv-493420 chown[44223]: /bin/chown: changing ownership of '/run/vesper': Read-only file system
+Dec 22 18:43:51 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:43:51 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:43:51 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:52 srv-493420 systemd[1]: /etc/systemd/system/vesper-rootd.service:21: Missing '=', ignoring line.
+Dec 22 18:43:52 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:52 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:43:52 srv-493420 vesper-rootd[44346]: {"time":"2026-12-22T18:43:52.666280673Z","level":"INFO","msg":"vesper-rootd starting","version":"dev","sock":"/run/vesper/root.sock","audit_dir":"/var/lib/vesper/rootd/audit","gen":1,"seq":0,"ops":["canary.whoami"],"allowed_uids":null}
+Dec 22 18:43:52 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:43:54 srv-493420 vesper-rootd[44346]: {"time":"2026-12-22T18:43:54.954366557Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:43:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:43:59.950116151Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:44:02 srv-493420 systemd[1]: Stopping vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:44:02 srv-493420 systemd[1]: vesper-rootd.service: Deactivated successfully.
+Dec 22 18:44:02 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:44:02 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:44:02 srv-493420 vesper-rootd[44472]: {"time":"2026-12-22T18:44:02.684382911Z","level":"INFO","msg":"vesper-rootd starting","version":"dev","sock":"/run/vesper/root.sock","audit_dir":"/var/lib/vesper/rootd/audit","gen":1,"seq":1,"ops":["canary.whoami"],"allowed_uids":null}
+Dec 22 18:44:02 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:44:09 srv-493420 systemd[1]: Stopping vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:44:09 srv-493420 systemd[1]: vesper-rootd.service: Deactivated successfully.
+Dec 22 18:44:09 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:44:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:44:09.949328086Z","level":"INFO","msg":"metrics batch sent","batch_seq":5,"samples":14}
+Dec 22 18:44:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:44:09.956445296Z","level":"INFO","msg":"metrics batch acked","batch_seq":5,"deleted":14}
+Dec 22 18:44:34 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:44:34 srv-493420 vesper-rootd[44677]: {"time":"2026-12-22T18:44:34.335158552Z","level":"INFO","msg":"vesper-rootd starting","version":"dev","sock":"/run/vesper/root.sock","audit_dir":"/var/lib/vesper/rootd/audit","gen":1,"seq":1,"ops":["canary.whoami"],"allowed_uids":null}
+Dec 22 18:44:34 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:44:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:44:39.946718829Z","level":"INFO","msg":"metrics batch sent","batch_seq":6,"samples":14}
+Dec 22 18:44:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:44:39.951876996Z","level":"INFO","msg":"metrics batch acked","batch_seq":6,"deleted":14}
+Dec 22 18:44:39 srv-493420 vesper-rootd[44677]: {"time":"2026-12-22T18:44:39.954118176Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:44:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:44:44.945804578Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:44:52 srv-493420 systemd[1]: Stopping vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:44:52 srv-493420 systemd[1]: vesper-rootd.service: Deactivated successfully.
+Dec 22 18:44:52 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:44:52 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:44:52.222489588Z","level":"INFO","msg":"task accepted","task_id":"01a29f12-1575-7cee-b894-289132dabbf4","op":"canary.whoami","journal_seq":1}
+Dec 22 18:44:52 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:44:52.223533923Z","level":"INFO","msg":"task finished","task_id":"01a29f12-1575-7cee-b894-289132dabbf4","op":"canary.whoami","state":"failed","journal_seq":2,"duration_ms":0}
+Dec 22 18:44:56 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:44:56 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:44:56.353848425Z","level":"INFO","msg":"vesper-rootd starting","version":"dev","sock":"/run/vesper/root.sock","audit_dir":"/var/lib/vesper/rootd/audit","gen":1,"seq":2,"ops":["canary.whoami"],"allowed_uids":null}
+Dec 22 18:44:56 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:45:00 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:00.386583357Z","level":"INFO","msg":"task accepted","task_id":"01a29f12-355c-7b2f-9659-5531c19f420d","op":"canary.whoami","journal_seq":3}
+Dec 22 18:45:00 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:45:00.391471714Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"deg-up-1"}
+Dec 22 18:45:00 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:00.391901617Z","level":"INFO","msg":"task finished","task_id":"01a29f12-355c-7b2f-9659-5531c19f420d","op":"canary.whoami","state":"succeeded","journal_seq":4,"duration_ms":5}
+Dec 22 18:45:04 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:04.945529917Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:45:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:09.947286648Z","level":"INFO","msg":"metrics batch sent","batch_seq":7,"samples":14}
+Dec 22 18:45:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:45:09.953601535Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:45:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:09.955157858Z","level":"INFO","msg":"metrics batch acked","batch_seq":7,"deleted":14}
+Dec 22 18:45:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:14.945622181Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:45:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:45:24.9529111Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:45:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:29.945620587Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:45:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:39.948059387Z","level":"INFO","msg":"metrics batch sent","batch_seq":8,"samples":14}
+Dec 22 18:45:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:45:39.953384262Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:45:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:39.95427636Z","level":"INFO","msg":"metrics batch acked","batch_seq":8,"deleted":14}
+Dec 22 18:45:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:44.945588452Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:45:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:45:54.953022214Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:45:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:45:59.945508234Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:46:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:46:09.947492795Z","level":"INFO","msg":"metrics batch sent","batch_seq":9,"samples":14}
+Dec 22 18:46:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:46:09.951603314Z","level":"INFO","msg":"metrics batch acked","batch_seq":9,"deleted":14}
+Dec 22 18:46:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:46:09.953846408Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:46:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:46:14.945587091Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:46:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:46:24.953019046Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:46:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:46:29.945748813Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:46:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:46:39.947004793Z","level":"INFO","msg":"metrics batch sent","batch_seq":10,"samples":14}
+Dec 22 18:46:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:46:39.951724184Z","level":"INFO","msg":"metrics batch acked","batch_seq":10,"deleted":14}
+Dec 22 18:46:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:46:39.953495347Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:46:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:46:44.945830676Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:46:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:46:54.953242717Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:46:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:46:59.947900268Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:47:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:47:09.946620682Z","level":"INFO","msg":"metrics batch sent","batch_seq":11,"samples":14}
+Dec 22 18:47:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:47:09.951616498Z","level":"INFO","msg":"metrics batch acked","batch_seq":11,"deleted":14}
+Dec 22 18:47:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:47:09.953766478Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:47:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:47:14.945761742Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:47:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:47:24.953888725Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:47:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:47:29.945581509Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:47:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:47:39.946284259Z","level":"INFO","msg":"metrics batch sent","batch_seq":12,"samples":14}
+Dec 22 18:47:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:47:39.952387713Z","level":"INFO","msg":"metrics batch acked","batch_seq":12,"deleted":14}
+Dec 22 18:47:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:47:39.953634923Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:47:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:47:44.945594378Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:47:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:47:54.952982793Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:47:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:47:59.945568169Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:48:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:48:09.946810039Z","level":"INFO","msg":"metrics batch sent","batch_seq":13,"samples":14}
+Dec 22 18:48:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:48:09.950595457Z","level":"INFO","msg":"metrics batch acked","batch_seq":13,"deleted":14}
+Dec 22 18:48:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:48:09.953688472Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:48:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:48:14.949611275Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:48:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:48:24.952979586Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:48:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:48:29.948453352Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:48:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:48:39.947083881Z","level":"INFO","msg":"metrics batch sent","batch_seq":14,"samples":14}
+Dec 22 18:48:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:48:39.951227256Z","level":"INFO","msg":"metrics batch acked","batch_seq":14,"deleted":14}
+Dec 22 18:48:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:48:39.953582855Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:48:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:48:44.945536064Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:48:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:48:54.952996667Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:48:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:48:59.946167189Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:49:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:49:09.948981803Z","level":"INFO","msg":"metrics batch sent","batch_seq":15,"samples":14}
+Dec 22 18:49:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:49:09.952802888Z","level":"INFO","msg":"metrics batch acked","batch_seq":15,"deleted":14}
+Dec 22 18:49:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:49:09.953286023Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:49:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:49:14.945648421Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:49:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:49:24.953039747Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:49:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:49:29.945585273Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:49:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:49:39.947054596Z","level":"INFO","msg":"metrics batch sent","batch_seq":16,"samples":14}
+Dec 22 18:49:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:49:39.952210861Z","level":"INFO","msg":"metrics batch acked","batch_seq":16,"deleted":14}
+Dec 22 18:49:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:49:39.953408359Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:49:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:49:44.945519172Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:49:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:49:54.952968736Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:49:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:49:59.945903101Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:50:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:50:09.946928818Z","level":"INFO","msg":"metrics batch sent","batch_seq":17,"samples":14}
+Dec 22 18:50:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:50:09.952108929Z","level":"INFO","msg":"metrics batch acked","batch_seq":17,"deleted":14}
+Dec 22 18:50:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:50:09.952861063Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:50:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:50:14.945527947Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:50:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:50:24.953348455Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:50:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:50:29.945514617Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:50:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:50:39.94662548Z","level":"INFO","msg":"metrics batch sent","batch_seq":18,"samples":14}
+Dec 22 18:50:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:50:39.950257309Z","level":"INFO","msg":"metrics batch acked","batch_seq":18,"deleted":14}
+Dec 22 18:50:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:50:39.953314359Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:50:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:50:44.945905988Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:50:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:50:54.953289483Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:50:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:50:59.945517049Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:51:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:51:09.947097988Z","level":"INFO","msg":"metrics batch sent","batch_seq":19,"samples":14}
+Dec 22 18:51:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:51:09.951798722Z","level":"INFO","msg":"metrics batch acked","batch_seq":19,"deleted":14}
+Dec 22 18:51:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:51:09.953733557Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:51:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:51:14.945511424Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:51:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:51:24.953091929Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:51:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:51:29.945513455Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:51:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:51:39.947202819Z","level":"INFO","msg":"metrics batch sent","batch_seq":20,"samples":14}
+Dec 22 18:51:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:51:39.952179846Z","level":"INFO","msg":"metrics batch acked","batch_seq":20,"deleted":14}
+Dec 22 18:51:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:51:39.953437128Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:51:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:51:44.945530378Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:51:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:51:54.953014635Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:51:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:51:59.945550973Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:52:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:52:09.947048961Z","level":"INFO","msg":"metrics batch sent","batch_seq":21,"samples":14}
+Dec 22 18:52:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:52:09.951280117Z","level":"INFO","msg":"metrics batch acked","batch_seq":21,"deleted":14}
+Dec 22 18:52:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:52:09.953131724Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:52:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:52:14.945545182Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:52:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:52:24.953210672Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:52:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:52:29.94655155Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:52:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:52:39.946602793Z","level":"INFO","msg":"metrics batch sent","batch_seq":22,"samples":14}
+Dec 22 18:52:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:52:39.95090347Z","level":"INFO","msg":"metrics batch acked","batch_seq":22,"deleted":14}
+Dec 22 18:52:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:52:39.953674861Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:52:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:52:44.945746943Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:52:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:52:54.953596843Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:52:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:52:59.945862266Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:53:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:53:09.946863563Z","level":"INFO","msg":"metrics batch sent","batch_seq":23,"samples":14}
+Dec 22 18:53:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:53:09.95123254Z","level":"INFO","msg":"metrics batch acked","batch_seq":23,"deleted":14}
+Dec 22 18:53:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:53:09.953004078Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:53:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:53:14.945628479Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:53:24 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:53:24.952975063Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:53:29 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:53:29.945575967Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:53:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:53:39.946751338Z","level":"INFO","msg":"metrics batch sent","batch_seq":24,"samples":14}
+Dec 22 18:53:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:53:39.951674776Z","level":"INFO","msg":"metrics batch acked","batch_seq":24,"deleted":14}
+Dec 22 18:53:39 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:53:39.953475498Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:53:44 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:53:44.945551858Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:53:54 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:53:54.953378355Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:53:59 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:53:59.945929372Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:54:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:54:09.946888798Z","level":"INFO","msg":"metrics batch sent","batch_seq":25,"samples":14}
+Dec 22 18:54:09 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:54:09.951570248Z","level":"INFO","msg":"metrics batch acked","batch_seq":25,"deleted":14}
+Dec 22 18:54:09 srv-493420 vesper-rootd[44857]: {"time":"2026-12-22T18:54:09.953460159Z","level":"INFO","msg":"rootd invoke","op":"canary.whoami","peer_uid":"997:988","ok":true,"duration_ms":0,"idem":"canary-probe"}
+Dec 22 18:54:14 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:54:14.946106362Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:54:19 srv-493420 systemd[1]: Stopping vesper-agent.service - Vesper Agent (low-privilege)...
+Dec 22 18:54:19 srv-493420 systemd[1]: vesper-agent.service: Deactivated successfully.
+Dec 22 18:54:19 srv-493420 systemd[1]: Stopped vesper-agent.service - Vesper Agent (low-privilege).
+Dec 22 18:54:19 srv-493420 systemd[1]: Stopping vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:54:19 srv-493420 systemd[1]: vesper-rootd.service: Deactivated successfully.
+Dec 22 18:54:19 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:54:19 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:54:19 srv-493420 vesper-rootd[47493]: time=2026-12-22T18:54:19.753Z level=INFO msg="vesper-rootd starting" version=dev sock=/run/vesper/root.sock audit_dir=/var/lib/vesper/rootd/audit gen=1 seq=40 ops="[canary.mark canary.whoami]" allowed_uids=[]
+Dec 22 18:54:19 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:54:19 srv-493420 systemd[1]: Started vesper-agent.service - Vesper Agent (low-privilege).
+Dec 22 18:54:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:19.800402152Z","level":"INFO","msg":"vesper-agent starting","mode":"serve","version":"dev","data_dir":"/var/lib/vesper"}
+Dec 22 18:54:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:19.802471322Z","level":"INFO","msg":"stores ready","dbs":"vesper/task/metrics"}
+Dec 22 18:54:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:19.80268138Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+Dec 22 18:54:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:19.802964417Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e"}
+Dec 22 18:54:19 srv-493420 vesper-rootd[47493]: time=2026-12-22T18:54:19.809Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:54:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:19.814299395Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":4}
+Dec 22 18:54:24 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:24.849425162Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:54:34 srv-493420 vesper-rootd[47493]: time=2026-12-22T18:54:34.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:54:39 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:39.805381121Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:54:43 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=killed, status=9/KILL
+Dec 22 18:54:43 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'signal'.
+Dec 22 18:54:46 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 1.
+Dec 22 18:54:46 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:54:46 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:54:46.859Z level=INFO msg="vesper-rootd starting" version=dev sock=/run/vesper/root.sock audit_dir=/var/lib/vesper/rootd/audit gen=1 seq=42 ops="[canary.mark canary.whoami]" allowed_uids=[]
+Dec 22 18:54:46 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:54:48 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:54:48.303Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=0:0 ok=true duration_ms=0 idem=peerprobe-1797965688302100622
+Dec 22 18:54:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:49.804622994Z","level":"INFO","msg":"metrics batch sent","batch_seq":26,"samples":14}
+Dec 22 18:54:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:49.806839213Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:54:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:49.816368741Z","level":"INFO","msg":"metrics batch acked","batch_seq":26,"deleted":14}
+Dec 22 18:54:49 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:54:49.817Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:54:54 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:54.804519441Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:54:56 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:54:56.420Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=0:0 ok=true duration_ms=0 idem=peerprobe-1797965696419661148
+Dec 22 18:54:56 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:54:56.430Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=peerprobe-1797965696429500313
+Dec 22 18:54:56 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:54:56.447Z level=INFO msg="rootd invoke" op=canary.mark peer_uid=0:0 ok=true duration_ms=2 idem=c2-r1-mark1
+Dec 22 18:54:59 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:54:59.80468262Z","level":"INFO","msg":"rootd audit shipped","records":5,"gen":1}
+Dec 22 18:55:04 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:55:04.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:55:09 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:09.80470239Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:55:15 srv-493420 systemd[1]: Stopping vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:55:15 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:55:15.549Z level=INFO msg="vesper-rootd stopped"
+Dec 22 18:55:15 srv-493420 systemd[1]: vesper-rootd.service: Deactivated successfully.
+Dec 22 18:55:15 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:55:15 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:55:15 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:55:15.589Z level=INFO msg="vesper-rootd starting" version=dev sock=/run/vesper/root.sock audit_dir=/var/lib/vesper/rootd/audit gen=1 seq=50 ops="[canary.mark canary.whoami]" allowed_uids="[0:0 997:988]"
+Dec 22 18:55:15 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:55:16 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:55:16.629Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=0:0 ok=true duration_ms=0 idem=peerprobe-1797965716628019438
+Dec 22 18:55:16 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:55:16.639Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=peerprobe-1797965716638344664
+Dec 22 18:55:16 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:55:16.656Z level=INFO msg="rootd invoke" op=canary.mark peer_uid=0:0 ok=true duration_ms=3 idem=c2-r2-mark1
+Dec 22 18:55:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:19.80474608Z","level":"INFO","msg":"rootd audit shipped","records":7,"gen":1}
+Dec 22 18:55:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:19.805547879Z","level":"INFO","msg":"metrics batch sent","batch_seq":27,"samples":14}
+Dec 22 18:55:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:19.815766694Z","level":"INFO","msg":"metrics batch acked","batch_seq":27,"deleted":14}
+Dec 22 18:55:19 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:55:19.816Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:55:24 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:24.804678427Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:55:34 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:55:34.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:55:39 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:39.804535891Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:55:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:49.804753073Z","level":"INFO","msg":"metrics batch sent","batch_seq":28,"samples":14}
+Dec 22 18:55:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:49.810032728Z","level":"INFO","msg":"metrics batch acked","batch_seq":28,"deleted":14}
+Dec 22 18:55:49 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:55:49.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:55:54 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:55:54.805616269Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:56:04 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:56:04.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:56:09 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:56:09.804627233Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:56:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:56:19.805636201Z","level":"INFO","msg":"metrics batch sent","batch_seq":29,"samples":14}
+Dec 22 18:56:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:56:19.812880309Z","level":"INFO","msg":"metrics batch acked","batch_seq":29,"deleted":14}
+Dec 22 18:56:19 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:56:19.816Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:56:24 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:56:24.804525459Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:56:34 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:56:34.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:56:39 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:56:39.80452747Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:56:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:56:49.808991376Z","level":"INFO","msg":"metrics batch sent","batch_seq":30,"samples":14}
+Dec 22 18:56:49 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:56:49.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:56:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:56:49.818444312Z","level":"INFO","msg":"metrics batch acked","batch_seq":30,"deleted":14}
+Dec 22 18:56:54 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:56:54.804516476Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:57:04 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:57:04.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:57:09 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:57:09.804580766Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:57:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:57:19.80487817Z","level":"INFO","msg":"metrics batch sent","batch_seq":31,"samples":14}
+Dec 22 18:57:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:57:19.810411307Z","level":"INFO","msg":"metrics batch acked","batch_seq":31,"deleted":14}
+Dec 22 18:57:19 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:57:19.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:57:24 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:57:24.804614381Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:57:34 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:57:34.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:57:39 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:57:39.804555573Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:57:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:57:49.805032762Z","level":"INFO","msg":"metrics batch sent","batch_seq":32,"samples":14}
+Dec 22 18:57:49 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:57:49.811170865Z","level":"INFO","msg":"metrics batch acked","batch_seq":32,"deleted":14}
+Dec 22 18:57:49 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:57:49.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:57:54 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:57:54.804603572Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:58:04 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:58:04.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:58:09 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:58:09.804936746Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:58:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:58:19.804892959Z","level":"INFO","msg":"metrics batch sent","batch_seq":33,"samples":14}
+Dec 22 18:58:19 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:58:19.811534808Z","level":"INFO","msg":"metrics batch acked","batch_seq":33,"deleted":14}
+Dec 22 18:58:19 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:58:19.815Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:58:24 srv-493420 vesper-agent[47506]: {"time":"2026-12-22T18:58:24.805582759Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:58:25 srv-493420 systemd[1]: Stopping vesper-agent.service - Vesper Agent (low-privilege)...
+Dec 22 18:58:25 srv-493420 systemd[1]: vesper-agent.service: Deactivated successfully.
+Dec 22 18:58:25 srv-493420 systemd[1]: Stopped vesper-agent.service - Vesper Agent (low-privilege).
+Dec 22 18:58:25 srv-493420 systemd[1]: Started vesper-agent.service - Vesper Agent (low-privilege).
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.828814658Z","level":"INFO","msg":"vesper-agent starting","mode":"serve","version":"dev","data_dir":"/var/lib/vesper"}
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.831459541Z","level":"INFO","msg":"stores ready","dbs":"vesper/task/metrics"}
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.831650733Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.831895667Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e"}
+Dec 22 18:58:25 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:58:25.838Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.841926279Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":4}
+Dec 22 18:58:30 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:30.840328299Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:58:40 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:58:40.843Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:58:45 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:45.834003035Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:58:55 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:55.834922346Z","level":"INFO","msg":"metrics batch sent","batch_seq":34,"samples":21}
+Dec 22 18:58:55 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:58:55.842Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:58:55 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:55.843754206Z","level":"INFO","msg":"metrics batch acked","batch_seq":34,"deleted":21}
+Dec 22 18:59:00 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:59:00.833478914Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:59:10 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:59:10.842Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:59:15 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:59:15.834046503Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:59:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:59:25.833780879Z","level":"INFO","msg":"metrics batch sent","batch_seq":35,"samples":14}
+Dec 22 18:59:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:59:25.838895565Z","level":"INFO","msg":"metrics batch acked","batch_seq":35,"deleted":14}
+Dec 22 18:59:25 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:59:25.843Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:59:30 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:59:30.833766897Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:59:40 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:59:40.843Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 18:59:45 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:59:45.833553148Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 18:59:55 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:59:55.833900196Z","level":"INFO","msg":"metrics batch sent","batch_seq":36,"samples":14}
+Dec 22 18:59:55 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:59:55.840222421Z","level":"INFO","msg":"metrics batch acked","batch_seq":36,"deleted":14}
+Dec 22 18:59:55 srv-493420 vesper-rootd[48080]: time=2026-12-22T18:59:55.843Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:00:00 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:00.836517538Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:00:10 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:00:10.843Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:00:12 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:12.149706984Z","level":"ERROR","msg":"control stream error","error":"rpc error: code = Unavailable desc = closing transport due to: connection error: desc = \"error reading from server: EOF\", received prior goaway: code: NO_ERROR, debug data: \"graceful_stop\""}
+Dec 22 19:00:12 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:12.149730169Z","level":"INFO","msg":"reconnecting","in":1000000000}
+Dec 22 19:00:13 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:13.150388842Z","level":"ERROR","msg":"control stream error","error":"rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 127.0.0.1:8443: connect: connection refused\""}
+Dec 22 19:00:13 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:13.150406196Z","level":"INFO","msg":"reconnecting","in":2000000000}
+Dec 22 19:00:15 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:15.179790084Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":4}
+Dec 22 19:00:15 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:15.834441629Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:00:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:25.834430028Z","level":"INFO","msg":"metrics batch sent","batch_seq":37,"samples":14}
+Dec 22 19:00:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:25.841892573Z","level":"INFO","msg":"metrics batch acked","batch_seq":37,"deleted":14}
+Dec 22 19:00:30 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:00:30.180Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:00:30 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:30.833639059Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:00:45 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:00:45.181Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:00:45 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:45.833588763Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:00:55 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:55.833679024Z","level":"INFO","msg":"metrics batch sent","batch_seq":38,"samples":14}
+Dec 22 19:00:55 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:55.839151559Z","level":"INFO","msg":"metrics batch acked","batch_seq":38,"deleted":14}
+Dec 22 19:01:00 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:01:00.182Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:01:00 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:01:00.833575017Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:01:06 srv-493420 systemd[1]: Stopping vesper-agent.service - Vesper Agent (low-privilege)...
+Dec 22 19:01:06 srv-493420 systemd[1]: vesper-agent.service: Deactivated successfully.
+Dec 22 19:01:06 srv-493420 systemd[1]: Stopped vesper-agent.service - Vesper Agent (low-privilege).
+Dec 22 19:01:06 srv-493420 systemd[1]: Started vesper-agent.service - Vesper Agent (low-privilege).
+Dec 22 19:01:06 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:06.551699791Z","level":"INFO","msg":"vesper-agent starting","mode":"serve","version":"dev","data_dir":"/var/lib/vesper"}
+Dec 22 19:01:06 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:06.554153342Z","level":"INFO","msg":"stores ready","dbs":"vesper/task/metrics"}
+Dec 22 19:01:06 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:06.554392425Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+Dec 22 19:01:06 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:06.554685952Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e"}
+Dec 22 19:01:06 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:01:06.561Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:01:06 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:06.566345294Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":4}
+Dec 22 19:01:11 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:11.558192041Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:01:21 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:01:21.567Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:01:26 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:26.556785377Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:01:34 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:34.714634168Z","level":"INFO","msg":"task accepted","task_id":"01a29f21-616a-7b30-846c-c05b7eece4ab","op":"canary.mark","journal_seq":5}
+Dec 22 19:01:34 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:01:34.720Z level=INFO msg="rootd invoke" op=canary.mark peer_uid=997:988 ok=true duration_ms=3 idem=phaseD3-e2e-1
+Dec 22 19:01:34 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:34.720771762Z","level":"INFO","msg":"task finished","task_id":"01a29f21-616a-7b30-846c-c05b7eece4ab","op":"canary.mark","state":"succeeded","journal_seq":6,"duration_ms":5}
+Dec 22 19:01:35 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:35.749101359Z","level":"INFO","msg":"task accepted","task_id":"01a29f21-6581-7341-8ce8-c5e113af662e","op":"canary.whoami","journal_seq":7}
+Dec 22 19:01:35 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:01:35.751Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=phaseD3-read-1
+Dec 22 19:01:35 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:35.751694064Z","level":"INFO","msg":"task finished","task_id":"01a29f21-6581-7341-8ce8-c5e113af662e","op":"canary.whoami","state":"succeeded","journal_seq":8,"duration_ms":2}
+Dec 22 19:01:36 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:36.556873285Z","level":"INFO","msg":"rootd audit shipped","records":3,"gen":1}
+Dec 22 19:01:36 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:36.558110501Z","level":"INFO","msg":"metrics batch sent","batch_seq":39,"samples":21}
+Dec 22 19:01:36 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:36.565635115Z","level":"INFO","msg":"metrics batch acked","batch_seq":39,"deleted":21}
+Dec 22 19:01:36 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:01:36.567Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:01:36 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:36.768775443Z","level":"INFO","msg":"task accepted","task_id":"01a29f21-697d-7c8b-988f-5ad964fdd3b5","op":"sys.info","journal_seq":9}
+Dec 22 19:01:36 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:36.771281593Z","level":"INFO","msg":"task finished","task_id":"01a29f21-697d-7c8b-988f-5ad964fdd3b5","op":"sys.info","state":"succeeded","journal_seq":10,"duration_ms":2}
+Dec 22 19:01:41 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:41.556276304Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:01:51 srv-493420 vesper-rootd[48080]: time=2026-12-22T19:01:51.568Z level=INFO msg="rootd invoke" op=canary.whoami peer_uid=997:988 ok=true duration_ms=0 idem=canary-probe
+Dec 22 19:01:56 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:56.556232665Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}

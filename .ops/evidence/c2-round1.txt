@@ -1,0 +1,35 @@
+invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.sock: connect: permission denied"
+params: canary.mark params: proto: (line 1:9): invalid value for string field note: 123
+invoke: rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial unix /run/vesper/root.sock: connect: permission denied"
+=== C2 R1.1 root whoami ===
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797965686", "peerUid":"0:0", "ops":["canary.mark", "canary.whoami"]}
+exit=0
+=== C2 R1.2 vesper-agent whoami ===
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797965686", "peerUid":"997:988", "ops":["canary.mark", "canary.whoami"]}
+exit=0
+=== C2 R1.3 nobody whoami (setpriv) ===
+exit=2
+=== C2 R1.4 evil.op (root) ===
+op=evil.op ok=false error_code=op_not_found error=op not found: evil.op duration_ms=0
+exit=2
+=== C2 R1.5 canary.mark good (root) ===
+op=canary.mark ok=true intent_persisted=true duration_ms=2 result={"path":"/var/lib/vesper/rootd/audit/canary-marks.jsonl", "bytesAppended":"53", "lines":"1"}
+exit=0
+=== mark file after first write + BACKUP ===
+-rw-r----- 1 root vesper-agent 53 Dec 22 18:54 /var/lib/vesper/rootd/audit/canary-marks.jsonl
+{"ts":1797965696,"note":"c2-probe","peer_uid":"0:0"}
+=== C2 R1.6 canary.mark bad params (root) ===
+exit=1
+=== C2 R1.7 nobody canary.mark ===
+exit=2
+=== mark file final (should be +1 line only) ===
+1 /var/lib/vesper/rootd/audit/canary-marks.jsonl
+=== audit tail (R1 records) ===
+{"event_id":"01a29f1a-f93e-7d7b-a16e-c28d7d257904","gen":1,"seq":42,"ts":1797965674814,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+{"event_id":"01a29f1b-2def-7713-9d7e-311005ad8896","gen":1,"seq":43,"ts":1797965688303,"op":"canary.whoami","peer_uid":"0:0","result":"result"}
+{"event_id":"01a29f1b-33d9-7368-9568-e4161f66f007","gen":1,"seq":44,"ts":1797965689817,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+{"event_id":"01a29f1b-4da4-78c7-8e14-d256580e4c39","gen":1,"seq":45,"ts":1797965696420,"op":"canary.whoami","peer_uid":"0:0","result":"result"}
+{"event_id":"01a29f1b-4dae-74c3-9195-e9750b8129ef","gen":1,"seq":46,"ts":1797965696430,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+{"event_id":"01a29f1b-4db8-71cb-8e79-8daf5cd40350","gen":1,"seq":47,"ts":1797965696440,"op":"evil.op","peer_uid":"0:0","result":"failed","error":"op_not_found:evil.op"}
+{"event_id":"01a29f1b-4dbc-74fc-8faf-d80f7f09c83c","gen":1,"seq":48,"ts":1797965696444,"op":"canary.mark","peer_uid":"0:0","params_redacted":"\n\bc2-probe","result":"intent","kind":"intent","op_id":"01a29f1b-4dbc-74f6-8174-3dd17cc27a78"}
+{"event_id":"01a29f1b-4dbe-7b52-b3ae-42ec1f3985de","gen":1,"seq":49,"ts":1797965696446,"op":"canary.mark","peer_uid":"0:0","params_redacted":"\n\bc2-probe","duration_ms":2,"result":"result","kind":"result","op_id":"01a29f1b-4dbc-74f6-8174-3dd17cc27a78"}

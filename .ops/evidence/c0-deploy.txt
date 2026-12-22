@@ -1,0 +1,16 @@
+=== ELF check ===
+/opt/vesper/vesper-rootd: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=Zfmwwg-ybLIxYgtpI6Q4/o6iMYB4_VJoy6EmySk_L/GDgl_9D6TmjTQwTgMbg1/akQkq7bJOnqAxnPUvZ7y
+/opt/vesper/vesper-agent: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=wcTbdwsENojyXe7u6hQd/hXb0TBenR3fVt9XgTB4o/y76iP0v997Ut5Qq9WP4O/6jJxOFh0m3l77dU5l0oT
+/opt/vesper/peerprobe:    ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=GVDGvjLRcIXri0QIzDMw/vIoFQw5ui4ij1ZFz22a0/hEgw12OvGJHTNNmKIOUZ/MMI5oR8DmO9BzSIHqo61
+=== stop agent, backup, install ===
+-rwxr-xr-x 1 root root 10649762 Dec 22 18:54 /usr/local/bin/peerprobe
+-rwxr-xr-x 1 root root 16384162 Dec 22 18:54 /usr/local/bin/vesper-agent
+-rwxr-xr-x 1 root root 24066574 Dec 22 18:54 /usr/local/bin/vesper-agent.preC
+-rwxr-xr-x 1 root root 10784930 Dec 22 18:54 /usr/local/bin/vesper-rootd
+-rwxr-xr-x 1 root root 24066574 Dec 22 18:54 /usr/local/bin/vesper-rootd.preC
+=== restart rootd (new binary) + start agent ===
+active
+active
+=== reserve setgid fix (b85b4dc) ===
+stat: cannot statx '/var/lib/vesper/rootd/.reserve': No such file or directory
+stat: cannot statx '/var/lib/vesper/rootd/.reserve/*': No such file or directory

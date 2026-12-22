@@ -1,0 +1,40 @@
+=== load image ===
+Loaded image: vesper-central:phase1
+=== recreate central ===
+ Container vesper-postgres-1  Healthy
+ Container vesper-central-1  Starting
+ Container vesper-central-1  Started
+healthz=200
+=== point current_agent_id back to real agent ===
+UPDATE 1
+    name     |           current_agent_id           
+-------------+--------------------------------------
+ vps-test-01 | 01a29f0f-261d-7b2c-be11-3d232f01d48e
+(1 row)
+
+=== wait agents reconnect (central was recreated) ===
+01a29f1b-ef52 connected
+01a29f0f-261d connected
+01a29f1b-ee65 disconnected
+=== D chain ===
+login ok, csrf=3392fae7...
+
+=== D1 destructive: op=canary.mark idem=phaseD-e2e-1 ===
+create resp: id=01a29f20-57fb-7a97-8fc8-7166f3cc8b64 status=pending replayed=False
+final: status=failed
+  raw: {"id": "01a29f20-57fb-7a97-8fc8-7166f3cc8b64", "parent_id": null, "type": "canary.mark", "op": "canary.mark", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD-e2e-1", "params": {"note": "phaseD-e2e"}, "status": "failed", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:00:26.750992Z", "started_at": null, "finished_at": "2026-12-22T19:00:26.754844Z", "error_code": "op_not_found", "error_message": "agent rejected: op_not_found", "result": null, "correlation_id": "phaseD-e2e", "risk": "destructive", "run_as": "root", "created_at": "2026-12-22T19:00:26.747878Z", "updated_at": "2026-12-22T19:00:26.755555Z"}
+
+=== D4 idempotency replay: op=canary.mark idem=phaseD-e2e-1 ===
+create resp: id=01a29f20-57fb-7a97-8fc8-7166f3cc8b64 status=failed replayed=True
+final: status=failed
+  raw: {"id": "01a29f20-57fb-7a97-8fc8-7166f3cc8b64", "parent_id": null, "type": "canary.mark", "op": "canary.mark", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD-e2e-1", "params": {"note": "phaseD-e2e"}, "status": "failed", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:00:26.750992Z", "started_at": null, "finished_at": "2026-12-22T19:00:26.754844Z", "error_code": "op_not_found", "error_message": "agent rejected: op_not_found", "result": null, "correlation_id": "phaseD-e2e", "risk": "destructive", "run_as": "root", "created_at": "2026-12-22T19:00:26.747878Z", "updated_at": "2026-12-22T19:00:26.755555Z"}
+
+=== D6 read op (no intent): op=canary.whoami idem=phaseD-read-1 ===
+create resp: id=01a29f1e-e08c-7b06-ac5d-4c9e48f93f56 status=failed replayed=True
+final: status=failed
+  raw: {"id": "01a29f1e-e08c-7b06-ac5d-4c9e48f93f56", "parent_id": null, "type": "canary.whoami", "op": "canary.whoami", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD-read-1", "params": {}, "status": "failed", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T18:58:50.64018Z", "started_at": "2026-12-22T18:58:50.690025Z", "finished_at": "2026-12-22T18:58:50.693Z", "error_code": "task_failed", "error_message": "rootdclient: invoke canary.whoami: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial unix /opt/vesper-sim/b/root.sock: connect: no such file or directory\"", "result": null, "correlation_id": "", "risk": "read", "run_as": "root", "created_at": "2026-12-22T18:58:50.638093Z", "updated_at": "2026-12-22T18:58:50.693689Z"}
+
+=== D6 read op sys.info: op=sys.info idem=phaseD-sysinfo-1 ===
+create resp: id=01a29f1e-e0a0-7843-9409-e8af38f15763 status=succeeded replayed=True
+final: status=succeeded
+  raw: {"id": "01a29f1e-e0a0-7843-9409-e8af38f15763", "parent_id": null, "type": "sys.info", "op": "sys.info", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD-sysinfo-1", "params": {}, "status": "succeeded", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T18:58:50.661702Z", "started_at": "2026-12-22T18:58:50.695436Z", "finished_at": "2026-12-22T18:58:50.696815Z", "error_code": "", "error_message": "", "result": {"osInfo": "Ubuntu 24.04.5 LTS", "bootTime": "1797962071", "cpuCount": "1", "hostname": "srv-493420", "platform": "linux", "agentVersion": "dev", "kernelVersion": "6.8.0-134-generic", "memTotalBytes": "2013061120", "uptimeSeconds": "3859"}, "correlation_id": "", "risk": "read", "run_as": "agent", "created_at": "2026-12-22T18:58:50.658904Z", "updated_at": "2026-12-22T18:58:50.6969

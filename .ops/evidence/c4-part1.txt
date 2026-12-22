@@ -1,0 +1,25 @@
+=== C4.1 sim A: mint token + enroll ===
+token1=X7fwOZKaEKdY...
+  cert valid until: 2027-03-22T18:55:37Z
+  leaf fingerprint: 44b7c03811a5342c1e376376eb6d0329215d5b421b27efb26b0229033c9077c0
+=== C4.2 token replay: same token1 again ===
+{"time":"2026-12-22T18:55:37.609145481Z","level":"WARN","msg":"server CA not pinned; verifying manually via fingerprint after enroll"}
+{"time":"2026-12-22T18:55:37.612604175Z","level":"ERROR","msg":"enroll","error":"enroll rpc: rpc error: code = Unknown desc = enrollment: invalid or expired token"}
+replay_exit=0
+=== C4.1b sim B: mint token2 + enroll ===
+token2=C3_G2fBcBNT5...
+  cert valid until: 2027-03-22T18:55:37Z
+  leaf fingerprint: 02517daad935dbe88f7d38cc01f3245ae89b66a33071d5682ae2c02a7947ed85
+=== serve A + B ===
+--- a.log tail ---
+{"time":"2026-12-22T18:55:37.846306392Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+{"time":"2026-12-22T18:55:37.846621488Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f1b-ee65-783b-be31-569218a68634"}
+{"time":"2026-12-22T18:55:37.860147912Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f1b-ee65-783b-be31-569218a68634","journal_seq_synced":0}
+--- b.log tail ---
+{"time":"2026-12-22T18:55:37.84687573Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+{"time":"2026-12-22T18:55:37.847136584Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0"}
+{"time":"2026-12-22T18:55:37.871499523Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f1b-ef52-7de3-a2c7-f922ff2b5bb0","journal_seq_synced":0}
+=== REST agents ===
+01a29f0f-261d disconnected 2026-12-22T18:55:34.816382Z
+01a29f1b-ee65 connected None
+01a29f1b-ef52 connected None

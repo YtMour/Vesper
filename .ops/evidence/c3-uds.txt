@@ -1,0 +1,31 @@
+=== C3.1 stat battery ===
+/run/vesper | root vesper-agent 750 drwxr-x---
+/run/vesper/root.sock | root vesper-agent 660 srw-rw----
+=== C3.2 dual view (agent user) ===
+agent-view dir : /run/vesper | root vesper-agent 750 drwxr-x---
+agent-view sock: /run/vesper/root.sock | root vesper-agent 660 srw-rw----
+=== C3.3 tmpfiles rule ===
+d /run/vesper 0750 root vesper-agent -
+=== C3.4 stale socket: kill -9 rootd ===
+rootd pid=47493
+--- stale check (socket file survives kill -9) ---
+total 0
+drwxr-x---  2 root vesper-agent   60 Dec 22 18:54 .
+drwxr-xr-x 36 root root         1160 Dec 22 18:54 ..
+srw-rw----  1 root vesper-agent    0 Dec 22 18:54 root.sock
+/run/vesper/root.sock | root vesper-agent 660
+activating
+(inactive - RestartSec pending)
+--- systemd restarts (RestartSec=3) ---
+active
+/run/vesper | root vesper-agent 750 drwxr-x---
+/run/vesper/root.sock | root vesper-agent 660 srw-rw----
+--- dial new socket ---
+op=canary.whoami ok=true intent_persisted=false duration_ms=0 result={"uid":"0", "gid":"0", "hostname":"srv-493420", "helperVersion":"dev", "startedAt":"1797965686", "peerUid":"0:0", "ops":["canary.mark", "canary.whoami"]}
+=== C3.5 journal: kill -9 era ===
+Dec 22 18:54:43 srv-493420 systemd[1]: vesper-rootd.service: Main process exited, code=killed, status=9/KILL
+Dec 22 18:54:43 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'signal'.
+Dec 22 18:54:46 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 1.
+Dec 22 18:54:46 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:54:46 srv-493420 vesper-rootd[47765]: time=2026-12-22T18:54:46.859Z level=INFO msg="vesper-rootd starting" version=dev sock=/run/vesper/root.sock audit_dir=/var/lib/vesper/rootd/audit gen=1 seq=42 ops="[canary.mark canary.whoami]" allowed_uids=[]
+Dec 22 18:54:46 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).

@@ -1,0 +1,33 @@
+=== D chain: mark file (3 lines, 3rd = phaseD-e2e) ===
+{"ts":1797965696,"note":"c2-probe","peer_uid":"0:0"}
+{"ts":1797965716,"note":"c2-r2-probe","peer_uid":"0:0"}
+{"ts":1797966094,"note":"phaseD-e2e","peer_uid":"997:988"}
+=== agent journal (task lifecycle) ===
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.831459541Z","level":"INFO","msg":"stores ready","dbs":"vesper/task/metrics"}
+Dec 22 18:58:25 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T18:58:25.841926279Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":4}
+Dec 22 19:00:15 srv-493420 vesper-agent[49539]: {"time":"2026-12-22T19:00:15.179790084Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":4}
+Dec 22 19:01:06 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:06.554153342Z","level":"INFO","msg":"stores ready","dbs":"vesper/task/metrics"}
+Dec 22 19:01:06 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:06.566345294Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":4}
+Dec 22 19:01:34 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:34.714634168Z","level":"INFO","msg":"task accepted","task_id":"01a29f21-616a-7b30-846c-c05b7eece4ab","op":"canary.mark","journal_seq":5}
+Dec 22 19:01:34 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:34.720771762Z","level":"INFO","msg":"task finished","task_id":"01a29f21-616a-7b30-846c-c05b7eece4ab","op":"canary.mark","state":"succeeded","journal_seq":6,"duration_ms":5}
+Dec 22 19:01:35 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:35.749101359Z","level":"INFO","msg":"task accepted","task_id":"01a29f21-6581-7341-8ce8-c5e113af662e","op":"canary.whoami","journal_seq":7}
+Dec 22 19:01:35 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:35.751694064Z","level":"INFO","msg":"task finished","task_id":"01a29f21-6581-7341-8ce8-c5e113af662e","op":"canary.whoami","state":"succeeded","journal_seq":8,"duration_ms":2}
+Dec 22 19:01:36 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:36.768775443Z","level":"INFO","msg":"task accepted","task_id":"01a29f21-697d-7c8b-988f-5ad964fdd3b5","op":"sys.info","journal_seq":9}
+Dec 22 19:01:36 srv-493420 vesper-agent[51011]: {"time":"2026-12-22T19:01:36.771281593Z","level":"INFO","msg":"task finished","task_id":"01a29f21-697d-7c8b-988f-5ad964fdd3b5","op":"sys.info","state":"succeeded","journal_seq":10,"duration_ms":2}
+=== rootd audit tail (intent/result pairs) ===
+{"event_id":"01a29f20-da95-7b52-b85d-a29d5104aaa6","gen":1,"seq":81,"ts":1797966060181,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+{"event_id":"01a29f20-f381-73d0-a5b9-6e38ed453c77","gen":1,"seq":82,"ts":1797966066561,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+{"event_id":"01a29f21-2e1f-7037-9305-4fcdc252d53d","gen":1,"seq":83,"ts":1797966081567,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+{"event_id":"01a29f21-617b-7cf2-8168-64b75e2839bc","gen":1,"seq":84,"ts":1797966094715,"op":"canary.mark","peer_uid":"997:988","params_redacted":"\n\nphaseD-e2e","result":"intent","kind":"intent","op_id":"01a29f21-617b-7cea-9789-69145fb8bca9"}
+{"event_id":"01a29f21-617f-7447-9e9f-759ea451f128","gen":1,"seq":85,"ts":1797966094719,"op":"canary.mark","peer_uid":"997:988","params_redacted":"\n\nphaseD-e2e","duration_ms":3,"result":"result","kind":"result","op_id":"01a29f21-617b-7cea-9789-69145fb8bca9"}
+{"event_id":"01a29f21-6586-7a1a-863d-56267669030a","gen":1,"seq":86,"ts":1797966095750,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+{"event_id":"01a29f21-68b7-773a-ae8e-7ed167ad255f","gen":1,"seq":87,"ts":1797966096567,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+{"event_id":"01a29f21-a34f-768e-872a-1083c0836266","gen":1,"seq":88,"ts":1797966111567,"op":"canary.whoami","peer_uid":"997:988","result":"result"}
+=== REST audit query (rootd trail) ===
+total items: 100
+{"id": "01a29f16-8cf2-7c1c-b5db-2a395dc39e84", "ts": "2026-12-22T18:49:39.953Z", "actor_type": "agent", "actor_id": "01a29f0f-261d-7b2c-be11-3d232f01d48e", "actor_name": "", "actor_ip": "", "source": "agent_rootd", "server_id": "01a29f0f-261f-703a-bb0b-ff044b1
+{"id": "01a29f16-525a-7ce3-a410-4ec313ac142f", "ts": "2026-12-22T18:49:24.952Z", "actor_type": "agent", "actor_id": "01a29f0f-261d-7b2c-be11-3d232f01d48e", "actor_name": "", "actor_ip": "", "source": "agent_rootd", "server_id": "01a29f0f-261f-703a-bb0b-ff044b1
+{"id": "01a29f16-17c3-725b-8f10-4d9929600c8b", "ts": "2026-12-22T18:49:09.953Z", "actor_type": "agent", "actor_id": "01a29f0f-261d-7b2c-be11-3d232f01d48e", "actor_name": "", "actor_ip": "", "source": "agent_rootd", "server_id": "01a29f0f-261f-703a-bb0b-ff044b1
+{"id": "01a29f15-dd2b-78de-9d48-fe4f8ce6b67e", "ts": "2026-12-22T18:48:54.952Z", "actor_type": "agent", "actor_id": "01a29f0f-261d-7b2c-be11-3d232f01d48e", "actor_name": "", "actor_ip": "", "source": "agent_rootd", "server_id": "01a29f0f-261f-703a-bb0b-ff044b1
+{"id": "01a29f15-a292-7c8b-af13-726ab8280a03", "ts": "2026-12-22T18:48:39.953Z", "actor_type": "agent", "actor_id": "01a29f0f-261d-7b2c-be11-3d232f01d48e", "actor_name": "", "actor_ip": "", "source": "agent_rootd", "server_id": "01a29f0f-261f-703a-bb0b-ff044b1
+{"id": "01a29f15-67fe-7390-a99d-ceb55c2d291e", "ts": "2026-12-22T18:48:24.952Z", "actor_type": "agent", "actor_id": "01a29f0f-261d-7b2c-be11-3d232f01d48e", "actor_name": "", "actor_ip": "", "source": "agent_rootd", "server_id": "01a29f0f-261f-703a-bb0b-ff044b1

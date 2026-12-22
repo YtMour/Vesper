@@ -1,0 +1,29 @@
+=== mark file before ===
+2 /var/lib/vesper/rootd/audit/canary-marks.jsonl
+=== kill sim B (routing pin) ===
+sim B killed
+01a29f1b-ef52 disconnected
+01a29f0f-261d connected
+01a29f1b-ee65 disconnected
+=== D chain (phaseD3) ===
+login ok, csrf=8f4c32b1...
+
+=== D1 destructive: op=canary.mark idem=phaseD3-e2e-1 ===
+create resp: id=01a29f21-616a-7b30-846c-c05b7eece4ab status=pending replayed=False
+final: status=succeeded
+  raw: {"id": "01a29f21-616a-7b30-846c-c05b7eece4ab", "parent_id": null, "type": "canary.mark", "op": "canary.mark", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD3-e2e-1", "params": {"note": "phaseD-e2e"}, "status": "succeeded", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:01:34.705249Z", "started_at": "2026-12-22T19:01:34.745403Z", "finished_at": "2026-12-22T19:01:34.748189Z", "error_code": "", "error_message": "", "result": {"path": "/var/lib/vesper/rootd/audit/canary-marks.jsonl", "lines": "3", "bytesAppended": "59"}, "correlation_id": "phaseD-e2e", "risk": "destructive", "run_as": "root", "created_at": "2026-12-22T19:01:34.701062Z", "updated_at": "2026-12-22T19:01:34.748425Z"}
+
+=== D4 idempotency replay: op=canary.mark idem=phaseD3-e2e-1 ===
+create resp: id=01a29f21-616a-7b30-846c-c05b7eece4ab status=succeeded replayed=True
+final: status=succeeded
+  raw: {"id": "01a29f21-616a-7b30-846c-c05b7eece4ab", "parent_id": null, "type": "canary.mark", "op": "canary.mark", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD3-e2e-1", "params": {"note": "phaseD-e2e"}, "status": "succeeded", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:01:34.705249Z", "started_at": "2026-12-22T19:01:34.745403Z", "finished_at": "2026-12-22T19:01:34.748189Z", "error_code": "", "error_message": "", "result": {"path": "/var/lib/vesper/rootd/audit/canary-marks.jsonl", "lines": "3", "bytesAppended": "59"}, "correlation_id": "phaseD-e2e", "risk": "destructive", "run_as": "root", "created_at": "2026-12-22T19:01:34.701062Z", "updated_at": "2026-12-22T19:01:34.748425Z"}
+
+=== D6 read op (no intent): op=canary.whoami idem=phaseD3-read-1 ===
+create resp: id=01a29f21-6581-7341-8ce8-c5e113af662e status=pending replayed=False
+final: status=succeeded
+  raw: {"id": "01a29f21-6581-7341-8ce8-c5e113af662e", "parent_id": null, "type": "canary.whoami", "op": "canary.whoami", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD3-read-1", "params": {}, "status": "succeeded", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:01:35.748389Z", "started_at": "2026-12-22T19:01:35.754148Z", "finished_at": "2026-12-22T19:01:35.756649Z", "error_code": "", "error_message": "", "result": {"gid": "0", "ops": ["canary.mark", "canary.whoami"], "uid": "0", "peerUid": "997:988", "hostname": "srv-493420", "startedAt": "1797965715", "helperVersion": "dev"}, "correlation_id": "phaseD-e2e", "risk": "read", "run_as": "root", "created_at": "2026-12-22T19:01:35.745571Z", "updated_at": "2026-12-22T19:01:35.757019Z"}
+
+=== D6 read op sys.info: op=sys.info idem=phaseD3-sysinfo-1 ===
+create resp: id=01a29f21-697d-7c8b-988f-5ad964fdd3b5 status=pending replayed=False
+final: status=succeeded
+  raw: {"id": "01a29f21-697d-7c8b-988f-5ad964fdd3b5", "parent_id": null, "type": "sys.info", "op": "sys.info", "scope_server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf", "idempotency_key": "phaseD3-sysinfo-1", "params": {}, "status": "succeeded", "deadline": null, "timeout": 0, "priority": 0, "created_by": "admin", "schedule_id": null, "dispatched_at": "2026-12-22T19:01:36.768057Z", "started_at": "2026-12-22T19:01:36.774864Z", "finished_at": "2026-12-22T19:01:36.778564Z", "error_code": "", "error_message": "", "result": {"osInfo": "Ubuntu 24.04.5 LTS", "bootTime": "1797962071", "cpuCount": "1", "hostname": "srv-493420", "platform": "linux", "agentVersion": "dev", "kernelVersion": "6.8.0-134-generic", "memTotalBytes": "2013061120", "uptimeSeconds": "4025"}, "correlation_id": "phaseD-e2e", "risk": "read", "run_as": "agent", "created_at": "2026-12-22T19:01:36.766135Z", "updated_at": "2026-12-22T19
