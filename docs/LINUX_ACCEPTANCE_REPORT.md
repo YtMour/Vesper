@@ -100,19 +100,29 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 
 **F3 关键发现（设计级）**：s.mu 在 intent 取、result 后放——**跨 Handler 持锁** = ADR-0011 P1 lock key 全局序列化。拒绝路径的 truncate-retry 在 handler 运行期间排队（级联准入在容量释放后合法）。测试钉死语义而非修锁（§12 无 scope creep；per-op lock key 入 marker #6）。
 
-## 7. G — 资源稳定
+## 7. G — 资源稳定（**real-linux-verified**，phaseG.md）
 
-采样器 `.ops/g-phase.sh`（五状态 × RSS/CPU%/容器内存/DB conns/审计行数/延迟 min-avg-max）。
+采样器 `.ops/g-phase.sh`（五状态 × RSS/CPU%/容器内存/DB conns/审计行数/延迟 min-avg-max）。VPS 147.125.241.159，19:41-19:45 UTC。终态二进制：agent 726dd41 · rootd ef8bfb3 · central image e667423。
 
-| 状态 | 说明 | 数据 |
-|---|---|---|
-| idle | 连接 + 心跳，无负载 | phaseG 实弹 |
-| longconn | 长连接保温 | phaseG |
-| collecting | 指标流入 | phaseG |
-| executing | canary.whoami × N 在飞 | phaseG |
-| sustained | 持续执行窗口后 | phaseG |
+| 状态 | agent RSS KB | agent CPU% | rootd RSS KB | rootd CPU% | central mem | PG mem | pg_conns | audit lines | latency ms |
+|---|---|---|---|---|---|---|---|---|---|
+| idle | 22212 | 0.00 | 13004 | 0.00 | 8.34 MiB | 32.03 MiB | 2 | 378 | — |
+| longconn | 22296 | 0.10 | 13004 | 0.00 | 8.34 MiB | 32.07 MiB | 2 | 379 | — |
+| collecting | 22372 | 0.00 | 13004 | 0.00 | 8.34 MiB | 32.10 MiB | 2 | 381 | — |
+| executing | 23256 | 0.00 | 13004 | 0.00 | 149 MiB* | 38.61 MiB | 4 | 459 | **13-16.3-26**（n=10） |
+| sustained | 22696 | 0.20 | 13004 | 0.00 | 76.19 MiB | 37.38 MiB | 4 | 413 | — |
 
-基线：agent RSS ~24MB（idle，phase B/C 会话观察——raw capture 未留存，G 轮以实测为准）。**结果表落 phaseG 后填入。**
+\* executing 在 sustained 负载后重跑（CSRF patch 后）——central heap 还holding 110-task 负载；idle 态 central 8.3 MiB。
+
+**Sustained 做法 b**（真持续负载）：60 发 canary.whoami REST @1/s 后台循环，采样器 +6s 起 10s 窗；负载结果 `50/50 succeeded` 零失败，pg_conns 2→4、central 8.3→76 MiB、agent CPU 0.20%——全部恰在负载下抬升，无病态。
+
+**判定**：
+- **agent RSS 22212→23256 KB，最大漂移 +4.7% < 10% 阈值——稳定**；phase B 基线 24.4 MB vs 现在 21.7-22.7 MB（不同 build，726dd41），无增长趋势
+- **rootd 13004 KB 五态全平，CPU 0.00%**——helper 在 invoke 之间什么都不做，as designed
+- PG 32→38.6 MiB under load，conns 2→4，回 idle 复原
+- central 8.3→76-149 MiB after 110 tasks——Go heap retention（GOGC 不还页）；这个规模不算泄漏判定，但**是长 soak 唯一值得盯的数**
+
+**采样器修复史**（三次）：051bb52 AUDIT_DIR 默认路径（agent/rootd-audit → rootd/audit）；5ef11ce **pct_cpu 100× 公式**（`hz*w*100` → `hz*w`，0.5s/5s 窗曾报 0.10% 而非 10%）+ pg_conns 无引号 `?` 破 JSON（改字符串字段）——该 commit message 还宣称修了「双份反斜杠」，后以 `od -c` 逐字节复核**原文件一直是单份**，`\\` 是读取工具的显示转义伪影，特此勘误；7e3b8c9 **CSRF re-login patch**（agent-1，G 轮第 7 个 bug：dispatch POST 缺 `X-Vesper-CSRF` → 全 -1 → patch 重跑 executing；token 走 login JSON body 的 `csrf_token` 字段，不在 cookie 里）。
 
 ## 8. 验收期修复清单
 
@@ -154,10 +164,21 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 
 **Phase 1 Linux 单机部署与安全验收：PASS。**
 
-- 37+ 格安全矩阵 real-linux，1 格逻辑模拟（C4.6 expiry，marker #3）
+- **安全矩阵 38 格 real-linux + 1 格逻辑模拟**（C4.6 expiry，marker #3）+ C4b REST 撤销实弹 + R3 raw-params 实弹
+- **E 故障恢复全实弹**：E1 窗口任务 reconcile · E2 双轮（31/31 零丢失 + 孤儿 intent seq=233）· E3 游标续发 + **22P02 批灭 bug 抓出→修→回填 0→8 行**（bug 生命周期完整闭环）· E4 双窗（12s 全吸收 + 40s transport 链 + backoff 升级）
+- **F 容量并发全实弹**：F1 物理预分配 1MB 全零 · F2 梯度拒绝线精确咬 58982（quota fix 自证）+ F2b 拒绝线两侧 · F3 **17+3==20 零超发 + trunc intent-first + 锁序列化 latency 可见**
+- **G 五状态实弹**：agent RSS +4.7% < 10% · rootd 13004 KB 五态全平 · latency 13-16.3-26ms · sustained 50/50 零失败
 - 0 个 needs-second-server（跨机留给 Phase 2）
-- CI 四流水线连续绿（run 7→12）
-- 9 修复全提交，8 markers 入 roadmap
+- CI 四流水线连续绿（run 7→22）
+- **9 产品修复全提交**（b85b4dc→e667423）+ 3 ops 工具修复（051bb52/5ef11ce/CSRF patch）
+- 14 markers 入 roadmap §8.3（#9 E3 回填、#10 E4b 已闭合）
 - Phase 2 入口条件满足（roadmap §8.4）
 
-> 待填：G 五状态数据表（phaseG）——E3 回填 + F2/F3 实弹已全部落盘。
+**签核**：E+F+G 由 agent-1 实弹执行（7e3b8c9，20 files 969 lines，17 份 raw captures）；报告回填 + E3 bug 修复 + 质量审由 lead/agent-2 完成；证据链 phaseE.md/phaseF.md/phaseG.md + `.ops/evidence/` 全量 raw。
+
+### E/F/G 期 open issues 移交（→ roadmap §8.3 #11-14）
+
+1. **ack-on-failed-insert**：e667423 把批灭缩到单条坏行，但 ship 失败 ack 照发仍静默丢——P2 该做 batch-result 回传
+2. **i=20 僵尸 running task**（E2 round 2）——sweeper 该 expire
+3. truncateOldest 救不了单 gen 目录（小 quota 部署场景）
+4. rotation 保留窗口静默封顶 usage——监控该盯 gens 数
