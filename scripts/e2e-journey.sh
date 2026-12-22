@@ -109,6 +109,7 @@ log "agent enroll"
 
 SOCK="$WWIN/root.sock"
 VESPER_ROOTD_SOCK="$SOCK" VESPER_ROOTD_AUDIT_DIR="$WWIN/rootd-audit" \
+  VESPER_ROOTD_ALLOW_NONROOT=1 \
   "$WORK/bin/vesper-rootd" > "$WORK/rootd.log" 2>&1 &
 sleep 1
 

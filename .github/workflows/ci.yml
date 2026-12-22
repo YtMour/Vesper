@@ -82,8 +82,15 @@ jobs:
       - name: buf lint
         run: buf lint api/proto
 
+      # The git image resolves imports from the repo root, but the protos
+      # live under api/proto/ — export main's proto tree to a directory and
+      # break against that (identical resolution on both sides).
       - name: buf breaking
-        run: buf breaking api/proto --against '.git#branch=main'
+        run: |
+          tmp=$(mktemp -d)
+          git fetch --depth=1 origin main
+          git archive origin/main api/proto | tar -x -C "$tmp"
+          buf breaking api/proto --against "$tmp/api/proto"
 
   frontend:
     name: frontend (build)

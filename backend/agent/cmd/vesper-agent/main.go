@@ -194,8 +194,12 @@ func main() {
 			os.Exit(1)
 		}
 	case "root-serve":
-		if runtime.GOOS != "windows" && os.Geteuid() != 0 {
-			slog.Error("root-serve requires uid 0")
+		if runtime.GOOS != "windows" && os.Geteuid() != 0 && os.Getenv("VESPER_ROOTD_ALLOW_NONROOT") != "1" {
+			// uid-0 gate with an explicit dev/CI escape hatch: the e2e journey
+			// and CI runners start rootd as the unprivileged runner user
+			// (the SO_PEERCRED whitelist remains the security boundary; this
+			// gate is a process-level guard against accidental root daemons).
+			slog.Error("root-serve requires uid 0 (VESPER_ROOTD_ALLOW_NONROOT=1 to override)")
 			os.Exit(1)
 		}
 		// D11 single binary: the agent binary doubles as the root Helper
