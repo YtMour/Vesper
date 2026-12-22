@@ -138,7 +138,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 ## 7. 审计与设置
 
 ### audit_logs
-- id（uuid v7，D14 全表统一）、ts、**actor**：{type: user/api_key/agent/system, id, name}、actor_ip、source（web/api/cron/agent/agent_rootd）、server_id?、action（op 名或 `container.restart` 风格）、target jsonb（资源 id/路径）、**params_redacted jsonb**、result（success/denied/error）、error?、duration_ms、correlation_id（= task correlation）、**source_event_id**（agent_rootd 来源的去重键，部分唯一索引——ADR-0011 审计管道）、prev_hash/hash（**可选哈希链**，防篡改，Phase 5 评估）。
+- id（uuid v7，D14 全表统一）、ts、**actor**：{type: user/api_key/agent/system, id, name}、actor_ip、source（web/api/cron/agent/agent_rootd）、server_id?、action（op 名或 `container.restart` 风格）、target jsonb（资源 id/路径）、**params_redacted jsonb**、result（success/denied/error）、error?、duration_ms、correlation_id（= task correlation）、**source_event_id**（agent_rootd 来源的去重键，部分唯一索引——ADR-0011 审计管道）、prev_hash/hash（**可选哈希链**，防篡改，Phase 5 评估）。agent_rootd 来源含三类特殊事件：`audit.capacity_warning` / `audit.truncated`（预留通道转发）/ `audit_loss_report`（Central 恢复后的丢失报告：游标缺口 + 时间范围 + truncated_gens[]）。
 - 按月分区；保留策略可配（默认 180d 热 + 导出归档）。
 
 ### settings

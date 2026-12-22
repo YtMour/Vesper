@@ -1,6 +1,6 @@
 # ADR-0011 — Agent 权限架构：低权限主进程 + Privileged Helper 双进程
 
-- **状态**：Proposed（**R1 修订 + DP-2 决议**：双进程 + 审计管道混合持久化（Intent/Result）+ 容量保护，2026-12-22，待最终签署）
+- **状态**：Proposed（**R1 修订 + DP-2 决议 + 审计容量修正**：双进程 + 混合持久化（Intent/Result）+ Emergency Audit Reserve + 原子准入，2026-12-22，待最终签署）
 - **日期**：2026-12-22
 - **相关**：ARCHITECTURE.md §2.3、SECURITY_DESIGN.md §1/§2/§14、TECH_STACK.md §2/§5、REFERENCE_ANALYSIS.md §I.4/Part V
 
@@ -111,12 +111,61 @@ R0 原案：Agent 以 root 单进程运行，靠 typed op 注册表 + 风险分�
 冲突源：Central 长期不可用的未确认保留 × 512MB 硬顶 × 30 天兜底。裁决（优先级低 → 高）：
 
 1. **删除门控不变**：janitor 只删严格低于 agent 游标的 gen；**未确认 gen 永不静默删除**。
-2. **≥75%（384MB）**：高优先级告警——心跳携带 `rootd_audit_bytes`/`audit_disk_pct`，Central 提升安全告警。
-3. **≥90%（460MB）**：**破坏性 op fail-closed**——新 destructive 调用在 Intent 持久化前检查余量，不足 → 拒绝 `audit-capacity-exhausted`（read/write root op 继续，接受断电窗口）。
-4. **磁盘满（节点级）**：Intent fsync 失败 → fail-closed 拒绝（同上）；普通 op 审计写失败 → 丢行 + `audit_write_errors` 计数器进心跳，**审计写失败永不阻断 op 执行**。
-5. **100%（512MB）最后手段**：agent 永久失联 + 容量仍在涨 → 删最老 gen，但**必须写 `truncated` 标记事件** + Central 告警（显式截断，**非静默删除**）；30 天兜底只删低于游标的 gen。
-6. **恢复流程**：Central 恢复 → agent 从游标续读 → RootdAuditBatch 回放（source_event_id 去重）→ ack 推进游标 → janitor 删低于新游标的 gen → `truncated` 标记一并转发。
+2. **≥75%（384MB）**：高优先级告警——心跳携带 `rootd_audit_bytes`/`audit_disk_pct`，Central 提升安全告警（关键事件 `audit.capacity_warning` 走预留）。
+3. **≥90%（460MB）**：**破坏性 op fail-closed**——新 destructive 调用经**原子容量准入**（下下节），Intent 持久化前余量不足 → 拒绝 `audit-capacity-exhausted`（read/write root op 继续，接受断电窗口）。
+4. **磁盘满（节点级）**：Intent fsync 失败 → fail-closed 拒绝（同上）；普通 op 审计写失败 → 丢行 + 计数器进心跳，**审计写失败永不阻断 op 执行**（可观测性见下）。
+5. **100%（512MB）最后手段**：**Emergency Audit Reserve + 崩溃可恢复截断流程**（下节）——先删最老 gen 再写 truncated 事件会撞上"盘已满写不进"的逻辑洞，预留空间专治此事；30 天兜底只删低于游标的 gen。
+6. **恢复流程**：Central 恢复 → agent 从游标续读 → RootdAuditBatch 回放（source_event_id 去重）→ ack 推进游标 → janitor 删低于新游标的 gen → `truncated`/丢失报告一并转发。
 7. **诚实边界**：保证的是"未确认记录在容量内保留 + 耗尽升级告警/fail-closed/显式截断"——**有限容量下不宣称无限期零丢失**。
+
+#### Emergency Audit Reserve（紧急审计预留）
+
+- **双档容量**：正常审计 512MB（不变）+ **专用预留 1MB**（初始值；`rootd.audit.reserve_bytes`，默认 1048576）。
+- **专用用途**：仅关键事件——`audit.truncated`、`audit.capacity_warning`、`audit.recovered`、`audit.reserve_exhausted`；**普通审计记录（op 记录/Intent/Result）不得占用预留**——写入器分离强制：关键事件走独立 writer，fd 绑定预留区。
+- **创建与权限**：rootd 启动时创建 `<audit_dir>/.reserve/`（0700 root）+ `.reserve/events.jsonl`（0600 root:vesper-agent，同主审计组读纪律）+ `.reserve/cursor`（预留消费水位）；O_CREAT|O_EXCL 创建，ftruncate 封顶预留配额——**配额由 writer 强制**（不依赖文件系统 quota）。
+- **fsync**：预留只有 1MB，**关键事件每写必 fsync**（无周期批次）。
+- **预留耗尽**：关键事件写失败/超配额 → 进入故障态 **`audit_reserve_exhausted`**：① 新关键事件丢弃，计数器 `audit_reserve_dropped_total` 尽力写主审计故障标记 ② 心跳上报 `audit_reserve_bytes` 水位 ③ Central 告警 ④ agent 转发预留事件后水位前进、状态恢复（发 `audit.recovered`）。
+- **损坏恢复**：预留文件损坏同主审计纪律——只读完整行、跳行 + 计数器；rootd 重启校验 `.reserve/cursor` 与文件大小，cursor > size → 归零重读（关键事件按 event_id 幂等，可重放）。
+
+#### 截断流程（崩溃可恢复，六步）
+
+100% + agent 永久失联时删除最老 gen 腾容量，全程走预留：
+
+1. 写**截断 Intent** 入 `.reserve/events.jsonl`（op_id=`trunc-<gen>`、gen、reason=capacity、ts）；
+2. **fsync** 截断 Intent；
+3. **执行 generation 删除**（unlink 最老 gen + 更新 gen 水位文件；unlink 已删 gen = no-op，幂等）；
+4. 写**截断 Result**（outcome ∈ {success, failed} + freed bytes）；
+5. **fsync** Result；
+6. 经 RootdAuditBatch 转发（预留事件走同一通道，`channel=reserve` 字段区分）→ Central 产生告警。
+
+**崩溃恢复**：rootd/agent 重启扫 `.reserve/events.jsonl` 中无 Result 的截断 Intent → 补 `Result{outcome: unknown}`（与破坏性 op Intent/Result 同语义，**不推断**）；删除步骤幂等故重入安全。**禁止静默删除未确认审计记录**——每次删除必有预留上的 Intent/Result 配对；预留本身损坏不可证时，`audit_truncated_generations_total` 计数器 + 心跳水位作对账依据。
+
+#### 并发容量准入（破坏性 op 原子准入）
+
+防多个并发 Intent 联合绕过 90% 阈值：
+
+- **单一准入点**：rootd 进程内**准入锁**（mutex + 原子计数器）守护"余量检查 → Intent 预留 → 写入 → fsync"全程；容量核算**按预留制**：准入时预留 `estimate_bytes`（op 声明上限或默认 4KB），写完成/失败即释放——并发 Intent 按预留累加，阈值按 **reserved + written** 判定而非当前磁盘占用。
+- **Intent 先行**：准入失败（reserved + written ≥ 90% 阈值，或 Intent 写/fsync 失败）→ **执行前拒绝** `audit-capacity-exhausted`；准入成功但写失败 → 释放预留 + 拒绝（op 不执行）。
+- **配置只能提高**：`rootd.yml ops.risk_override` 只允许 write→destructive（提高）；destructive→write / write→read（降低）启动即拒 + 审计——准入点强制同一规则。
+
+#### 风险分类语义
+
+- **destructive 定义**：**需要 Intent + Result 两阶段持久化审计的高风险操作**——按**审计形态**分类，不按操作形态；不局限于删除类（含覆盖/kill/force/mask 类）。
+- **PTY spawn（terminal.open）留在高风险集合**：其风险不是"删除"而是**特权 Shell 创建**——root pty 是交互式执行面，Intent/Result 记录"谁在何时开了哪个 root shell"，是终端审计链（ADR-0005）的落盘锚点。
+
+#### 可观测性指标（普通审计丢失）
+
+原则不变：普通 op 审计写失败**不阻断** op；但丢失必须可观测：
+
+| 指标 | 语义 |
+|---|---|
+| `audit_write_failures_total` | 普通审计行写入失败累计（短写/ENOSPC 等） |
+| `audit_dropped_events_total` | 丢弃事件累计（丢行 + 预留关键事件丢弃） |
+| `audit_capacity_bytes` | 审计目录当前占用（心跳上报 Central） |
+| `audit_truncated_generations_total` | 截断流程删除 gen 累计 |
+
+- **重启行为**：计数器为**进程内累计，rootd 重启归零**（对账依据 = 心跳水位 + 游标，不是计数器）；`audit_capacity_bytes` 与游标重启后随心跳恢复上报。
+- **恢复后报告**：Central 恢复后 agent 先发 **`audit_loss_report`**（RootdAuditBatch 专用信封）：{lost_from_seq, lost_to_seq, lost_count, time_range [first_ts, last_ts], truncated_gens[]} → Central 落审计事件 + 告警。丢失数量 = **游标差值法**（转发游标缺口）× `audit_dropped_events_total`（同进程生命周期内）交叉验证。
 
 ### 权限与损坏处理
 

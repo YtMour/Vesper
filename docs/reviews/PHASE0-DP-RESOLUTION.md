@@ -53,7 +53,7 @@
 | 告警 | ≥75%（384MB） | 心跳携带 `rootd_audit_bytes`/`audit_disk_pct` → Central 高优先级安全告警 |
 | fail-closed | ≥90%（460MB） | **破坏性 op 拒绝**（Intent 持久化前查余量，`audit-capacity-exhausted`）；read/write root op 继续 |
 | 磁盘满 | 节点级 | Intent fsync 失败 → fail-closed 拒绝；普通 op 审计写失败 → 丢行 + `audit_write_errors` 计数器，**审计写失败永不阻断 op** |
-| 最后手段 | 100%（512MB） | agent 永久失联 + 仍在涨 → 删最老 gen，**必须写 `truncated` 标记事件** + Central 告警（显式截断，非静默） |
+| 最后手段 | 100%（512MB） | agent 永久失联 + 仍在涨 → **Emergency Audit Reserve（1MB 专用预留）+ 崩溃可恢复六步截断**：Intent→fsync→删最老 gen→Result→fsync→RootdAuditBatch 转发告警；重启扫无 Result 的截断 Intent 补 unknown；**禁止静默删除**（30 天兜底只删低于游标的 gen） |
 | 恢复 | Central 回来 | 游标续读 → RootdAuditBatch 回放（source_event_id 去重）→ ack 推进 → janitor 删低于新游标 gen → truncated 标记转发 |
 
 **诚实边界**：保证 = "未确认记录在容量内保留 + 耗尽升级告警/fail-closed/显式截断"；**有限容量下不宣称无限期零丢失**。

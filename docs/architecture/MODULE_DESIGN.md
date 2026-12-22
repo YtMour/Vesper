@@ -38,7 +38,7 @@
 4. M9 Git Deploy 依赖 M7 Files（工作目录）+ M4 Compose（部署产物）+ git op。
 5. M14 Backups 依赖 M10/M5/M4 的"可备份对象"与远端存储目标；M6 SSL 被 M5 消费但可独立存在（证书管理先于站点管理）。
 6. M13 Alerts 依赖 M12 指标流 + 通知通道（settings 派生）。
-7. **root op 经 Helper**（D11/ADR-0011）：M3/M4/M7/M8/M11/M14 的 root 级 op 标 `privilege: root`，executor 透明代理给 rootd；agent 用户不进 docker 组（docker.sock 只被 rootd 访问，SECURITY_DESIGN §2）。
+7. **root op 经 Helper**（D11/ADR-0011）：M3/M4/M7/M8/M11/M14 的 root 级 op 标 `privilege: root`，executor 透明代理给 rootd；agent 用户不进 docker 组（docker.sock 只被 rootd 访问，SECURITY_DESIGN §2）。destructive op 经 rootd **原子容量准入**（Intent 预留制，并发不绕过 90% 阈值；Intent 落不了盘执行前拒绝）。
 
 ## 2. 模块卡片
 
