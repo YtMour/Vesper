@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -141,6 +142,17 @@ func (w *AuditWriter) rotateLocked() error {
 // Append writes one audit record, assigning event_id/gen/seq/ts when unset.
 // Returns the record as written.
 func (w *AuditWriter) Append(rec *vespercv1.RootdAuditRecord) (*vespercv1.RootdAuditRecord, error) {
+	return w.append(rec, false)
+}
+
+// AppendSync writes one audit record and fsyncs it before returning.
+// Intent records (ADR-0011: intent persisted BEFORE execution) use this —
+// a crash after execution must not lose the intent.
+func (w *AuditWriter) AppendSync(rec *vespercv1.RootdAuditRecord) (*vespercv1.RootdAuditRecord, error) {
+	return w.append(rec, true)
+}
+
+func (w *AuditWriter) append(rec *vespercv1.RootdAuditRecord, fsync bool) (*vespercv1.RootdAuditRecord, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -186,9 +198,71 @@ func (w *AuditWriter) Append(rec *vespercv1.RootdAuditRecord) (*vespercv1.RootdA
 		w.seq--
 		return nil, err
 	}
+	if fsync {
+		if err := w.file.Sync(); err != nil {
+			w.seq--
+			return nil, err
+		}
+	}
 	w.size += int64(len(line))
 	w.saveState()
 	return rec, nil
+}
+
+// Dir is the audit directory.
+func (w *AuditWriter) Dir() string { return w.dir }
+
+// Gen is the current generation.
+func (w *AuditWriter) Gen() int64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.gen
+}
+
+// Usage is the total bytes across all generation files in the audit dir
+// (the admission gate's "written" input — ADR-0011 reserve-based accounting).
+func (w *AuditWriter) Usage() int64 {
+	entries, err := os.ReadDir(w.dir)
+	if err != nil {
+		return 0
+	}
+	var total int64
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if strings.HasPrefix(e.Name(), "rootd-audit-") && strings.HasSuffix(e.Name(), ".jsonl") {
+			if fi, err := e.Info(); err == nil {
+				total += fi.Size()
+			}
+		}
+	}
+	return total
+}
+
+// StateSnapshot is the full observability state persisted beside the trail
+// (audit_state.json) for the agent heartbeat to report.
+type StateSnapshot struct {
+	Gen                int64  `json:"gen"`
+	Seq                int64  `json:"seq"`
+	UsageBytes         int64  `json:"usage_bytes"`
+	ReserveWritten     int64  `json:"reserve_written"`
+	ReserveCursor      int64  `json:"reserve_cursor"`
+	ReserveQuota       int64  `json:"reserve_quota"`
+	ReserveDropped     int64  `json:"reserve_dropped"`
+	ReserveExhausted   bool   `json:"reserve_exhausted"`
+	WriteFailures      int64  `json:"write_failures"`
+	DroppedEvents      int64  `json:"dropped_events"`
+	TruncatedGensTotal int64  `json:"truncated_gens_total"`
+}
+
+// SaveSnapshot persists the observability snapshot (gen/seq filled in here).
+func (w *AuditWriter) SaveSnapshot(snap StateSnapshot) {
+	w.mu.Lock()
+	snap.Gen, snap.Seq = w.gen, w.seq
+	w.mu.Unlock()
+	b, _ := json.Marshal(snap)
+	_ = os.WriteFile(w.statePath(), b, 0o640)
 }
 
 // TruncatedGens returns generations whose head may have been lost (rotation
