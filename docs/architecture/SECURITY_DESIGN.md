@@ -15,7 +15,7 @@
 1. **进程分权**：
    - `vesper-agent serve`：用户 `vesper-agent`（系统账户、nologin、home=/var/lib/vesper）。持有传输、注册表、任务执行、指标、journal、非特权 ops、文件 jail 读。**它被攻陷时，攻击者拿到的是普通用户**。
    - `vesper-agent root-serve`（Helper）：root，但**代码面极薄**——只做四件事：验 peer、二次校验参数、执行注册表里的 root op、记审计。业务逻辑与主进程共用同一 `ops` 包（同二进制双模式），Helper 不新增攻击面类别，只新增一个受控入口。
-2. **UDS + SO_PEERCRED 认证**：`/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent）；Helper 对每条连接取**内核 peer cred**（`golang.org/x/sys/ucred`，不可伪造），uid 必须命中 `rootd.yml` 白名单（默认仅 vesper-agent uid）。无 token、无 TLS——**文件权限 + 内核身份**即认证；攻击者知道 socket 路径也没用，uid 不对直接拒。mini-panel 已验证（`internal/ctl/transport.go`：`Allow(func(uid))` + `Peer(SO_PEERCRED)`，注释原文 *"the uid comes from the kernel (SO_PEERCRED), so the caller cannot claim another"*）。
+2. **UDS + SO_PEERCRED 认证**：`/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent；目录由 systemd `RuntimeDirectory=vesper` 创建，rootd 启动时建 socket 并 chmod 0660 root:vesper-agent）；Helper 对每条连接取**内核 peer cred**（`golang.org/x/sys/ucred`，不可伪造），uid 必须命中 `/etc/vesper/rootd.yml`（0600 root）白名单（默认仅 vesper-agent uid）。无 token、无 TLS——**文件权限 + 内核身份**即认证；攻击者知道 socket 路径也没用，uid 不对直接拒。mini-panel 已验证（`internal/ctl/transport.go`：`Allow(func(uid))` + `Peer(SO_PEERCRED)`，注释原文 *"the uid comes from the kernel (SO_PEERCRED), so the caller cannot claim another"*）。
 3. **固定 typed op 清单，无通用 shell**：注册表每个 op 声明 `privilege: agent | root`；**Helper 只认自己清单里的 op**（同一注册表包按特权级过滤）——即使主进程被完全攻陷、能向 socket 写任意帧，可执行的能力边界 = Helper 清单 + 每 op 的参数 schema。**主进程与 Helper 两侧独立校验参数**（mini-panel 纪律：*"every value is checked again before it becomes a command-line argument"*），Helper 不信任来料。
 4. **高风险 op 加验证与审计**：`destructive` 级 op 在 Helper 侧额外过：参数 domain 校验（路径 jail 重判、用户/端口/域名正则白名单）、锁键串行、**root 侧审计**（op、peer uid、redacted 参数、argv 级、耗时、结果）——root 面留痕不依赖主进程诚实（rootd journal 0600 root 属主，主进程被攻陷也删不掉）。
 5. **节点侧本地策略**：`rootd.yml` 可配 `ops.deny` / `ops.require_reauth`（Central 被攻陷后节点本地兜底），主进程侧同名策略两层独立生效——RFC-001 §9 的判断："Hub 被占仍是最大风险，node-side policy 降低但不能消除"。
@@ -33,7 +33,7 @@
 
 **分阶段实施**：Phase 1 双进程骨架 + 测试 canary op（业务 ops 全非特权，验证代理链路）→ Phase 2 docker/compose/systemd/pty/文件写迁入 → Phase 3 nginx/ssl/git/db 迁入 → Phase 4 backup/restore → Phase 5 可选精细化（AmbientCapabilities 拆权、secret side-channel、per-class socket、资源限额）。
 
-**残余风险**：Helper 是 root 常驻——**它的 op 清单就是节点 root 能力的全集**，注册表 review 升级为安全卡点（新 root op = 新攻击面：六要素声明 + 二次校验测试缺一不可）；rootd 自身漏洞面薄（无 HTTP 解析面，输入只有 proto 帧 + peer cred）但非零 → Helper 入参解码 fuzz 进 Phase 5。
+**残余风险**：Helper 是 root 常驻——**它的 op 清单就是节点 root 能力的全集**，注册表 review 升级为安全卡点（新 root op = 新攻击面：七要素声明（名称/参数 schema/风险级/特权级/锁键/回滚/审计模板）+ 二次校验测试缺一不可）；rootd 自身漏洞面薄（无 HTTP 解析面，输入只有 proto 帧 + peer cred）但非零 → Helper 入参解码 fuzz 进 Phase 5。
 
 ## 2. Docker Socket 安全
 
@@ -41,8 +41,8 @@
 
 **设计**：
 
-1. Agent 经 Unix socket 用 docker SDK（`docker/docker` client，1Panel 同款依赖）；socket 文件权限维持发行版默认（root:docker 0660），**不加宽**。
-2. **面板侧不漏 socket**：Docker/Compose op 全部走 Agent 进程内的 SDK/CLI 调用；Central 与浏览器**永远不直接接触 socket**；`docker.container.create` 类 op 的参数 schema 对 `privileged`、`pid_mode=host`、`network_mode=host`、卷挂载源做**白名单/标记策略**（host 挂载与 privileged 需要 `docker:privileged` 权限码，默认 Admin 以上）。
+1. Agent 经 Unix socket 用 docker SDK（`docker/docker` client，1Panel 同款依赖）。**socket 只被 rootd（root）访问**：Docker/Compose op 全部标 `privilege: root`，executor 透明代理给 Helper——**vesper-agent 主进程用户不进 docker 组**（进组 = root 等价，等于废掉 §1 的分权；ADR-0011/TECH_STACK §5）。socket 文件权限维持发行版默认（root:docker 0660），**不加宽**。
+2. **面板侧不漏 socket**：Docker/Compose op 全部在 **rootd 进程内**做 SDK/CLI 调用（主进程只转发帧，不碰 socket）；Central 与浏览器**永远不直接接触 socket**；`docker.container.create` 类 op 的参数 schema 对 `privileged`、`pid_mode=host`、`network_mode=host`、卷挂载源做**白名单/标记策略**（host 挂载与 privileged 需要 `docker:privileged` 权限码，默认 Admin 以上）。
 3. **可选：socket proxy**（tecnativa/docker-socket-proxy 风格）：Phase 5 评估——Agent 的只读查询（list/inspect/stats）走 proxy 只读 API，变更走 SDK。收益是把"读面"从 root socket 摘出去；成本是多一个容器。**默认不做，留扩展点**（docker client 的 host 可配置）。
 4. Compose 同理：`docker compose` CLI 也走 socket，项目目录锁 + YAML 预校验防止 compose 文件里藏 privileged（`compose.file.write` 写前解析，检测特权字段要求权限码）。
 5. 审计：`docker.container.create/run` 类 op 审计记录完整参数（含挂载/网络/特权标志）。
@@ -119,10 +119,10 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 1. **独立权限码** `terminal:exec`（不进任何默认角色，Owner 显式授予或自定义角色组合）+ 可选 **re-auth**（开会话前 60s 内的二次认证凭证，1Panel `utils/terminal/auth_lease.go` 租约思想：签发短 TTL lease，WS 握手带 lease）。
 2. **链路授权点集中在 Central**（ARCHITECTURE §3.3）：浏览器 WS → Central 校验 {session/APIKey + terminal:exec + server grant + lease} → 才向 Agent 发 `TerminalOpen` → Agent pty 起壳。**Agent 侧不做浏览器认证**（只信控制流指令），节点不开端口，所以没有"终端直连绕过 Central 审计"的路径。
 3. **WS 加固**：Origin 校验（1Panel `middleware/websocket_origin.go` 同款中间件）+ cookie SameSite + 握手时 CSRF 头校验（WS 握手也是 HTTP 请求）+ 每会话速率/帧大小上限。
-4. **运行用户**：Phase 2 pty 以 agent 运行用户（root）起壳 + 完整审计；**Phase 4 可选**：`terminal.user` 映射（映射到节点 system user，`su - <user>` 经 argv exec + pty），给"Operator 开终端但落不到 root"的路径。
+4. **运行用户**：Phase 2 pty 由 **root Helper 派生**（run_as 默认 root，D11 双进程模型）+ 完整审计；**Phase 4 可选**：`terminal.user` 映射（映射到节点 system user，`su - <user>` 经 argv exec + pty），给"Operator 开终端但落不到 root"的路径。
 5. **审计**：会话级必审（who/server/start/end/bytes）；命令级录制（pty ringbuf 抓行，开关 + 默认 7 天保留）——1Panel `utils/terminal/ringbuf.go` 的现成思路。录屏内容脱敏策略：默认全录 + 保留期短；不承诺"录到一切"。
 6. **SSH 场景**（Vesper 管"到别人 SSH"而非"别人 SSH 进来"）：Git Deploy 的 deploy key、远程 DB、跨节点 scp 类备份走 **credentials 库的 ssh_key 类型**；`vesper-agent` 不默认开 sshd。节点自身 SSH 访问是运维自己的事（面板不接管，M8 之外）。
-7. **会话模型（D5 修订）**：终端不复用任务管线——独立 `terminal_sessions` 实体（ARCHITECTURE §3.4）：租约（60s 单次消费）、idle 15min / absolute 4h 双超时、五路关闭收敛（客户端/用户/idle/管理员 kill/离线）、close_reason 与字节计数入审计。授权判定集中在 Central 握手点；**pty 由 root Helper 派生**（run_as 默认 root，Phase 4 映射系统用户）。**拒绝即审计**（denied 事件同表同审计流）。
+7. **会话模型（D5 修订）**：终端不复用任务管线——独立 `terminal_sessions` 实体（ARCHITECTURE §3.4）：租约（60s 单次消费、无续期、断开重连 = 新租约新会话）、idle 15min / absolute 4h 双超时、五路关闭收敛（客户端主动/超时/shell 退出/管理员 kill/agent 离线——close_reason 映射见 ARCHITECTURE §3.4）、close_reason 与字节计数入审计。授权判定集中在 Central 握手点；**pty 由 root Helper 派生**（run_as 默认 root，Phase 4 映射系统用户）。**拒绝即审计**（denied 事件同表同审计流）。
 
 ## 7. 任意 Shell 执行风险（全局纪律）
 
@@ -130,7 +130,7 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 
 **设计（制度 + 机制双保险）**：
 
-1. **制度**：AGENTS.md §3 写死"新 op 必须声明六要素"；PR review 卡点：diff 里出现 `exec.Command("sh"` / `bash -c` / `zsh -c` 即打回（CI grep 规则 `scripts/lint-no-shell.sh`：禁止 `sh -c`、`bash -c`，白名单机制审批）。
+1. **制度**：AGENTS.md §3 写死"新 op 必须声明七要素"（名称/参数 schema/风险级/特权级/锁键/回滚/审计模板）；PR review 卡点：diff 里出现 `exec.Command("sh"` / `bash -c` / `zsh -c` 即打回（CI grep 规则 `scripts/lint-no-shell.sh`：禁止 `sh -c`、`bash -c`，白名单机制审批）。
 2. **机制**：
    - Agent 统一 `execx` 包：只暴露 `Run(ctx, name string, args []string, opts...)`，**argv 形态**，内部拒绝 name 含空格/shell 元字符、args 里出现 `-c` 开头组合的白名单外情况；返回截断的 stdout/stderr（上限）+ 超时 context。
    - 文件路径类 op（M7/compose/nginx）：`safepath` 包统一做 Clean + Jail 前缀判定 + symlink 解析后重判（mini-panel `internal/safedir/` 的存在证明这是必踩坑）。
@@ -170,7 +170,7 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 |---|---|
 | 空闲断线 | 指数退避重连（1s→2s→...→60s cap + jitter）；Central 3 心跳（45s）标 offline + SSE 广播；重连 Hello 即恢复 online |
 | 任务 running 中断线 | Central：任务标 **unknown**（不是 failed）；Agent：journal 记录中断点；重连后 Agent 续跑（op 自身可恢复）或上报终态；Central 按 journal 差集 reconcile；UI 显示"连接中断，状态待确认"+ 重连后自动收敛 |
-| 指标断线 | metrics.db 环形缓冲（24h/50 万行）+ `upload_cursor` 位点续传；重连后按位点批量补报；超出保留量的旧数据丢弃（监控可容忍） |
+| 指标断线 | metrics.db 环形缓冲（50 万行/256MB/24h 先到先删）+ `upload_cursor` 位点续传；重连后按位点批量补报；超出保留量的旧数据丢弃（监控可容忍） |
 | Central 重启 | Agent 全量重连；Hello 带 `last_journal_seq`，Central 下发**重放清单**（dispatched/running 未终态任务 + 各自幂等键）；Agent 按 journal 去重 |
 | Central 任务积压 | dispatcher 限速（每流并发上限，默认 4）+ 队列公平（per-server 轮转），防 100 节点重连风暴打爆单流 |
 | 脑裂/双实例 | 同 agent_id 两条流：Central **只保留后到流**（关旧流）+ 审计安全事件；Agent 侧文件锁（`/run/vesper-agent.lock`）防同机双进程 |

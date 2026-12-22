@@ -17,10 +17,12 @@
 1. **租约**：`POST /terminal/leases` 签发（校验 `terminal:exec` + server grant + 并发上限 per-user 5/per-server 20）→ token 256bit、TTL 60s、单次原子消费、绑定 user+server。
 2. **状态机**：`pending → active → closing → closed`（+ denied 审计态）。
 3. **双超时**：idle 15min 无输入 / absolute 4h（可配），Central ticker 收割。
-4. **五路关闭收敛**：客户端 WS 断 / 用户点关 / 到期 / Helper EOF（shell 退出）/ 管理员 kill / agent 离线 → `close_reason` 枚举落库。
-5. **审计**：租约签发、握手拒绝、开启、关闭、kill 全审（correlation_id 串联）；字节计数入会话记录；命令级录制（Helper ringbuf）Phase 4 可选，默认保留 7 天。
+4. **五路关闭收敛**（close_reason 映射）：① 客户端主动：WS 断/用户点关（`user`）② 超时：idle 15min / absolute 4h（`idle`/`max_age`）③ shell 自然退出：Helper EOF（`shell_exit`；rootd 重启亦表现为 EOF，审计附加 helper_restarted 标记）④ 管理员 kill（`admin_killed`）⑤ agent 离线（`agent_offline`）→ `close_reason` 枚举落库（denied = 会话前拒绝审计态）。
+5. **审计**：租约签发、握手拒绝、开启、关闭、kill 全审（correlation_id 串联——租约表同带 correlation_id）；字节计数入会话记录；命令级录制（Helper ringbuf）Phase 4 可选，默认保留 7 天。
 6. **注册表定位**：`terminal.open` 是 root **流式 op**（Helper 派生 pty，run_as 默认 root、Phase 4 映射系统用户）但**不进任务状态机**；Helper 并发通道独立于变更串行通道。
 7. **明确不做（P2–4）**：会话重连/接管（tmux 式 resume 为 Phase 5 候选）、多路复用、录音回放 UI。
+8. **租约语义**（审查明确）：租约 = 一次性引导凭证，只认证 WS 握手，**无续期**；握手后会话存续权威归 `terminal_sessions` 记录（双超时 + 并发上限）。浏览器重连 = 新租约新会话；agent 控制流断开 → 终端 stream EOF → Helper 杀 pty → Central 按 agent_offline 关会话；无会话内续传。
+9. **PTY 清理**（审查明确）：Helper 维护 session→pty fd/子进程 pid 映射并落 `/run/vesper/rootd-sessions/` pid 记录；关闭触发（TerminalClose/EOF/TTL）→ SIGHUP → 10s 宽限 → SIGKILL；rootd 正常关机遍历发 EOF，**rootd 启动时清扫孤儿 pty**（防崩溃后 shell 孤儿常驻）。
 
 ## 理由
 
@@ -42,7 +44,7 @@
 
 - DB：`terminal_sessions` + `terminal_leases` 两表（DATABASE_DESIGN §5b）。
 - Central：lease 服务、WS 桥、会话收割 ticker、admin kill API、SSE 会话事件。
-- Agent/Helper：pty 派生（run_as）、ringbuf 录制、流式 op 并发通道。
+- Agent/Helper：pty 派生（run_as）、ringbuf 录制、流式 op 并发通道、PTY 清理与孤儿回收（pid 记录 + 启动清扫）。
 - 前端：终端 dock（Zustand 多会话、路由切换不死）、lease 获取逻辑。
 - 安全：SECURITY_DESIGN §6 第 7 条 + STRIDE 终端行。
 

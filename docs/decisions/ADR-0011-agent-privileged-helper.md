@@ -11,14 +11,14 @@ R0 原案：Agent 以 root 单进程运行，靠 typed op 注册表 + 风险分�
 ## 决策
 
 1. **进程拓扑**：同一二进制 `vesper-agent` 双模式——`serve`（主进程，用户 `vesper-agent` 系统账户）+ `root-serve`（Helper，root）；两个 systemd unit（`vesper-agent.service` / `vesper-root.service`），安装器一次放置二进制并创建低权用户。
-2. **通道**：UDS `/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent），承载 **gRPC-over-UDS**，复用 buf 生成的同一套 op 参数 message（`PrivilegedService.Invoke` / `InvokeStream`）。
-3. **身份**：Helper 每连接取 **SO_PEERCRED**（`x/sys/ucred`，内核保证不可伪造），uid 必须命中 `rootd.yml` 白名单（默认仅 vesper-agent uid）；无 token 无 TLS——文件权限 + 内核身份即认证。
+2. **通道**：UDS `/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent），承载 **gRPC-over-UDS**，复用 buf 生成的同一套 op 参数 message（`PrivilegedService.Invoke` / `InvokeStream`）。socket 归属：目录由 systemd `RuntimeDirectory=vesper` 创建，rootd 启动时建 socket 并 chmod 0660 root:vesper-agent。
+3. **身份**：Helper 每连接取 **SO_PEERCRED**（`x/sys/ucred`，内核保证不可伪造），uid 必须命中 `/etc/vesper/rootd.yml`（0600 root）白名单（默认仅 vesper-agent uid）；无 token 无 TLS——文件权限 + 内核身份即认证。
 4. **固定 typed op 清单**：注册表每 op 声明 `privilege: agent | root`；**Helper 只认自己清单内的 op**；主进程被完全攻陷时，攻击者能力边界 = Helper 清单 + 每 op 参数 schema。**无通用 shell 接口**（execx argv 纪律两侧通用）。
 5. **二次校验**：Helper 侧独立重跑参数 domain 校验（不信任主进程），mini-panel "every value is checked again" 纪律。
-6. **高风险加验证与审计**：destructive 级 op 在 Helper 侧过 jail 重判/正则白名单/锁键串行；Helper 写 root 侧 journal（op、peer uid、redacted 参数、耗时、结果，0600 root 属主），随任务回流 Central——root 面留痕不依赖主进程诚实。
+6. **高风险加验证与审计**：destructive 级 op 在 Helper 侧过 jail 重判/正则白名单/锁键串行；Helper 写 **rootd 本地 append-only 审计**（`/var/log/vesper/rootd/audit-*.jsonl`，0600 root 属主——不写 agent 的 vesper.db，保单写者纪律），agent tail + offset 游标转发 Central；root 面留痕不依赖主进程诚实（取证兜底 = 磁盘 root 属主文件；rootd 直推留 Phase 5）。
 7. **并发模型**：变更类 op 按锁键串行（mini-panel Server.mu 同理）；`InvokeStream`（进度/终端字节）独立并发通道，per-session 上限。
 8. **Docker 不进组**：vesper-agent 用户不进 docker 组（进组 = root 等价）；docker/compose op 全标 root 经 Helper。
-9. **故障域**：rootd 挂 → root op 快速失败 `helper-unavailable`（退避静默），非特权功能照常；心跳上报 Helper 健康与版本一致性。
+9. **故障域**：rootd 挂 → root op 快速失败 `helper-unavailable`（退避静默），非特权功能照常；心跳上报 Helper 健康与版本一致性。rootd 重启 → 终端会话 stream EOF → agent 逐会话关闭（shell_exit + helper_restarted 审计标记）；**rootd 启动清扫孤儿 pty**（pid 记录，ADR-0005 §9）。
 
 **复杂度评估**：UDS gRPC server/client + peer cred + 白名单 + 串行化 + root 审计 ≈ **800–1200 LOC**；op 实现只写一份（注册表路由），逐 op 边际成本 ≈ 0；Phase 1 增量 **+1–1.5 周**；热点在终端流式双通道、双进程故障语义、测试矩阵（peer 伪造/序列化竞争）、双 unit 安装编排。
 
@@ -27,7 +27,7 @@ R0 原案：Agent 以 root 单进程运行，靠 typed op 注册表 + 风险分�
 - **最小权限的实质**：主进程是攻陷概率最高面（解析最多外部输入：gRPC 帧、任务参数、指标、文件流），root 单进程把它的最坏后果放大到全网 root；分权后主进程被攻陷 = 普通用户 + Helper 清单边界。
 - **SO_PEERCRED 是内核担保**：比 token/文件指纹强一个量级（1Panel Proxy-Id 文件可被改，mini-panel uid 不可伪造）。
 - **Helper 代码面极薄**：与主进程共享 ops 包，只加"验 peer/校验/执行/审计"四件事——不是新攻击面类别，是受控入口。
-- **注册表 review 升级为安全卡点**：新 root op = 新攻击面，六要素 + Helper 校验测试缺一不可——制度有了物理载体。
+- **注册表 review 升级为安全卡点**：新 root op = 新攻击面，七要素（名称/参数 schema/风险级/特权级/锁键/回滚/审计模板）+ Helper 校验测试缺一不可——制度有了物理载体。
 - 参考项目已验证：mini-panel 双进程跑在真实 VPS 生态上（SO_PEERCRED/串行/stdin 传密全在生产）。
 
 ## 替代方案
@@ -43,7 +43,7 @@ R0 原案：Agent 以 root 单进程运行，靠 typed op 注册表 + 风险分�
 
 ## 影响
 
-- **注册表**：`privilege` 列成为 op 元数据必填；root op 需 Helper 校验测试（六切面 +1）。
+- **注册表**：`privilege` 列成为 op 元数据必填；root op 需 Helper 校验测试（七要素 +1）。
 - **代码**：agent internal 新增 `rootd/`、`helper/`；executor 透明代理。
 - **部署**：installer 创建 vesper-agent 用户 + `/run/vesper/` + 双 unit + rootd.yml；升级双 unit 编排（先 rootd 后 agent，SECURITY §12.8）。
 - **测试**：伪 uid peer 测试进集成矩阵；helper-unavailable 降级测试；root op 迁移逐域回归。

@@ -23,13 +23,20 @@
                                                                   │ mTLS（Agent 外连）
                      ┌────────────────────────────────────────────┼───────────────┐
                      │                 Server A                   ▼               │
-                     │  ┌────────────────────────────────────────────────────┐    │
-                     │  │ vesper-agent (systemd, root)                      │    │
-                     │  │  transport(stream mgmt) → executor(op registry)   │    │
-                     │  │  journal(SQLite)  metrics(collector→buffer)       │    │
-                     │  │  ops: docker compose file systemd nginx ssl git   │    │
-                     │  │       db backup pty monitor                       │    │
-                     │  └───┬────────┬────────┬────────┬────────┬───────────┘    │
+                      │  ┌──────────────────────────────────────────────────┐   │
+                      │  │ vesper-agent (systemd, user=vesper-agent 低权限)  │   │
+                      │  │  transport(stream mgmt) → executor(op registry)  │   │
+                      │  │  journal(SQLite)  metrics(collector→buffer)      │   │
+                      │  │  ops: sys.* / file 读(jail) / 非特权 op           │   │
+                      │  └──────┬───────────────────────────────┬───────────┘   │
+                      │         │ UDS /run/vesper/root.sock     │               │
+                      │         │ gRPC + SO_PEERCRED            ▼               │
+                      │  ┌──────┴───────────────────────────────────────────┐   │
+                      │  │ vesper-root (Privileged Helper, systemd, root)   │   │
+                      │  │  peer-cred → 二次校验 → root ops → root 审计      │   │
+                      │  │  ops: docker compose file systemd nginx ssl git  │   │
+                      │  │       db backup pty(终端)                        │   │
+                      │  └───┬────────┬────────┬────────┬────────┬──────────┘   │
                      │      ▼        ▼        ▼        ▼        ▼                │
                      │   dockerd  systemd  nginx   mysqld/pg  /proc (gopsutil)   │
                      └────────────────────────────────────────────────────────────┘
@@ -42,7 +49,7 @@
 
 1. **浏览器 → Central**：REST `/api/v1/*`（CRUD/查询）+ SSE `/api/v1/events`（任务进度/告警/状态推送）+ WebSocket `/api/v1/terminal/*`（终端字节流）。
 2. **Central → Agent**：gRPC 双向流（Agent 拨入后长驻）：下行 DispatchTask/CancelTask/RenewCert 指令，上行 Hello/Heartbeat/TaskProgress/TaskResult/MetricsBatch/InventorySnapshot。
-3. **Agent → 本机**：typed operation → docker SDK / compose CLI argv / systemctl argv / 文件 API / pty / nginx。
+3. **Agent → 本机**：typed operation → docker SDK / compose CLI argv / systemctl argv / 文件 API / pty / nginx。非特权 op 主进程内直接执行；root op 由 executor **透明代理给 Helper**（UDS，调用方无感，§2.3）。
 
 ## 2. 组件划分
 
@@ -64,7 +71,7 @@
 | `internal/servers` | 服务器/Agent/证书/enrollment 生命周期 |
 | `internal/events` | SSE hub：per-user/per-server 频道 fan-out |
 | `internal/bridge` | **REST ↔ gRPC 桥**：API 层把"对某服务器的操作"翻译成 DispatchTask 并等结果/流进度 |
-| `internal/storage` | 备份目标（S3 兼容）管理 |
+| `internal/storage` | Storage Provider（接口 + LocalStorage/S3Compatible 实现）与备份目标管理（ADR-0015） |
 
 分层沿用 1Panel 的 **api → service → repo → model**（`core/app/{api,service,repo,model}` 结构），但 repo 接口隔离以便未来逐包迁 sqlc（TECH_STACK §5）。
 
@@ -102,11 +109,11 @@
 | `vesper-agent root-serve` | `vesper-root.service` | `root` | **同一个二进制**；只干四件事：验 peer、二次校验参数、执行 root ops、记审计 |
 
 - 同一 release 产物（单二进制双模式），安装器放置一次 `/usr/local/bin/vesper-agent`，两个 unit 引用不同子命令——mini-panel 的 `mpn`/`mpn web`/`mpn root` 分发模型。
-- **通道**：Unix Domain Socket `/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent），承载 **gRPC-over-UDS**——复用 buf 生成的同一套 op 参数 message，白拿 deadline/status code/流式；不引入新序列化。
-- **身份**：Helper 对每条连接取 **SO_PEERCRED**（`golang.org/x/sys/ucred`，内核保证、不可伪造）→ uid 必须命中 `rootd.yml` 允许清单（默认仅 vesper-agent uid）。无 token、无 TLS——文件权限 + 内核身份即认证。
+- **通道**：Unix Domain Socket `/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent），承载 **gRPC-over-UDS**——复用 buf 生成的同一套 op 参数 message，白拿 deadline/status code/流式；不引入新序列化。**socket 归属**：目录由 systemd `RuntimeDirectory=vesper` 创建（0755），rootd 启动时创建 socket 并 chmod **0660 root:vesper-agent**（组 = agent 主组），每次启动重建。
+- **身份**：Helper 对每条连接取 **SO_PEERCRED**（`golang.org/x/sys/ucred`，内核保证、不可伪造）→ uid 必须命中 `/etc/vesper/rootd.yml`（0600 root 属主）允许清单（默认仅 vesper-agent uid）。无 token、无 TLS——文件权限 + 内核身份即认证。
 - **op 分发**：注册表每个 op 声明 `privilege: agent | root`；executor 对 root op 透明代理（SubTask 语义不变，调用方无感）；**Helper 侧独立二次校验参数**（不信任主进程已校验——mini-panel "every value is checked again" 纪律）。
 - **并发模型**：变更类 op 按锁键**串行**（mini-panel Server.mu 同理）；`InvokeStream`（进度/终端字节）走独立并发通道，per-session 上限。
-- **审计**：Helper 写 root 侧 journal（op、peer uid、redacted 参数、argv 级、耗时、结果），随任务回流 Central——root 面留痕**不依赖主进程诚实**（rootd journal 0600 root 属主）。
+- **审计**：Helper 写 **rootd 本地 append-only 审计**（`/var/log/vesper/rootd/audit-*.jsonl`，0600 root 属主——**不写 agent 的 vesper.db**，保住单写者纪律），记录 op、peer uid、redacted 参数、argv 级、耗时、结果；agent 侧 tail 该文件（带 offset 游标）转发 Central audit。root 面留痕**不依赖主进程诚实**：agent 被攻陷最多延迟/扣留转发，取证兜底是磁盘上的 root 属主文件（rootd 直推 Central 留 Phase 5 评估）。
 - **机密**：secret 字段只存在于 UDS 帧内存（socket 0660 + journal redact）；Phase 5 可选 side-channel 强化。
 - **故障域**：rootd 挂 → root ops 快速失败 `helper-unavailable`，非特权功能（指标/列表/读取）照常；systemd 各自 `Restart=always`；Helper 健康进心跳，Dashboard 可见。
 - **Docker 不进组**：`vesper-agent` 用户**不进 docker 组**（进组 = root 等价）；docker/compose 全部 op 标记 root，经 Helper 调 SDK/CLI。
@@ -126,7 +133,7 @@
 ### 3.1 传输形态
 
 - **Agent 拨入**：Agent 持 client 证书连 `central:8443`，开一条 **bidi stream**（`AgentService.Connect`）长驻。HTTP/2 多路复用下，终端/文件大流量另开独立 stream，互不阻塞控制面。
-- **mTLS**：Central 持 CA（`/etc/vesper/pki/ca.crt`），Agent 持 per-agent 客户端证书（SAN URI = `spiffe://vesper/agent/<agent_id>` 风格标识【决策点 D2：SAN 格式】）。Central 校验链 + 查 `agent_certificates` 吊销表。
+- **mTLS**：Central 持 CA（`/etc/vesper/pki/ca.crt`），Agent 持 per-agent 客户端证书（SAN URI = `vesper://agent/<agent_id>`，绑定 agent_id；ADR-0002）。Central 校验链 + 查 `agent_certificates` 吊销表。
 - **重连**：指数退避 1s→60s + jitter；重连后先发 `Hello{agent_id, version, capabilities, last_journal_seq}`，Central 回 `HelloAck` + 未完成指令重放清单；Agent 上报 journal 差集 reconcile。
 - **心跳**：15s 一次（RFC-001 建议值）；Central 3 次丢失标 `offline`，SSE 广播状态。
 - **版本/能力协商**：Hello 带 `vesper_version` + `capabilities[]`（op 清单摘要 + schema 版本）；Central 派发前校验 op 存在，否则任务直接 `rejected`（不是运行失败）。
@@ -138,15 +145,20 @@
 service AgentService {
   // Agent 拨入的主控制流（mTLS）
   rpc Connect(stream AgentMessage) returns (stream CentralMessage);
+
+  // 数据面 RPC（同一连接上的独立 bidi stream，ADR-0004/0005）：
+  //   rpc TerminalStream(stream TerminalFrame) returns (stream TerminalFrame);
+  //   rpc FileTransfer(stream FileChunk) returns (stream FileChunk);
 }
 
 message AgentMessage {   // agent → central（oneof 信封）
   string request_id = 1;              // 关联应答/进度
   oneof body {
     Hello hello = 2;
-    Heartbeat heartbeat = 3;
+    Heartbeat heartbeat = 3;          // status、disk 占用、helper 健康、版本
     TaskProgress progress = 4;
     TaskResult result = 5;
+    TaskAck ack = 9;                  // DispatchTask 必应答：accepted | rejected+reason（§10.3）
     MetricsBatch metrics = 6;
     InventorySnapshot inventory = 7;
     CertRenewalRequest cert_renewal = 8;
@@ -158,7 +170,7 @@ message CentralMessage { // central → agent
   oneof body {
     HelloAck hello_ack = 2;
     HeartbeatAck heartbeat_ack = 3;
-    DispatchTask task = 4;            // op 名 + JSON/Any 参数 + idempotency_key + deadline
+    DispatchTask task = 4;            // op 名 + per-op proto 参数（ADR-0008）+ idempotency_key + deadline
     CancelTask cancel = 5;
     RenewCertificate cert = 6;
     Ping ping = 7;                    // 应用层保活
@@ -196,16 +208,35 @@ service EnrollmentService {
 ③ 派生      Agent 转 Helper（root 流式 op）：按 run_as 派生 pty（setuid/credentials）
             → 终端专属 gRPC stream 双向桥接字节
 ④ 运行      双向字节 + resize/信号控制帧；idle/absolute 双超时计时；字节计数回流
-⑤ 关闭      五路收敛：客户端 WS 断 / 用户点关 / idle 或 max-age 到期 /
-            Helper EOF（shell 退出）/ 管理员 kill / agent 离线
-            → status=closed + close_reason + 落审计
+⑤ 关闭      五路收敛（括号内 = close_reason）：
+             ① 客户端主动：WS 断开 / 用户点关        (user)
+             ② 超时：idle 15min / absolute 4h       (idle / max_age)
+             ③ shell 自然退出：Helper EOF           (shell_exit；rootd 重启
+                亦表现为 EOF，审计附加 helper_restarted 标记)
+             ④ 管理员 kill                          (admin_killed)
+             ⑤ agent 离线                           (agent_offline)
+             → status=closed + close_reason + 落审计
+             （denied = 会话开启前的拒绝审计态，同表同审计流）
 ```
 
 **会话实体**（Central `terminal_sessions` 表，字段见 DATABASE_DESIGN §5b）：状态机 `pending → active → closing → closed`；close_reason ∈ `user | idle | max_age | shell_exit | admin_killed | agent_offline | denied`。
 
 **超时与并发默认**：租约 TTL 60s；idle 15min 无输入；absolute 4h（均可配）；per-user 5 会话 / per-server 20 会话。
 
-**授权与审计**：租约签发、握手拒绝、会话开启/关闭/kill 全落审计（correlation_id 串联）；命令级录制（Helper ringbuf 抓行）Phase 4 可选开关，默认保留 7 天。
+**授权与审计**：租约签发、握手拒绝、会话开启/关闭/kill 全落审计（correlation_id 串联——租约表也带 correlation_id）；命令级录制（Helper ringbuf 抓行）Phase 4 可选开关，默认保留 7 天。
+
+**租约语义与断开行为**（审查明确）：
+
+- 租约是**一次性引导凭证**：只认证 WS 握手这一次，**无续期**（renewal 不存在）；握手消费后，会话的存续权威归 `terminal_sessions` 记录本身（双超时 + 并发上限管生命周期），租约行只剩审计价值。
+- **浏览器 WS 断开/重连**：重连 = 新租约 + 新会话；旧会话按断开时机以 `user`（主动关）或 `agent_offline` 收敛——**无接管**（Phase 5 tmux 式 resume 候选）。
+- **Agent 控制流断开**：终端 stream 随连接死亡 → Helper 检测 EOF 杀 pty → Central 按 `agent_offline` 关会话；无会话内续传。
+- **rootd 重启**：全部会话 stream EOF → agent 逐会话关闭（close_reason=shell_exit + 审计标记 helper_restarted）；无 schema 变化。
+
+**PTY 生命周期与清理**（Helper 侧）：
+
+- 每会话一个 pty；Helper 维护 session_id → pty fd / 子进程 pid 映射，并在 `/run/vesper/rootd-sessions/` 落 pid 记录。
+- 关闭触发（TerminalClose 控制帧 / stream EOF / TTL 回收）→ 对子进程 SIGHUP，10s 宽限未退 → SIGKILL；pty fd 关闭。
+- rootd 正常关机：遍历 live 会话逐个发 EOF；**rootd 启动时清扫孤儿**（读 pid 记录，残留 pty 子进程 kill——防 rootd 崩溃后 shell 孤儿常驻）。
 
 **与任务系统的边界**：终端 = 会话流（无幂等键/无重试/无回滚）；`terminal.open` 在注册表里是 **root 流式 op**（Helper 派生 pty）但**不进任务状态机**；终端的唯一任务化入口是 Phase 4 的"命令录制策略下发"这类配置任务。
 
@@ -233,7 +264,10 @@ GET    /api/v1/tasks  GET /api/v1/tasks/{id}  POST /api/v1/tasks/{id}/cancel
 GET    /api/v1/tasks/{id}/logs
 GET    /api/v1/servers/{id}/docker/containers  ...（Docker 域）
 GET    /api/v1/servers/{id}/files?path=     PUT/DELETE/POST（File 域）
-WS     /api/v1/servers/{id}/terminal        （终端域）
+POST   /api/v1/servers/{id}/terminal/leases （终端租约签发，D5）
+WS     /api/v1/servers/{id}/terminal?lease= （终端字节流）
+GET    /api/v1/terminal/sessions            （在线终端会话列表）
+DELETE /api/v1/terminal/sessions/{id}       （管理员 kill）
 GET    /api/v1/servers/{id}/metrics?range=  （监控域）
 GET    /api/v1/audit  GET /api/v1/alerts  ...
 ```
@@ -263,14 +297,20 @@ frontend/src/
 ### 6.1 状态机（融合 RFC-001 §7 与 1Panel task 引擎）
 
 ```text
-Central 侧:  pending → dispatched → running → succeeded
-                                      │        → failed
-                                      │        → cancelled
-                                      └→ unknown（stream 断/超时）→ 重连 reconcile → 终态
+Central 侧:  pending ──(TTL 过期未派发)──→ expired
+                 │
+                 └→ dispatched ──(TaskAck)──→ accepted? ─→ running → succeeded
+                          │                      │           │    → failed
+                          │(ack rejected /        │           │    → cancelled
+                          │ op 不存在 / 锁拒绝)    │           └→ unknown（stream 断/
+                          ▼                       │                超时）→ reconcile → 终态
+                       rejected ←─────────────────┘
 Agent 侧:   received → journal(persist idempotency) → running
                 steps: [sub1 → sub2 → ...]  每个 {retry, timeout, rollback, ignoreErr}
                 → succeeded | failed(含 rollback 结果) | cancelled
 ```
+
+> **TaskAck 必应答**（§10.3）：每条 dispatched 必有 `accepted`（→ running）或 `rejected`（终态 + reason）；unknown 任务重连后按 journal 差集 reconcile 校正。status 枚举全集 = `pending/dispatched/running/succeeded/failed/cancelled/unknown/rejected/expired`（与 DATABASE_DESIGN §5 tasks.status 一致）。
 
 ### 6.2 关键语义
 
@@ -319,12 +359,23 @@ OUTBOX 用 PG 事务保证"任务入库"与"派发意图"原子；dispatcher 崩
 
 1. **采集协议**：`MetricsBatch{server_id, seq, samples[{metric, labels(json), ts, value}]}` 走控制流上行；单条上限 5000 samples；重传按 `upload_cursor` 位点续传；接收端按 `(server_id, metric, labels_hash, ts)` 唯一索引去重（`ON CONFLICT DO NOTHING`）——重连补报天然幂等。
 2. **数据模型**：指标名点分层级（`cpu.usage`、`mem.used_bytes`、`disk.<mount>.pct`、`net.<nic>.rx_bytes`）；labels 进 jsonb + `labels_hash` 生成列做唯一键；单位进指标名（`_bytes`/`_pct`/`_seconds`）。
-3. **Agent 本地缓冲**：metrics.db 环形（24h 或 50 万行，先到先删）+ `upload_cursor`；断网续传；超保留量的旧数据丢弃（监控可容忍空洞）。
-4. **Central 批量接收**：控制流内 MetricsBatch → 攒批（1k 行或 2s flush）→ PG `COPY` 进分区父表；背压：单 agent 在途 batch ≤ 8。
+3. **Agent 本地缓冲**：metrics.db 环形（**50 万行或 256MB 或 24h，先到先删**，与 DATABASE_DESIGN §8.3 同一限额）+ `upload_cursor`；断网续传；超保留量的旧数据丢弃（监控可容忍空洞）。
+4. **Central 批量接收**：控制流内 MetricsBatch → 攒批（1k 行或 2s flush）→ PG `COPY` 进分区父表；背压：单 agent 在途未确认 batch ≤ 8（agent 侧窗口，超出延后到下一次 flush）。
 5. **保留策略**：raw 48h（日分区，过期 `DETACH/DROP`）——Phase 1 唯一保留行为。
 6. **分区与聚合策略（先定规格后实现）**：raw 按 ts 日分区；rollup 5m 保留 7d、rollup 1h 保留 90d；查询按 range 路由（≤6h raw、≤7d 5m、否则 1h）。**Phase 1 只建 raw 分区表 + 48h 清理作业**；5m rollup 作业 Phase 2 随 Dashboard 曲线上线；1h rollup、p95、进程/容器级指标 Phase 4。
 
-**后置优化（按规模触发，不预支）**：>50 节点或写放大告警时：labels_hash 物化、COPY 调优、rollup 拆独立 worker、极端情况挂 VictoriaMetrics 兼容端点（预留 exposition 开关）。预算锚点：100 节点 × 30s 采样 ≈ 28.8 万行/天（RFC-001 同款算术），PG 单日分区毫无压力——Phase 1 不为性能牺牲协议。
+**后置优化（按规模触发，不预支）**：>50 节点或写放大告警时：labels_hash 物化、COPY 调优、rollup 拆独立 worker、极端情况挂 VictoriaMetrics 兼容端点（预留 exposition 开关）。
+
+**预算口径与容量账**（审查明确——"28.8 万行/天"的算法基础）：
+
+- **口径定义**：1 **指标点**（sample）= 1 个 (metric × labels × ts) 三元组；归一化后 **1 指标点 = 1 DB 行**（labels_hash 物化）。RFC-001 的"100 节点 × 30s ≈ 28.8 万行/天"是**每节点单序列**口径：100 × 2880 采样轮/天 × 1 序列 = 28.8 万行/天。
+- **审查场景：100 台服务器 × 10s 采集 × 每台 20 指标**：
+  - 行数：86400/10 = 8640 轮/天/台 × 20 指标 = **17.28 万行/天/台** → 全网 **1728 万行/天**，均值 ≈ **200 行/s**；
+  - 采集批次：agent 每 60s flush 一次 ≈ 120 samples/批（远低于 5000 上限），全网 ≈ 14.4 万批/天 ≈ 1.7 批/s；
+  - 存储：按 150–250 B/行 → **2.6–4.3 GB/天**；raw 48h 保留 ≈ **5–9 GB**（索引另加 30–50%）；
+  - 写入压力：COPY 200 行/s 对 PG 是零头；单日分区 1728 万行无压力，真正成本在 `(server_id, metric, labels_hash, ts)` 唯一索引——正好落进 >50 节点的优化触发线；
+  - agent 缓冲：17.28 万行/天 × 24h 保留 ≈ 17.3 万行 ≪ 50 万行上限（2.9 倍余量）。
+- **结论**：PG 日分区 + COPY 在 1728 万行/天量级仍从容——Phase 1 不为性能牺牲协议，rollup 与优化按规模后置。
 
 ## 8. 部署形态
 
@@ -332,8 +383,8 @@ OUTBOX 用 PG 事务保证"任务入库"与"派发意图"原子；dispatcher 崩
 |---|---|
 | Central 裸机 | 单二进制 + `/etc/vesper/`（config + pki + master.key）+ systemd；PG 本机或远端 |
 | Central Docker | `deployments/docker/`：compose = central + postgres + caddy(可选)；证书卷持久化 |
-| Agent | 单二进制 + systemd unit（`vesper-agent`，root，`Restart=always`）；安装脚本 `deployments/installer/install-agent.sh`（下载 → 校验签名 → 放置 → enroll） |
-| 升级 | Central：`vesper-central migrate` 先行（备份 DB）；Agent：`vesper-agent upgrade`（下载签名产物 → 校验 → 替换 → 重启 → 新版本 Hello 上报）；分组灰度（Phase 5） |
+| Agent | 单二进制**双模式** + systemd unit×2（`vesper-agent.service` 用户=vesper-agent 低权限 / `vesper-root.service` root Helper；均 `Restart=always`，root unit 带 `RuntimeDirectory=vesper`）；安装脚本 `deployments/installer/install-agent.sh`（下载 → 校验签名 → 放置 → 建用户 → 双 unit → enroll） |
+| 升级 | Central：`vesper-central migrate` 先行（备份 DB）；Agent：`vesper-agent upgrade`（下载签名产物 → 校验 → 替换 → **双 unit 同版本原子替换：rootd 先起、agent 后起**（`helper_version_mismatch` 保护，SECURITY_DESIGN §12.8）→ 新版本 Hello 上报）；分组灰度（Phase 5） |
 
 ## 9. 架构级决策索引
 

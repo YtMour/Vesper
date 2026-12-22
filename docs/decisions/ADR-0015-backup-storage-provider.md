@@ -10,7 +10,7 @@
 
 ## 决策
 
-1. **接口**（Central 侧 `internal/storage`，节点侧同接口经 Helper 执行）：
+1. **接口**（共享 Go 语义；**拓扑**：S3Compatible 与 Central 自备份跑在 Central 侧 `internal/storage`；节点本地备份经 Helper 用 LocalStorage；节点远端备份由节点流向 Central 中转——替代方案 4）：
 
    ```go
    type Provider interface {
@@ -27,7 +27,7 @@
 2. **实现**：
    - `LocalStorage`：根目录 jail（路径穿越防护同 safepath 纪律）+ tmp 文件 + `rename` 原子写 + fsync 语义可配；开发/测试/自托管小场景默认。
    - `S3Compatible`：endpoint/url-style(path)/region/签名版本可配，覆盖 MinIO、Cloudflare R2、Backblaze B2、阿里云 OSS、AWS S3；凭据走 credentials 库（envelope 加密）；**SDK 首选 aws-sdk-go-v2 s3**（官方、维护最稳），minio-go 作备选（许可与依赖面更轻但社区节奏放缓——Phase 4 落地前复核）。
-3. **密钥与配置**：provider 配置（类型/endpoint/bucket/prefix/凭据引用）进 settings/credentials；备份对象 key 规范 `vesper/<scope>/<server>/<backup-id>/...` + MANIFEST（文件清单 + SHA256 + 签名——mini-panel `internal/backup/` 模式）。
+3. **密钥与配置**：provider 配置（类型/endpoint/bucket/prefix/凭据引用）进 settings/credentials；备份对象 key 规范 `vesper/<scope>/<server>/<backup-id>/...` + MANIFEST（文件清单 + SHA256 + 签名——mini-panel `internal/backup/` 模式）。**大文件**：流式 Put + provider 内部 multipart（Capabilities 声明）；恢复走 range-get + MANIFEST SHA256 逐文件校验。
 4. **健康检查**：provider `Stat` 探测 + 定期 `Put` 心跳对象（Phase 4）。
 5. **业务与接口分离**：接口 + LocalStorage Phase 1/2 落地（开发、测试、Dogfood 全用 Local）；S3Compatible + 备份业务（策略/恢复向导/MANIFEST 校验）Phase 4。
 

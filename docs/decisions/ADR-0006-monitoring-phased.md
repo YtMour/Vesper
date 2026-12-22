@@ -16,8 +16,8 @@
 
 1. **采集协议**：`MetricsBatch{server_id, seq, samples[{metric, labels, ts, value}]}`，单条 ≤5000 samples；`upload_cursor` 位点续传；接收端 `(server_id, metric, labels_hash, ts)` 唯一索引 `ON CONFLICT DO NOTHING` 去重——补报天然幂等。
 2. **数据模型**：指标名点分层级 + 单位后缀（`cpu.usage`、`mem.used_bytes`、`disk.<mount>.pct`）；labels jsonb + `labels_hash` 生成列。
-3. **Agent 缓冲**：metrics.db 环形（24h 或 50 万行先到先删）+ 位点；断网续传；超量丢弃（监控容忍空洞）。
-4. **Central 接收**：攒批（1k 行或 2s flush）→ `COPY` 进分区父表；单 agent 在途 batch ≤ 8（背压）。
+3. **Agent 缓冲**：metrics.db 环形（**50 万行或 256MB 或 24h 先到先删**，与 DATABASE_DESIGN §8.3 同额）+ 位点；断网续传；超量丢弃（监控容忍空洞）。
+4. **Central 接收**：攒批（1k 行或 2s flush）→ `COPY` 进分区父表；单 agent 在途未确认 batch ≤ 8（agent 侧窗口背压）。
 5. **保留**：raw 48h，日分区，过期 DETACH/DROP——Phase 1 唯一保留行为。
 6. **分区/聚合规格先定**：raw 日分区；rollup 5m×7d、1h×90d；查询路由规则。**Phase 1 只建 raw 分区表 + 48h 清理作业**。
 
@@ -25,7 +25,7 @@
 
 ## 理由
 
-- 规模算术站在自研这边：28.8 万行/天对 PG 是零头；上 VM/Prometheus 要多养一个组件 + agent 侧拉取模型与"外连"架构别扭。
+- 规模算术站在自研这边：28.8 万行/天对 PG 是零头；上 VM/Prometheus 要多养一个组件 + agent 侧拉取模型与"外连"架构别扭。**口径**（审查明确）：28.8 万 = 100 节点 × 2880 轮/天（30s 采样）× **每节点单序列**；审查场景 100 台 × 10s × 20 指标 = 1728 万行/天 ≈ 200 行/s（2.6–4.3 GB/天），COPY 仍是零头，完整账见 ARCHITECTURE §7.1。
 - 协议先行、存储后置：MetricsBatch 信封与去重键定死之后，底层换存储不动协议（exposition 开关是逃生舱）。
 - 分阶段让 Phase 1 专注基座（任务/传输/审计），监控只欠"能入库能看图"。
 

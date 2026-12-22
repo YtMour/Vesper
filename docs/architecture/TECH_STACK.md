@@ -11,10 +11,10 @@
 | 样式 | Tailwind CSS 4 | ✅ 保留 | mini-panel 用 Tailwind v4 预编译（`internal/web/assets/input.css`），1Panel frontend 挂 `@tailwindcss/postcss`；v4 的 `@theme` CSS 变量正好承载 Vesper Midnight 色板 |
 | 组件库 | shadcn/ui + Radix UI | ✅ 保留 | shadcn 源码进仓库（非 npm 依赖），主题化 = 改 CSS 变量，与 Tailwind 4 天然配套；Radix 提供无头可访问性基座。替代方案：Headless UI——放弃，shadcn 已绑定 Radix |
 | 图标 | Lucide | ✅ 保留 | shadcn 默认图标集 |
-| 路由 | React Router 7（框架模式 vs 库模式：**库模式**） | ✅ 保留 | 运维控制台是重路由 SPA；TanStack Router 是替代项，但 Router 7 库模式足够且资料多。**决策点 D7** |
+| 路由 | React Router 7（框架模式 vs 库模式：**库模式**） | ✅ 保留 | 运维控制台是重路由 SPA；TanStack Router 是替代项，但 Router 7 库模式足够且资料多。已定（ADR-0007） |
 | 服务器状态 | TanStack Query 5 | ✅ 保留 | 轮询/失效/乐观更新是运维面板刚需；配合 SSE 推送做任务进度失效 |
 | UI 状态 | Zustand | ✅ 保留 | 只管主题/侧栏/终端 dock 等；与 Query 分工写进 AGENTS.md |
-| 表单 | React Hook Form + Zod | ✅ 保留 | Zod schema 同时供前端校验与（经 JSON Schema 导出）API 文档；**决策点 D8：是否让 proto 成为唯一契约源**——建议 op 参数校验以 proto 为准，Zod 只做 UI 层 |
+| 表单 | React Hook Form + Zod | ✅ 保留 | Zod schema 同时供前端校验与（经 JSON Schema 导出）API 文档。已定（ADR-0008）：proto 是唯一契约源——op 参数校验以 proto + domain validator 为准，Zod 只做 UI 层 |
 | 图表 | ECharts 6 | ✅ 保留 | 1Panel 同样 echarts 6；指标曲线/仪表盘中庸之选。替代：uPlot（超轻）——监控大屏场景 ECharts 交互更全 |
 | 终端 | xterm.js 6（@xterm/xterm + addon-fit） | ✅ 保留 | 1Panel frontend 同款（`@xterm/xterm ^6.0.0` + addon-fit）；业界标准 |
 | 代码编辑器 | **建议追加：Monaco Editor**（按需加载） | ⚠️ 新增建议 | File Manager 要编辑配置/代码、Compose 要编辑 YAML、Nginx 要编辑 vhost。1Panel 两个都装（monaco + codemirror，`frontend/package.json`），建议 Vesper 只装 Monaco（懒加载 chunk），Codemirror 留给未来轻量场景 |
@@ -28,21 +28,21 @@
 |---|---|---|---|
 | 语言 | Go 1.27+ | ✅ 保留 | 两家参考项目全是 Go；单静态二进制部署 = 运维面板的正确形态（mini-panel README 卖点） |
 | HTTP 框架 | Gin | ✅ 保留（已定） | 1Panel core/agent 双 Gin（`core/go.mod` gin v1.12）；生态最稳。替代：chi（更轻）/Echo——Gin 中间件生态与招人成本占优，**不换** |
-| RPC | gRPC + protobuf（buf 管理） | ✅ 保留（已定） | Central↔Agent 双向流 + mTLS 是 gRPC 主场；1Panel 同场景用 HTTP+socket 反代是因为历史（OSS 只有同机），Vesper 从零做没有理由不拿契约层。**决策点 D1** |
+| RPC | gRPC + protobuf（buf 管理） | ✅ 保留（已定） | Central↔Agent 双向流 + mTLS 是 gRPC 主场；1Panel 同场景用 HTTP+socket 反代是因为历史（OSS 只有同机），Vesper 从零做没有理由不拿契约层。已定（ADR-0001） |
 | gRPC 代码生成 | buf + protoc-gen-go/grpc | ✅ | `scripts/gen-proto.sh` 统一；`api/gen/` 独立 Go module；**buf lint + buf breaking（对比 main）进 CI**（工程规范 §10.2） |
 | Helper 通道 | **gRPC-over-UDS**（`/run/vesper/root.sock`）+ SO_PEERCRED（golang.org/x/sys/ucred） | ✅ | D11 修订（R1）：同二进制双模式（`serve`/`root-serve`），复用 buf 契约白拿 deadline/status/流式；mini-panel 用 JSON over UDS + argv 转换，Vesper 换 gRPC 少一层手搓 |
-| Central ORM | **GORM 1.31 + PostgreSQL driver** | ⚠️ 建议 | 1Panel 全 GORM（core+agent）；迁移用 **golang-migrate**（SQL 文件进仓库）而非 gormigrate（自动建表不可 review）。替代：sqlc（纯 SQL 生成）——更严谨但开发速度慢，单人项目前期 GORM 快；**决策点 D3** |
-| Agent 存储 | SQLite（**modernc.org/sqlite** 纯 Go 驱动）+ 手写 append-only 迁移 | ⚠️ 建议 | mini-panel 用 modernc 保静态编译（`internal/store/store.go` 注释）；1Panel 用 glebarez 也是纯 Go。两者皆 CGO_ENABLED=0 可行，**modernc 社区更大、mini-panel 已验证 30 天监控写入场景**；迁移学 mini-panel 的 append-only 数组 + 学 1Panel 的分库（业务/任务/指标分开） |
+| Central ORM | **GORM 1.31 + PostgreSQL driver** | ⚠️ 建议 | 1Panel 全 GORM（core+agent）；迁移用 **golang-migrate**（SQL 文件进仓库）而非 gormigrate（自动建表不可 review）。替代：sqlc（纯 SQL 生成）——更严谨但开发速度慢，单人项目前期 GORM 快。已定（ADR-0003） |
+| Agent 存储 | SQLite（**modernc.org/sqlite** 纯 Go 驱动）+ 手写 append-only 迁移 | ⚠️ 建议 | mini-panel 用 modernc 保静态编译（`internal/store/store.go` 注释）；1Panel 用 glebarez 也是纯 Go。两者皆 CGO_ENABLED=0 可行，**modernc 社区更大、mini-panel 已验证 30 天监控写入场景**；三库分域（vesper=身份+journal+幂等 / task=任务状态+步骤+日志 / metrics=缓冲+位点，DATABASE_DESIGN §8），迁移学 mini-panel 的 append-only 数组 + 学 1Panel 的分库 |
 | 任务调度 | robfig/cron/v3（计划任务）+ 自研任务引擎 | ✅ | 1Panel agent 同款 cron 库（`agent/cron/`）；任务引擎自研（ARCHITECTURE §6），不引入 Temporal 等重器 |
 | CLI | cobra + viper | ✅ | 1Panel 同款；`vesper`/`vesper-agent` 子命令（enroll/status/upgrade/...） |
-| 日志 | logrus → **建议 slog**（标准库） | ⚠️ 建议 | 两家都用 logrus/sirupsen；Go 1.21+ 标准 slog 零依赖且结构化。建议 Vesper 直接 slog。**决策点 D9** |
+| 日志 | logrus → **建议 slog**（标准库） | ⚠️ 建议 | 两家都用 logrus/sirupsen；Go 1.21+ 标准 slog 零依赖且结构化。建议 Vesper 直接 slog。已定（ADR-0009） |
 | 校验 | protobuf validate（buf plugin）+ 手写 domain 校验 | ✅ | mini-panel 的 Argv 白名单思想：校验在 op 边界做一次、做严 |
 | Docker | `docker/docker` Go SDK（client）+ **Docker Compose CLI v2**（exec） | ✅ 保留（已定） | 1Panel agent 同时用 SDK（`docker/docker v28`）与 compose-go（解析）；Vesper 按要求走 **compose CLI**（`docker compose ...` argv exec），避免 compose-go 追 v2 语义的坑；SDK 管容器/镜像/网络/卷。**D11 修订配套**：`vesper-agent` 用户不进 docker 组（进组 = root 等价），docker/compose ops 全部标记 root 经 Helper 执行 |
 | 指标采集 | gopsutil/v4 | ✅ 保留（已定） | 1Panel agent 同款（`agent/utils/psutil/`）；mini-panel 直接读 /proc 是极简变体。gopsutil 跨发行版稳 |
 | systemd | go-systemd/v22（sd-bus 只读状态）+ `systemctl` argv（操作） | ⚠️ 建议 | 读状态走 dbus/sd-bus 或解析 `systemctl show` JSON；**操作一律 argv exec 不走 shell**。mini-panel 全 argv 路线验证过 |
 | Nginx | 配置文件模板 + `nginx -t` 预检 + reload | ✅ | mini-panel：vhost 手写配置先 `nginx -t` 再 load、失败恢复（README + `internal/vhost/`）——照这个纪律做 |
 | Git | go-git 或 exec git CLI | ⚠️ 建议 exec | 部署场景要的是服务器上真实 git（凭证/credential helper/大仓库）；exec `git` argv，参考 mini-panel 全 argv 纪律。go-git 留给 Central 侧仓库探测（可选） |
-| WebSocket（终端/文件流浏览器侧） | gorilla/websocket 或 coder/websocket | ⚠️ 建议 coder/websocket | mini-panel 用 coder/websocket（维护更活跃）；1Panel 用 gorilla。**决策点 D10**：浏览器↔Central 走 WebSocket，Central↔Agent 走 gRPC stream 桥接 |
+| WebSocket（终端/文件流浏览器侧） | gorilla/websocket 或 coder/websocket | ⚠️ 建议 coder/websocket | mini-panel 用 coder/websocket（维护更活跃）；1Panel 用 gorilla。已定（ADR-0010）：浏览器↔Central 走 WebSocket，Central↔Agent 走 gRPC stream 桥接；P1 落地前复查 gorilla 维护状态 |
 
 ## 3. 数据库
 
@@ -104,7 +104,7 @@ Vesper = AGPL-3.0。直接依赖核对（参考 mini-panel `NOTICE` 的做法，
 | ECharts | Apache-2.0 | ✅ |
 | react 全家桶 | MIT | ✅ |
 | logrus（若用） | MIT + 传递依赖核对 | 建议 slog 免此事 |
-| rclone（Backups 远端） | MIT（云 SDK 传递依赖多） | ⚠️ 大依赖树；备选：只用 S3 兼容（minio/go-sdk 直连），Phase 4 决策 |
+| rclone（Backups 远端） | MIT（云 SDK 传递依赖多） | ⚠️ 大依赖树；已定（ADR-0015）：S3Compatible 实现用 aws-sdk-go-v2 首选 / minio-go 备选；rclone 降为 Phase 5+ 第三实现候选 |
 
 **规则**：AGPL-3.0 项目链接 MIT/BSD/Apache 无问题；**唯一要防的是 GPL 传递依赖**（如某些云 SDK），每次 `go get` 后跑 license 扫描（`go-licenses` 进 CI）。
 

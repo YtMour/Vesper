@@ -59,10 +59,10 @@
 |---|---|
 | 目标 | 告警/备份/计划任务/权限深化，"装完能忘、坏前有声" |
 | 功能清单 | **Alerts**：规则引擎+事件去重+通道（email/Telegram/Webhook）+静默+ack；**Backups**：Central 自备份（PG+pki+config）+节点备份任务（compose/站点/DB/卷 → 本地+S3）+恢复向导+MANIFEST 签名；**Storage Provider 接口落地（D15 修订）**：`LocalStorage` + `S3Compatible` 双实现（接口 Phase 1 已定型）；**Schedules**：cron 计划任务全模块接入；**批量任务**：canary/并发度/stop-on-failure；**权限深化**：server grants UI、自定义角色、API Key 完善、会话管理、终端 run_as 用户映射；**Monitoring 完整**：1h rollup+保留清理+进程/容器级指标；审计检索强化+导出 |
-| 技术依赖 | SMTP、minio/aws S3 SDK（或 rclone——Phase 4 决策）、robfig/cron 深化 |
+| 技术依赖 | SMTP、aws-sdk-go-v2（S3Compatible 实现，ADR-0015；rclone = Phase 5+ 第三实现候选）、robfig/cron 深化 |
 | 交付物 | 告警/备份用户文档 + 灾备演练手册（Central 重建流程） |
 | 验收标准 | ① 拔网线/杀进程/磁盘满三场景告警可达 ② 备份→删库→恢复演练通过（含 S3 目标）③ Central 全丢重建：新 PG + enroll 重连 + inventory 重拉，历史监控/审计按保留策略存续 ④ 100 节点模拟压测：指标写入 p95、rollup 作业时长、dispatcher 吞吐达标 ⑤ 自定义角色+grants 生效 |
-| 主要风险 | 告警风暴（对策：fingerprint 去重+聚合窗口+静默）；恢复演练变成纸面功夫（对策：演练脚本化进 CI nightly）；S3 依赖树膨胀（对策：rclone vs SDK 在 Phase 3 末做 ADR）；rollup 作业与查询路由正确性（对策：对拍测试） |
+| 主要风险 | 告警风暴（对策：fingerprint 去重+聚合窗口+静默）；恢复演练变成纸面功夫（对策：演练脚本化进 CI nightly）；S3 依赖树膨胀（对策：ADR-0015 已定 Provider 接口 + S3 SDK 首选，go-licenses 扫描守门）；rollup 作业与查询路由正确性（对策：对拍测试） |
 
 ## Phase 5 — 打磨与 GA（Polish & GA）
 
