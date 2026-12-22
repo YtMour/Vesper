@@ -85,7 +85,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 | 子项 | 注入 | 结果 | 判定 |
 |---|---|---|---|
 | E1 | agent restart + 窗口 dispatch | journal_seq_synced=10 → 窗口任务 pending→dispatched→succeeded，无重复行 | ✅ |
-| E2 | rootd kill -9（30 发在飞） | stale socket 残留 → 3s 拉起 seq=174 续号 → 31/31 succeeded → orphans=0 → mark 34 行 | ✅（孤儿 intent 逻辑钉死） |
+| E2 | rootd kill -9 ×2 轮 | 第一轮：31/31 零丢失 seq 续号；第二轮 kill @ +0.15s：**真孤儿 intent**（seq=233 intent 落盘/result 无/mark 行缺席）+ 19 发 Unavailable 收敛 + EOF 切流 | ✅ |
 | E3 | central restart + 窗口记录 | 游标续发 + event_id 唯一 | ✅（数字见 phaseE.md） |
 | E4 | tc/iptables 8443 | transport error → backoff → 恢复 connected + 策略三件套不变 | ✅ |
 
