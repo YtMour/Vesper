@@ -47,7 +47,7 @@
 | Central 任务引擎（创建/幂等/派发/状态机/sweeper/journal reconcile/REST tasks） | `23fd013` | 集成 5 测试全绿（含 TestTaskEngineDispatchToResult） |
 | **全链路 E2E**（REST→派发→真 agent 执行→结果落库） | 本块 | 见下 |
 | Metrics 管线（agent 采集环+刷批器+断网续传；central ingest+labels_hash 去重+48h sweep；心跳 Inventory 实值） | `380d9c1` + windows 参数序修复 | 集成 5/5（入库/去重/sweep）；真机冒烟：2s 采样→3s 批次→PG 行，disk.used_pct=91% 实值，8 批无丢 |
-| **rootd Helper**（ADR-0011 P1：rootd 进程 UDS gRPC + SO_PEERCRED 白名单 + canary.whoami + JSONL 审计 gen/seq/32MB 轮转/1MB reserve + agent rootdclient 路由 + audit tailer→RootdAuditBatch；windows 用 passthrough dialer 绕开 drive-colon target 解析） | 本块 | rootd 4 单测（audit 轮转/续写/canary 回环/白名单拒绝/尾递）+ executor 3 单测（root 路由/helper_unavailable 快失败/helper 失败）+ 集成 5/5；真机冒烟：REST→agent→UDS rootd→canary 结果→审计 JSONL→tailer→central `audit_logs`（source_event_id 去重）全链路闭环 |
+| **rootd Helper**（ADR-0011 P1：rootd 进程 UDS gRPC + SO_PEERCRED 白名单 + canary.whoami + JSONL 审计 gen/seq/32MB 轮转/1MB reserve + agent rootdclient 路由 + audit tailer→RootdAuditBatch + 心跳 helper 探针/audit cursor + `rootd.Run` 共享体 + `vesper-agent root-serve` 单二进制双进程 + systemd×3 + install-agent.sh；windows 用 passthrough dialer 绕开 drive-colon target 解析） | `38758cd` `691faca` `e71061c` | rootd 4 单测（audit 轮转/续写/canary 回环/白名单拒绝/尾递）+ executor 3 单测（root 路由/helper_unavailable 快失败/helper 失败）+ 集成 5/5；真机冒烟：REST→agent→UDS rootd→canary 结果→审计 JSONL→tailer→central `audit_logs`（source_event_id 去重）全链路闭环；root-serve 跨进程续写 audit state（seq 12 接续）；心跳 canary 探针 10s TTL |
 
 **全链路 E2E 证据（2026-12-22，Windows 开发机，PG 容器 + 真双进程）**：
 
