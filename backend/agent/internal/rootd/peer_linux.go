@@ -78,10 +78,10 @@ func peerCredOf(conn net.Conn) (*unix.Ucred, bool) {
 	}
 	var uc *unix.Ucred
 	var connErr error
-	raw.Control(func(fd uintptr) {
+	controlErr := raw.Control(func(fd uintptr) {
 		uc, connErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
 	})
-	if connErr != nil || uc == nil {
+	if controlErr != nil || connErr != nil || uc == nil {
 		return nil, false
 	}
 	return uc, true
