@@ -1,0 +1,8 @@
+# ── 第三方上游源码（独立文件夹存放，不纳入本仓库版本管理）──
+# vendor/1panel      <- https://github.com/1panel-dev/1panel
+# vendor/mini-panel  <- https://github.com/marixdev/mini-panel
+/vendor/
+
+# ── 参考项目研究材料（与 vendor/ 配套的本地研究文档，不入版本库）──
+# mini-panel / 1Panel 源码级分析；其余文档内的 vendor 路径引用是证据标注，照常提交
+/docs/architecture/REFERENCE_ANALYSIS.md
