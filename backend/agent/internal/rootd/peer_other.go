@@ -3,10 +3,39 @@
 package rootd
 
 import (
+	"context"
+	"net"
 	"os/user"
 
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 )
+
+// ucredCreds is the non-linux stub of the peer-credentials hook: rootd's
+// server transport stays plain (insecure), no AuthInfo is attached. The
+// linux build swaps in the SO_PEERCRED-carrying variant.
+type ucredCreds struct{}
+
+// ClientHandshake implements credentials.TransportCredentials.
+func (ucredCreds) ClientHandshake(_ context.Context, _ string, conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	return conn, nil, nil
+}
+
+// ServerHandshake implements credentials.TransportCredentials.
+func (ucredCreds) ServerHandshake(conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	return conn, nil, nil
+}
+
+// Info implements credentials.TransportCredentials.
+func (ucredCreds) Info() credentials.ProtocolInfo {
+	return credentials.ProtocolInfo{SecurityProtocol: "vesper-ucred"}
+}
+
+// Clone implements credentials.TransportCredentials.
+func (ucredCreds) Clone() credentials.TransportCredentials { return ucredCreds{} }
+
+// OverrideServerName implements credentials.TransportCredentials.
+func (ucredCreds) OverrideServerName(string) error { return nil }
 
 // PeerUID returns the peer identity on non-linux platforms. SO_PEERCRED is a
 // linux kernel feature; windows/unix-without-ucred fall back to the process
