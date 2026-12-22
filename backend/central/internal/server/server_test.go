@@ -9,7 +9,7 @@ import (
 
 // TestHealthzWithoutDB verifies the liveness probe needs no database.
 func TestHealthzWithoutDB(t *testing.T) {
-	s := New(nil)
+	s := New(nil, nil)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	s.Handler().ServeHTTP(rec, req)
@@ -29,7 +29,7 @@ func TestHealthzWithoutDB(t *testing.T) {
 // TestReadyzNoDBHandle verifies /readyz reports degraded when the db handle
 // is unavailable (nil *gorm.DB -> db.DB() errors, no panic).
 func TestReadyzNoDBHandle(t *testing.T) {
-	s := New(nil)
+	s := New(nil, nil)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
 	s.Handler().ServeHTTP(rec, req)

@@ -1,8 +1,9 @@
 // Command vesper-central is the Vesper control plane server.
 //
-// P1 skeleton: config load + PostgreSQL open/migrate + health surface.
-// gRPC control plane (AgentService/EnrollmentService), REST API and the
-// task dispatcher land with their own commits.
+// P1 skeleton: config + PostgreSQL open/migrate + PKI bootstrap (CA +
+// server leaf) + gRPC enrollment listener + REST health/enrollment routes.
+// AgentService (mTLS control plane), task dispatcher and the full REST API
+// land with their own commits.
 package main
 
 import (
@@ -11,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -19,6 +21,9 @@ import (
 
 	"github.com/vesper/vesper/backend/central/internal/config"
 	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/enrollment"
+	"github.com/vesper/vesper/backend/central/internal/grpcsrv"
+	"github.com/vesper/vesper/backend/central/internal/pki"
 	"github.com/vesper/vesper/backend/central/internal/server"
 )
 
@@ -55,13 +60,42 @@ func run() error {
 		"grpc_addr", cfg.GRPCAddr,
 	)
 
+	// Database.
 	d, err := db.Open(cfg.PGDSN, level)
 	if err != nil {
 		return fmt.Errorf("db: %w", err)
 	}
-	slog.Info("database ready", "migrated_tables", "22")
+	slog.Info("database ready")
 
-	srv := server.New(d)
+	// PKI: CA bootstrap (first boot generates, later boots load) + enrollment.
+	ca, created, err := pki.EnsureCA(cfg.PKIDir)
+	if err != nil {
+		return fmt.Errorf("pki: %w", err)
+	}
+	if created {
+		slog.Info("agent CA generated", "dir", cfg.PKIDir, "fingerprint", pki.Fingerprint(ca.Cert.Raw))
+	}
+	enrollSvc := enrollment.New(d, ca, cfg.EnrollmentTokenTTL, pki.LeafValidity)
+
+	// gRPC: enrollment now; AgentService (mTLS) with the control-plane commit.
+	grpcSrv, err := grpcsrv.New(cfg.PKIDir, ca, enrollSvc)
+	if err != nil {
+		return fmt.Errorf("grpc server: %w", err)
+	}
+	grpcLis, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		return fmt.Errorf("grpc listen: %w", err)
+	}
+	grpcErrCh := make(chan error, 1)
+	go func() {
+		slog.Info("grpc listening", "addr", cfg.GRPCAddr)
+		if err := grpcSrv.Serve(grpcLis); err != nil {
+			grpcErrCh <- fmt.Errorf("grpc serve: %w", err)
+		}
+	}()
+
+	// REST: health + enrollment token creation.
+	srv := server.New(d, enrollSvc)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -77,9 +111,12 @@ func run() error {
 	select {
 	case err := <-errCh:
 		return err
+	case err := <-grpcErrCh:
+		return err
 	case <-ctx.Done():
 		slog.Info("shutting down")
 		srv.Shutdown()
+		grpcSrv.GracefulStop()
 		return nil
 	}
 }
