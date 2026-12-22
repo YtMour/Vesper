@@ -1,0 +1,114 @@
+# DEVELOPMENT_ROADMAP — Phase 0 至 Phase 5 开发路线
+
+> Phase 0 交付物 7/9。**Phase 1 开工前提：用户确认 §7 的关键架构决策。**
+
+## Phase 0 — 研究与规划（本阶段）
+
+| 项 | 内容 |
+|---|---|
+| 目标 | 锁定产品范围、技术栈、架构、数据库方向、安全模型、目录与路线 |
+| 功能清单 | 无业务功能。允许：目录骨架、规划文档、小型实验代码 |
+| 技术依赖 | 无（纯研究） |
+| 交付物 | ① docs/architecture/ 9 份文档 ② README.md + AGENTS.md ③ Monorepo 目录骨架 ④ 本路线 ⑤ 待确认决策清单 |
+| 验收标准 | 两个参考项目分析全部有源码路径支撑；9 份文档齐；不确定项显式标注；用户确认 §7 决策 |
+| 主要风险 | 范围规划过度（对策：MVP 硬切 + 非目标清单）；参考项目结论失真（对策：源码 cite + 待确认标记） |
+
+**Phase 0 内的可选实验**（`tests/integration/` 或 scratch，不进主干）：
+
+1. **proto POC**：buf 生成 + Go 双向流收发（验证 `Connect(stream) returns (stream)` 形态与 mTLS 握手）。
+2. **mTLS enrollment POC**：自签 CA → 签发客户端证书 → Go gRPC mTLS dial（验证 SAN 身份提取）。
+3. **React shell POC**：Vite + Tailwind 4 `@theme` 落 Vesper Midnight 色板 + shadcn 初始化 + 路由骨架。
+4. **PG 写入压测**：100 agent × 30s 采样的 metrics COPY 写入量级验证（rollup 策略输入）。
+
+## Phase 1 — 基座（Foundation）
+
+| 项 | 内容 |
+|---|---|
+| 目标 | **一条端到端垂直切片打通**：浏览器登录 → 添加服务器 → agent enroll → mTLS 长连 → 心跳 → 派发一个无害任务（`sys.info`）→ 任务日志回流 → 审计留痕 |
+| 功能清单 | Monorepo 工程化（go.work/pnpm/CI/lint/no-shell lint）；proto 契约 v1（信封/Hello/Heartbeat/Dispatch/Progress/Result/Enrollment + **root Helper 的 PrivilegedService**）；Central：Gin+REST 骨架、session 认证+CSRF+throttle、RBAC 四角色、servers/enrollments/agents/certificates、任务管线（PG 队列+dispatcher+状态机+unknown/reconcile+**DispatchTask 必应答**）、审计中间件、SSE events、settings、**metrics 批量接收（协议+入库+48h 保留）**；Agent：**双进程骨架（D11 修订）**——`vesper-agent` 低权用户 + root Helper（UDS gRPC + SO_PEERCRED 白名单 + 二次校验 + root 审计 + 串行化）+ systemd×2 + 安装器建 vesper-agent 用户 + helper canary op；transport（重连/退避/journal/reconcile）、executor（步骤机/锁/超时/回滚栈）、registry（首批 ops：`sys.info`、`sys.uptime`、`sys.disk`，全非特权）、metrics 采集环+缓冲、config/enroll CLI；前端：AppLayout+路由+登录+服务器列表+任务中心+审计页；systemd/Docker 部署脚本雏形 |
+| 技术依赖 | Go 1.27、Gin、gRPC+buf、x/sys(ucred)、PG16、GORM+migrate、modernc/sqlite、React19+Vite7+pnpm+TW4+shadcn+Query+Zustand+Router |
+| 交付物 | 可安装的双二进制（agent + rootd 双 unit）+ enroll 一键脚本 + CI（lint/test/build/proto-gen/breaking-check）+ 集成测试（testcontainers + 假 agent + **伪 uid peer 测试**）+ E2E 一条旅程 + docs 更新 |
+| 验收标准 | ① 2 台真机 enroll，杀 Central 重连任务状态正确（unknown→reconcile）② 重复派发同 idempotency_key 不二次执行 ③ revoked 证书拒连 ④ 每个写操作有审计 ⑤ agent idle RSS ≤ 30MB ⑥ enrollment token 重放被拒 ⑦ E2E：登录→加机器→跑任务→看日志→查审计 全绿 ⑧ **主进程以 vesper-agent 用户运行，root canary op 经 Helper UDS 执行，伪 uid 调用被拒，rootd 挂时快速失败降级** ⑨ metrics 批量入库+断网续传+去重 |
+| 主要风险 | 任务状态机与 reconcile 语义复杂（对策：状态机先写测试再写实现，抄 RFC-001 §14 故障矩阵）；proto 契约反复（对策：Phase 0 实验先验证流形态；契约变更走 ADR）；前后端并行节奏（对策：REST 契约先行，前端 mock server 起步）；**双进程编排复杂度（对策：Helper 只做四件事，Phase 1 零业务 root op，canary 走测试）** |
+
+## Phase 2 — 核心运维（Core Ops）→ **MVP 达成**
+
+| 项 | 内容 |
+|---|---|
+| 目标 | Docker/Compose/文件/服务/终端/监控六大模块落地，Dashboard 可用，MVP 验收 |
+| 功能清单 | **Docker**：容器/镜像/网络/卷全操作+日志流+stats；**Compose**：项目 CRUD+up/down/pull+YAML 编辑+版本回退；**Files**：jail 配置+读写+分块传输+权限+Monaco 编辑+回收站(可选)；**Services**：systemd 单元管理+journalctl 日志；**Terminal**：**独立会话模型（D5 修订：租约/idle+absolute 双超时/五路关闭/close_reason/审计，不走任务管线）**+ WS 桥 + **Helper 派生 pty** + 终端 dock；**Monitoring**：采集环+批量上报+PG 入库+**5m rollup**+基础曲线+Dashboard 卡片；**Tasks 深化**：日志流式、取消、批量父任务；**Helper 迁入**：docker/compose/systemd/pty/文件写全部标 root 经 Helper（agent 用户不进 docker 组）；前端：服务器 scope 切换器+六模块页面 |
+| 技术依赖 | docker SDK、compose CLI、creack/pty、gopsutil、coder/websocket、Monaco、xterm.js |
+| 交付物 | MVP 安装包（central+agent+rootd+installer）+ 用户文档初版 + 安全自查（SECURITY_DESIGN §1/§2/§6/§7 逐条过） |
+| 验收标准 | PRODUCT §4 的 MVP 口径：2 台真机完成「接入→部署 compose 应用→改文件→开终端→看监控→查审计」；拔 Central 节点服务照常；重连 reconcile；终端并发 5 会话不串流、idle 到期自动关、kill 有审计；文件上传 1GB 断点续传或明确失败；agent RSS 预算守住；**`vesper-agent` 用户不在 docker 组也能管容器（全走 Helper）**；终端会话关闭原因正确落审计 |
+| 主要风险 | 文件/终端流控与背压（对策：先小文件+64KB 分块，压测后调）；compose CLI 版本差异（对策：检测 `docker compose version` 下限，能力协商）；pty 安全面扩大（对策：租约+独立权限码+审计先行）；模块并行开发冲突（对策：按 §2 模块卡片六切面拆分）；**root op 迁入 Helper 的回归面（对策：executor 透明代理，op 实现不动只改注册表标记，逐域迁移逐域验收）** |
+
+## Phase 3 — 站点与部署（Web & Deploy）
+
+| 项 | 内容 |
+|---|---|
+| 目标 | 网站/证书/Git 部署/数据库四模块，覆盖"从 git push 到线上站点"全链路 |
+| 功能清单 | **Nginx/Websites**：站点 CRUD、vhost 编辑（`nginx -t` 预检+失败恢复）、反代、访问日志；**SSL**：ACME 账号+DNS provider（HTTP-01/DNS-01）、自动续期调度、证书推送给站点、到期预警（先站内横幅）；**Git Deploy**：deployment 配置、webhook、deploy.run 组合任务（pull→build→up→健康检查→回滚）、历史；**Databases**：MySQL/PG/Redis 实例、库/用户、备份任务、远程访问开关 |
+| 技术依赖 | lego（ACME）、DNS provider SDK（Cloudflare 先行）、git CLI、mysqldump/pg_dump/redis-cli |
+| 交付物 | 四模块 + 站点迁移文档 + 证书续期演练脚本 |
+| 验收标准 | ① 新域名 10 分钟出 HTTPS 站点 ② 证书 30 天窗口自动续期且失败有告警(站内) ③ webhook push → 自动部署 → 故意失败 → 一键回滚 ④ 数据库备份可恢复演练通过 ⑤ vhost 写坏被 `nginx -t` 拦住不上线 |
+| 主要风险 | DNS provider 碎片化（对策：先 CF + 通用 RFC2136，其余排期）；ACME 续期边缘情况（对策：lego 成熟度 + 到期双保险告警）；nginx 发行版差异（对策：Debian/Ubuntu 先行，EL 跟进；mini-panel 的钉版本策略参考）；回滚语义（对策：文件级快照先行，不承诺万能回滚） |
+
+## Phase 4 — 可靠性（Reliability）
+
+| 项 | 内容 |
+|---|---|
+| 目标 | 告警/备份/计划任务/权限深化，"装完能忘、坏前有声" |
+| 功能清单 | **Alerts**：规则引擎+事件去重+通道（email/Telegram/Webhook）+静默+ack；**Backups**：Central 自备份（PG+pki+config）+节点备份任务（compose/站点/DB/卷 → 本地+S3）+恢复向导+MANIFEST 签名；**Storage Provider 接口落地（D15 修订）**：`LocalStorage` + `S3Compatible` 双实现（接口 Phase 1 已定型）；**Schedules**：cron 计划任务全模块接入；**批量任务**：canary/并发度/stop-on-failure；**权限深化**：server grants UI、自定义角色、API Key 完善、会话管理、终端 run_as 用户映射；**Monitoring 完整**：1h rollup+保留清理+进程/容器级指标；审计检索强化+导出 |
+| 技术依赖 | SMTP、minio/aws S3 SDK（或 rclone——Phase 4 决策）、robfig/cron 深化 |
+| 交付物 | 告警/备份用户文档 + 灾备演练手册（Central 重建流程） |
+| 验收标准 | ① 拔网线/杀进程/磁盘满三场景告警可达 ② 备份→删库→恢复演练通过（含 S3 目标）③ Central 全丢重建：新 PG + enroll 重连 + inventory 重拉，历史监控/审计按保留策略存续 ④ 100 节点模拟压测：指标写入 p95、rollup 作业时长、dispatcher 吞吐达标 ⑤ 自定义角色+grants 生效 |
+| 主要风险 | 告警风暴（对策：fingerprint 去重+聚合窗口+静默）；恢复演练变成纸面功夫（对策：演练脚本化进 CI nightly）；S3 依赖树膨胀（对策：rclone vs SDK 在 Phase 3 末做 ADR）；rollup 作业与查询路由正确性（对策：对拍测试） |
+
+## Phase 5 — 打磨与 GA（Polish & GA）
+
+| 项 | 内容 |
+|---|---|
+| 目标 | 安全审计、升级体系、体验打磨、1.0 发布 |
+| 功能清单 | **Agent 升级体系**：签名产物、`vesper-agent upgrade`、版本/能力协商完善、分组灰度；**安全**：外部渗透/自审计（SECURITY_DESIGN 全清单）、Passkey、审计哈希链(评估)、re-auth 敏感操作；**体验**：空状态/错误态/移动端响应式、i18n 框架(中英)、onboarding 向导；**工程**：govulncheck/license CI、性能基线回归、文档站；**发布**：签名 release + SHA256SUMS + 安装器体验（curl | sh） |
+| 技术依赖 | cosign/minisign、go-licenses、Playwright E2E 矩阵 |
+| 交付物 | v1.0.0 + 迁移指南 + 安全白皮书（脱敏版）+ Demo 环境 |
+| 验收标准 | ① 升级链路：1.x agent 灰度升级失败可回退 ② 安全自查全过（§8 十二题逐条）③ E2E 矩阵（Chromium/Firefox/WebKit × 桌面/移动）绿 ④ 100 节点 30 天稳定性 soak 通过 ⑤ 文档站齐全 ⑥ 安装→首台服务器在线 < 15 分钟 |
+| 主要风险 | GA 前范围回流（对策：Phase 5 只进 P4 优先级清单）；升级兼容性（对策：协议版本窗口 + capability 协商 + 迁移备份）；单人 QA 带宽（对策：E2E 矩阵 + soak 自动化） |
+
+## 时间估算（单人，供参考不承诺；R1 修订后含双进程增量）
+
+| Phase | 估算 | 备注 |
+|---|---|---|
+| 0 | 1–2 周 | 本文档即主体（R1 修订 + 15 份 ADR 已含在内） |
+| 1 | **5–7 周** | 基座 + 垂直切片 + 双进程骨架（+1–1.5 周），最枯燥也最关键 |
+| 2 | 6–8 周 | 六模块并行度最高 + root op 迁入 Helper |
+| 3 | 5–7 周 | 四模块，外部依赖多 |
+| 4 | 4–6 周 | 告警/备份/压测 |
+| 5 | 4–6 周 | 安全+打磨+发布 |
+| 合计 | **~7–9 个月** | MVP（Phase 2 末）约 **3.5–4.5 个月** |
+
+## 7. 关键架构决策（R1 评审后状态）
+
+> 2026-12-22 评审（R1）：总体方案认可；**D5/D6/D11/D15 按下表修订**，其余 11 项按默认确认。全部落 `docs/decisions/ADR-0001..0015`（状态 Proposed，最终确认后转 Accepted）。
+
+| # | 决策点 | 结论 | 备选（被否） | 影响 |
+|---|---|---|---|---|
+| D1 | Central↔Agent 传输 | **gRPC 双向流 + mTLS，Agent 外连** | WS+JSON 信封（RFC-001 提案路线） | 全局；proto 契约、重连、背压 |
+| D2 | Agent 身份与证书 | **per-agent 客户端证书**，SAN 绑 agent_id，enrollment token→CSR 签发，Central CA 自管 | 共享 token + TLS（弱）；外部 CA | enrollment、吊销、轮换全流程 |
+| D3 | ORM/迁移 | Central **GORM+golang-migrate**；Agent **纯 SQL+append-only 迁移**（三库职责/WAL/限额/损坏恢复见 DATABASE_DESIGN §8） | 全 sqlc；全 GORM | 开发速度 vs 严谨度 |
+| D4 | 文件传输通道 | 小操作走控制流关联，大文件独立 stream 分块 | 全走独立 stream | Agent transport 复杂度 |
+| D5 | 终端链路 + **会话模型**（R1 修订） | 浏览器 WS ↔ Central 桥 ↔ Agent stream；**独立会话实体**：租约(60s 单次)/idle 15min/absolute 4h/五路关闭/close_reason 审计，**不走任务管线**；pty 由 Helper 派生 | Agent 直连；复用任务管线 | 终端模块、权限、审计、DATABASE_DESIGN §5b |
+| D6 | 监控存储（R1 修订） | **自研 PG 分区+三层 rollup，分阶段**：P1 协议+模型+缓冲+接收+48h 保留，P2 rollup 5m+曲线，P4 rollup 完整+容器级指标；预留 Prometheus exposition | VictoriaMetrics/Prometheus 直接上；P1 全量实现 | 部署复杂度 vs 扩展上限；ARCHITECTURE §7.1 |
+| D7 | 前端路由 | React Router 7 **库模式** | TanStack Router | 前端骨架 |
+| D8 | 参数校验源 | **proto 为准**，Zod 仅 UI 层 | Zod 双源 | 契约纪律 |
+| D9 | 日志库 | **slog**（标准库） | logrus（两家参考同款） | 全局依赖 |
+| D10 | WS 库 | coder/websocket | gorilla/websocket（1Panel 同款） | 终端模块 |
+| D11 | Agent 权限模型（R1 修订） | **低权限主进程 + root Helper 双进程**：UDS gRPC + SO_PEERCRED 白名单 + 固定 typed op + Helper 侧二次校验 + root 审计；分阶段迁入（P1 骨架/P2 docker 等/P3 web 域/P4 backup/P5 精细化） | root 单进程 + 注册表（R0 原案）；net/rpc+JSON 通道 | Agent 架构、安装、安全叙事、Phase 1 工时 |
+| D12 | Go 工程形态 | **go.work 聚合三 module**（central/agent/api-gen），统一 go+toolchain 版本 | 单 module 多 cmd | 依赖边界 |
+| D13 | MVP 切面 | Phase 1+2 = MVP（Docker/Compose/Files/Services/Terminal/Monitoring/Dashboard） | 更小（砍 Terminal）或更大（+Nginx 基础） | 首版交付时间 |
+| D14 | 数据库 id | **UUIDv7** 全表统一（PG+SQLite），proto 以 string 传输 | bigint 序列 | 全表主键风格 |
+| D15 | 备份远端（R1 修订） | **Storage Provider 接口先行**（`Put/Get/List/Delete/Stat`+能力探测），实现 `LocalStorage` + `S3Compatible`（S3 SDK 首选）；接口 P1 定型、Local P2、S3+业务 P4 | rclone 全量（mini-panel 路线）；直接写死 S3 | 依赖树、可测试性、ADR-0015 |
+
+**配套工程规范**（R1 补充，落 ARCHITECTURE §10 + AGENTS.md）：proto 唯一契约源 + Buf breaking check 进 CI；断线恢复三件套（DispatchTask 必应答 / journal reconcile / 幂等执行，at-least-once + effective exactly-once）；UUIDv7；三 module Go 版本统一 + check-versions.sh；vendor 只读铁律。
+
+ADR 全部确认 → Phase 1 开工。
