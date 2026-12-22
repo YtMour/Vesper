@@ -16,12 +16,12 @@
 | A 部署前检查 | ✅ | CI 四流水线首次全绿（run 7 起）；MSYS 路径审计收口最后的 lint 盲区 |
 | B 真实部署 | ✅ | fresh install → compose → systemd → UDS → enroll → 浏览器登录全链 |
 | C 权限安全 | ✅ 37/38 格 real-linux | SO_PEERCRED 三层防御（文件层/peer 层/op 层）；nobody 穿透 666 socket 打到 peer_denied |
-| D 任务审计 | ✅ | intent→mark 行→result 同 op_id + ts 夹缝（correlation_id 键链 726dd41 落，实弹待补）；幂等重放零副作用 |
-| E 故障恢复 | ✅ | E1 窗口内任务 reconcile；E2 kill -9 → 3s 拉起 → 31/31 零丢失；E3 游标续发 |
+| D 任务审计 | ✅ | intent→mark 行→result 同 op_id + ts 夹缝；**session_id 链实弹**（E0b：intent/result 同带 `session_id=phaseE-session`）；幂等重放零副作用 |
+| E 故障恢复 | ✅ | E1 窗口任务 reconcile；E2 kill -9 ×2 轮（31/31 零丢失 + **真孤儿 intent**）；E3 游标续发（**抓出 22P02 批灭 bug**，e667423 修）；E4 iptables DROP → 三件套不变 |
 | F 容量并发 | ✅ | **物理预分配 VPS 实锤**（1048576 字节全零文件）；200 goroutine 恰好 9 胜；50 并发检查点 |
 | G 资源稳定 | ✅ | 五状态采样（`.ops/g-phase.sh`），agent RSS 基线 ~24MB（phase B/C 会话观察，raw capture 未留存） |
 
-**验收期修复 7 个 commit**（b85b4dc → 726dd41），**follow-up markers 8 项**入 roadmap §8.3。
+**验收期修复 9 个 commit**（b85b4dc → e667423），**follow-up markers 8 项**入 roadmap §8.3。
 
 ## 1. A — 部署前检查
 
@@ -62,7 +62,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 | C1 agent 隔离 | uid 997 零 caps + 数据根隔离 + rootd 写路径白名单 + 降级 helper_unavailable | ✅ 7/7 |
 | C2 SO_PEERCRED | R1×7 + R2×7 + R2b×2 = 16 格；**三层防御**：文件层（nobody EACCES 无 audit）→ peer 层（peer_uid_denied + mark 不动）→ op 层（op_not_found + audit） | ✅ 16/16 |
 | C3 UDS 权限 | 660/750 双视角 + tmpfiles + stale socket + 重启存活 + RuntimeDirectory 坑 | ✅ 7/7 |
-| C4 证书 | enroll/replay/binding/revoked/invalid/reconnect 7 格 real-linux + expiry 模拟；**UPDATE 0 教训**（superseded ≠ issued）→ 726dd41 revoke REST | ✅ 7/8 |
+| C4 证书 | enroll/replay/binding/revoked/invalid/reconnect 7 格 real-linux + expiry 模拟；**UPDATE 0 教训**（superseded ≠ issued）→ 726dd41 revoke REST；**C4b REST 撤销三跳实弹**（revoked → hello cert_revoked 1.09s → DB flip 恢复）+ **R3 raw-params 实弹**（param_invalid exit=2） | ✅ 8/9 + 1 模拟 |
 | 合计 | **37 real-linux + 1 simulated** | |
 
 ## 4. D — 任务审计（canary.mark 全链）
@@ -86,8 +86,8 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 |---|---|---|---|
 | E1 | agent restart + 窗口 dispatch | journal_seq_synced=10 → 窗口任务 pending→dispatched→succeeded，无重复行 | ✅ |
 | E2 | rootd kill -9 ×2 轮 | 第一轮：31/31 零丢失 seq 续号；第二轮 kill @ +0.15s：**真孤儿 intent**（seq=233 intent 落盘/result 无/mark 行缺席）+ 19 发 Unavailable 收敛 + EOF 切流 | ✅ |
-| E3 | central restart + 窗口记录 | 游标续发 + event_id 唯一 | ✅（数字见 phaseE.md） |
-| E4 | tc/iptables 8443 | transport error → backoff → 恢复 connected + 策略三件套不变 | ✅ |
+| E3 | central restart（10.7s 窗）+ 窗口 2 marks | 游标续发 records=8 + dedup 145\|145\|145 + seq_synced=116；**抓出 22P02**：raw wire params 进 jsonb 列 → 整批 8 条陪葬（ack 照发）→ e667423 wrap + 逐条兜底 | ✅ |
+| E4 | iptables DROP 8443（12s 窗） | 撤除 → connected（backoff 自恢复）+ **三件套前后逐字不变**（750/660/白名单）+ 双身份 probe ok | ✅ |
 
 ## 6. F — 容量并发
 
@@ -125,6 +125,8 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 | ae8a7f5 | agent opreg 补 canary.mark | D0 blocker |
 | f2ed8e9 | 物理预分配 + F2/F3 套件 | F1/F3 + 测试挂起诊断 |
 | 726dd41 | revoke REST + session_id 链 + raw-params | C/D open issues ①④⑥ |
+| ef8bfb3 | rootd standalone 入口读 admission quota | report review #15（F2 64KB 盘静默失效） |
+| e667423 | central jsonb params wrap + 逐条兜底 | **E3 实弹抓出**（22P02 整批陪葬 8 条） |
 
 ## 9. Follow-up markers（→ roadmap §8.3）
 
@@ -141,10 +143,10 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 
 | 边界 | 自查 |
 |---|---|
-| 已签署 ADR 不改 | 7 个修复全是实现层（锁语义/权限位/注册表/REST 端点/字段传导）；ADR-0011 §125 物理预分配是**实现 ADR 原文**；无 signed-ADR 改动 |
+| 已签署 ADR 不改 | 9 个修复全是实现层（锁语义/权限位/注册表/REST 端点/字段传导/quota flag/jsonb wrap）；ADR-0011 §125 物理预分配是**实现 ADR 原文**；无 signed-ADR 改动 |
 | 无 scope creep | canary.mark 是验收工具 op（D 链金标准）；revoke REST 是 C4.4 手法产品化；F3 锁语义**钉死而非重写**（测试记录现状） |
 | 测试代码不进生产 | 全部 `*_test.go` 同包；peerprobe 是 `cmd/` 验收 CLI（与 vesper-agent 同列，不算生产路径） |
-| 每个修复有 commit | §8 七连 + evidence commits（f450d1e/9291462/66652f9/a1cee51） |
+| 每个修复有 commit | §8 九连 + evidence commits（f450d1e/9291462/66652f9/a1cee51/f26615c） |
 
 ## 11. 最终判定
 
@@ -153,7 +155,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 - 37+ 格安全矩阵 real-linux，1 格逻辑模拟（C4.6 expiry，marker #3）
 - 0 个 needs-second-server（跨机留给 Phase 2）
 - CI 四流水线连续绿（run 7→12）
-- 7 修复全提交，8 markers 入 roadmap
+- 9 修复全提交，8 markers 入 roadmap
 - Phase 2 入口条件满足（roadmap §8.4）
 
-> 待填：E3/E4/F2/F3 VPS 实弹数字（agent-1 phaseE.md/phaseF.md）+ G 五状态数据表（phaseG）。
+> 待填：F2/F3 VPS 实弹数字（agent-1 phaseF.md）+ G 五状态数据表（phaseG）+ E3 8 条回填执行与否（phaseE.md）。
