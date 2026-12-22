@@ -1,0 +1,48 @@
+# Vesper Central + PostgreSQL (deploy skeleton, Phase 1).
+#
+#   docker compose -f deploy/docker/docker-compose.yml up -d
+#
+# First boot seeds the builtin roles + bootstrap admin
+# (VESPER_ADMIN_NAME / VESPER_ADMIN_PASSWORD — change the default).
+name: vesper
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vesper
+      POSTGRES_PASSWORD: ${VESPER_PG_PASSWORD:-vesper}
+      POSTGRES_DB: vesper
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vesper -d vesper"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  central:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.central
+    environment:
+      VESPER_PG_DSN: postgres://vesper:${VESPER_PG_PASSWORD:-vesper}@postgres:5432/vesper?sslmode=disable
+      VESPER_PKI_DIR: /var/lib/vesper/pki
+      VESPER_REST_ADDR: ":8080"
+      VESPER_GRPC_ADDR: ":8443"
+      VESPER_ADMIN_NAME: ${VESPER_ADMIN_NAME:-admin}
+      VESPER_ADMIN_PASSWORD: ${VESPER_ADMIN_PASSWORD:-admin}
+    ports:
+      - "8080:8080" # REST (+ SSE)
+      - "8443:8443" # gRPC (agent enrollment + control plane)
+    volumes:
+      - centraldata:/var/lib/vesper
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  centraldata:
