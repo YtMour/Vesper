@@ -48,7 +48,7 @@ Vesper/
 │   │   │   ├── servers/          # 服务器/agent/证书/enrollment 生命周期
 │   │   │   ├── events/           # SSE hub
 │   │   │   ├── bridge/           # REST ↔ gRPC 桥（API 调用 → DispatchTask → 结果/进度）
-│   │   │   ├── storage/          # S3 兼容备份目标
+│   │   │   ├── storage/          # Storage Provider（接口 + Local/S3 实现）与备份目标（ADR-0015）
 │   │   │   ├── repo/             # GORM repo（接口隔离，可逐包迁 sqlc）
 │   │   │   ├── model/            # GORM 模型
 │   │   │   ├── config/           # viper 配置 + ldflags 版本
@@ -128,8 +128,9 @@ Vesper/
 │   └── fixtures/                 # 测试用 compose 文件、证书、样例数据
 │
 ├── docs/
-│   ├── architecture/             # ★ 本次 9 份规划文档
-│   ├── decisions/                # ADR-NNNN-*.md（D1–D15 确认后落盘）
+│   ├── architecture/             # ★ 本次 9 份规划文档（REFERENCE_ANALYSIS.md 为本地研究材料，gitignored）
+│   ├── decisions/                # ADR-0001..0015（Proposed，待签核）+ 索引 README
+│   ├── reviews/                  # 阶段一致性审查报告（PHASE0-CONSISTENCY-REVIEW.md）
 │   └── dev/                      # 开发笔记、运行手册（Phase 1 起）
 │
 └── vendor/                       # ★ 只读参考（gitignored）
