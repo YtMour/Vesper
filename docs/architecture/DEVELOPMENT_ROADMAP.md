@@ -209,7 +209,7 @@ ADR 全部确认 → Phase 1 开工。
 | 7 | E4 netns+veth 变体（tc/iptables 已覆盖） | E 任务书 |
 | 8 | 终端 orphan PTY 回填（P1 lanes_unsupported，PTY 是 P2 Helper 派生） | E2 |
 | 9 | E3 窗口 8 条回填（游标回拨 seq 274 → tailer 重发 → ON CONFLICT 吸重复；rootd 本地 JSONL 可查） | E3 22P02 |
-| 10 | E4 transport error 日志捕获窗（恢复以 REST connected + 三件套为证；断流日志滚过未截） | E4 |
+| 10 | ~~E4 transport error 日志捕获窗~~ **E4b 40s 分区闭合**（stream error → backoff 1s→2s → metrics retry → 0.6s 重连） | E4/E4b |
 
 ### 8.4 Phase 2 入口条件
 
