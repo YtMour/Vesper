@@ -36,6 +36,24 @@ func TestReserveWriter_Creation(t *testing.T) {
 	if fi.Mode().Perm() != 0o600 {
 		t.Errorf("events.jsonl mode = %o, want 600", fi.Mode().Perm())
 	}
+
+	// A setgid audit dir (2750, the production layout) leaks the setgid bit
+	// into fresh subdirs — .reserve must end up exactly 0700.
+	if err := os.Chmod(dir, 0o2750); err != nil {
+		t.Fatal(err)
+	}
+	r2, err := NewReserveWriter(dir, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r2.Close()
+	dfi2, err := os.Stat(filepath.Join(dir, ".reserve"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dfi2.Mode()&os.ModeSetgid != 0 {
+		t.Errorf("reserve dir inherited setgid (mode %v)", dfi2.Mode())
+	}
 }
 
 func TestReserveWriter_AppendCritical_QuotaEnforced(t *testing.T) {
