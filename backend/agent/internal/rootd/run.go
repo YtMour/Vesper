@@ -65,7 +65,10 @@ func Run(ctx context.Context, cfg RunConfig) error {
 		slog.Warn("sock chmod", "error", err)
 	}
 
-	grpcSrv := grpc.NewServer()
+	// ucredCreds carries the kernel peer identity (SO_PEERCRED on linux)
+	// into peer.Peer.AuthInfo — the whitelist check in Invoke reads it
+	// from there. Non-linux: plain insecure transport, no AuthInfo.
+	grpcSrv := grpc.NewServer(grpc.Creds(ucredCreds{}))
 	vespercv1.RegisterPrivilegedServiceServer(grpcSrv, srv)
 
 	gen, seq := audit.Cursor()
