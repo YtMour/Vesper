@@ -1,0 +1,116 @@
+# Vesper CI (AGENTS.md §3): version gate + lint/vet/fmt + tests,
+# buf lint + breaking vs main, frontend build, E2E journey.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read # buf breaking
+
+jobs:
+  backend:
+    name: backend (lint + vet + test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          cache-dependency-path: |
+            backend/central/go.sum
+            backend/agent/go.sum
+            api/gen/go.sum
+
+      - name: Version gate (ADR-0012 §4)
+        run: ./scripts/check-versions.sh
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l backend api | grep . || true)
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt needed:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: go vet
+        run: |
+          for m in api/gen backend/central backend/agent; do
+            (cd "$m" && go vet ./...) || exit 1
+          done
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.6
+          working-directory: backend/central
+          args: --timeout 5m
+      - name: golangci-lint (agent)
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.6
+          working-directory: backend/agent
+          args: --timeout 5m
+
+      - name: Tests
+        run: |
+          (cd backend/central && go test ./...)
+          (cd backend/agent && go test ./...)
+
+  proto:
+    name: proto (buf lint + breaking)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # buf breaking compares against main
+
+      - uses: bufbuild/setup-buf-action@v2
+
+      - name: buf lint
+        run: buf lint api/proto
+
+      - name: buf breaking
+        run: buf breaking api/proto --against '.git#branch=main'
+
+  frontend:
+    name: frontend (build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install + build
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+  e2e:
+    name: e2e journey
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          cache-dependency-path: |
+            backend/central/go.sum
+            backend/agent/go.sum
+
+      - name: E2E journey (enroll -> mTLS -> dispatch -> result -> audit)
+        run: ./scripts/e2e-journey.sh

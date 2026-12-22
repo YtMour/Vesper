@@ -1,0 +1,20 @@
+# golangci-lint v2 config (AGENTS.md §3: golangci-lint + go vet + gofmt).
+version: "2"
+
+linters:
+  enable:
+    - errorlint # %w wrapping discipline (AGENTS.md §3)
+  settings:
+    errorlint:
+      errorf: true
+      asserts: false
+
+formatters:
+  enable:
+    - gofmt
+
+issues:
+  exclude-dirs:
+    - vendor # read-only reference projects (AGENTS.md §2)
+  exclude-files:
+    - ".*\\.pb\\.go$" # api/gen is generated (scripts/gen-proto.sh)
