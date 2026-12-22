@@ -1,6 +1,6 @@
 # ADR-0015 — 备份远端：Storage Provider 接口先行（Local + S3Compatible）
 
-- **状态**：Proposed（**R1 修订 + DP-3 决议**：接口先行 + key 即对象 ID + openat2/dirfd 内核 jail，2026-12-22，待最终签署）
+- **状态**：Accepted（**R1 修订 + DP-3 决议**：接口先行 + key 即对象 ID + openat2/dirfd 内核 jail，2026-12-22，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：MODULE_DESIGN.md M14、TECH_STACK.md §5、DEVELOPMENT_ROADMAP.md Phase 4
 

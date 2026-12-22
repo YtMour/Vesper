@@ -1,6 +1,6 @@
 # ADR-0014 — 主键策略：全表 UUIDv7
 
-- **状态**：Proposed（R1 评审确认，待最终签署）
+- **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：DATABASE_DESIGN.md §10、ARCHITECTURE.md §10.4、AGENTS.md §3
 

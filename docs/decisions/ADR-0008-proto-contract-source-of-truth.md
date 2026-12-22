@@ -1,6 +1,6 @@
 # ADR-0008 — Protobuf 作为参数校验与契约的唯一真源
 
-- **状态**：Proposed（R1 评审确认 + 工程规范 §6 强化，待最终签署）
+- **状态**：Accepted（R1 评审确认 + 工程规范 §6 强化，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：TECH_STACK.md §1/§2、ARCHITECTURE.md §10.1/§10.2、AGENTS.md §3
 

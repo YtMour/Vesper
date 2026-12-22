@@ -1,6 +1,6 @@
 # ADR-0006 — 监控：自研 PG 分区 + 三层 rollup，分阶段实施
 
-- **状态**：Proposed（**R1 修订**：Phase 1 收缩为协议/骨架，优化后置，待最终签署）
+- **状态**：Accepted（**R1 修订**：Phase 1 收缩为协议/骨架，优化后置，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：ARCHITECTURE.md §7.1、DATABASE_DESIGN.md §6、MODULE_DESIGN.md M12
 

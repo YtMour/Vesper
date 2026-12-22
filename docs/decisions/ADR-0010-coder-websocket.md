@@ -1,6 +1,6 @@
 # ADR-0010 — 浏览器侧 WebSocket 库：coder/websocket
 
-- **状态**：Proposed（R1 评审确认，待最终签署）
+- **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：TECH_STACK.md §2、ADR-0005（终端链路）
 

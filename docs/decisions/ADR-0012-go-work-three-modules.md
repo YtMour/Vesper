@@ -1,6 +1,6 @@
 # ADR-0012 — Go 工程形态：go.work 聚合三 module
 
-- **状态**：Proposed（R1 评审确认 + 版本统一规范，待最终签署）
+- **状态**：Accepted（R1 评审确认 + 版本统一规范，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：TECH_STACK.md §7、DIRECTORY_STRUCTURE.md §2、AGENTS.md §2/§3
 

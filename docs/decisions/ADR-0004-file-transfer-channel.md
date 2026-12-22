@@ -1,6 +1,6 @@
 # ADR-0004 — 文件传输通道：控制流关联（小操作）+ 独立分块 stream（大文件）
 
-- **状态**：Proposed（R1 评审确认，待最终签署）
+- **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：ARCHITECTURE.md §3.3、MODULE_DESIGN.md M7、SECURITY_DESIGN.md §7
 
