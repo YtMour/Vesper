@@ -161,6 +161,10 @@ func main() {
 			Name: "canary.whoami", ParamsProto: &vespercv1.CanaryWhoamiRequest{},
 			ResultProto: &vespercv1.CanaryWhoamiResponse{}, Risk: "read", Privilege: "root",
 		})
+		_ = opreg.Register(&opregistry.Spec{
+			Name: "canary.mark", ParamsProto: &vespercv1.CanaryMarkRequest{},
+			ResultProto: &vespercv1.CanaryMarkResponse{}, Risk: "destructive", Privilege: "root",
+		})
 		rootdCli := rootdclient.New(cfg.RootdSock)
 		ex.SetRootd(rootdCli)
 		tailer := rootd.NewAuditTailer(cfg.RootdAuditDir, stores, sender, 5*time.Second)
