@@ -62,6 +62,12 @@ func NewReserveWriter(auditDir string, quota int64) (*ReserveWriter, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	// The audit dir is setgid (2750) so the tailer reads new generations
+	// with the agent group; a fresh subdirectory inherits the setgid bit —
+	// clear it so .reserve is exactly 0700 root-owned (ADR-0011 §121).
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, err
+	}
 	r := &ReserveWriter{dir: dir, quota: quota}
 	r.path = filepath.Join(dir, "events.jsonl")
 	r.cursorPath = filepath.Join(dir, "cursor")
