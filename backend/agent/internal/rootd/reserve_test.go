@@ -184,3 +184,63 @@ func TestReserveWriter_NormalRecordsDontTouch(t *testing.T) {
 		t.Error("trail usage = 0")
 	}
 }
+
+// F1: physical preallocation — events.jsonl is capped at the reserve quota
+// at creation (ftruncate, ADR-0011 §125), so the reserve bytes physically
+// exist from first boot and survive a full audit disk.
+func TestReserveWriter_PhysicalPreallocation(t *testing.T) {
+	dir := t.TempDir()
+	r, err := NewReserveWriter(dir, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	fi, err := os.Stat(filepath.Join(dir, ".reserve", "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() != 4096 {
+		t.Errorf("reserve file size = %d, want 4096 (physical preallocation)", fi.Size())
+	}
+	if r.Stats().Written != 0 {
+		t.Errorf("written = %d on a fresh reserve, want 0", r.Stats().Written)
+	}
+}
+
+// Restart over the preallocated file: the data watermark is the last
+// complete JSONL line, never the file size — otherwise every restart would
+// report the reserve as full.
+func TestReserveWriter_RestartOverPreallocatedTail(t *testing.T) {
+	dir := t.TempDir()
+	r, err := NewReserveWriter(dir, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &vespercv1.RootdAuditRecord{Op: ReserveEventTruncated, Result: "intent"}
+	if err := r.AppendCritical(rec); err != nil {
+		t.Fatal(err)
+	}
+	w1 := r.Stats().Written
+	r.Close()
+
+	r2, err := NewReserveWriter(dir, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r2.Close()
+	if got := r2.Stats().Written; got != w1 {
+		t.Errorf("restart written = %d, want %d (last complete line, not file size)", got, w1)
+	}
+	// Append still works after restart: the zero-padding tail is reserved
+	// space, not written data (no false exhaustion).
+	if err := r2.AppendCritical(&vespercv1.RootdAuditRecord{Op: ReserveEventRecovered, Result: "result"}); err != nil {
+		t.Errorf("append after restart: %v", err)
+	}
+	fi, err := os.Stat(filepath.Join(dir, ".reserve", "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() != 1024 {
+		t.Errorf("file size = %d, want 1024 (capped by ftruncate)", fi.Size())
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -72,22 +73,51 @@ func NewReserveWriter(auditDir string, quota int64) (*ReserveWriter, error) {
 	r.path = filepath.Join(dir, "events.jsonl")
 	r.cursorPath = filepath.Join(dir, "cursor")
 
-	f, err := os.OpenFile(r.path, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
+	f, err := os.OpenFile(r.path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
 		return nil, err
+	}
+	if errors.Is(err, fs.ErrExist) {
+		// Restart: the reserve already exists; reopen without EXCL.
+		f, err = os.OpenFile(r.path, os.O_RDWR, 0)
+		if err != nil {
+			return nil, err
+		}
 	}
 	r.file = f
-	st, err := f.Stat()
-	if err != nil {
+	// Physical preallocation (ADR-0011 §125): ftruncate caps events.jsonl at
+	// the reserve quota, so the reserve bytes physically exist from first
+	// boot — the whole point of the reserve is that critical events can still
+	// be written when the audit disk is full. Idempotent across restarts.
+	if err := f.Truncate(quota); err != nil {
 		return nil, err
 	}
-	r.written = st.Size()
+	// Data watermark = end of the last complete JSONL line. The file is now
+	// always `quota` bytes; the preallocated tail is zero padding, so file
+	// size no longer tells how much data was written.
+	r.written = r.dataWatermark()
 	r.cursor = r.loadCursor()
 	if r.cursor > r.written {
 		// Corrupt watermark: re-read from the head.
 		r.cursor = 0
 	}
 	return r, nil
+}
+
+// dataWatermark returns the offset just past the last '\n' in events.jsonl
+// (complete-lines-only discipline, ADR-0011 corruption recovery). The
+// zero-padding tail after the watermark is reserved space, not data.
+func (r *ReserveWriter) dataWatermark() int64 {
+	b, err := os.ReadFile(r.path)
+	if err != nil {
+		return 0
+	}
+	for i := len(b) - 1; i >= 0; i-- {
+		if b[i] == '\n' {
+			return int64(i + 1)
+		}
+	}
+	return 0
 }
 
 func (r *ReserveWriter) loadCursor() int64 {
