@@ -104,7 +104,8 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 | status | pending / active / closing / closed / denied |
 | run_as | pty 运行用户（默认 root——由 Helper 派生；Phase 4 映射系统用户） |
 | opened_at、last_activity_at、expires_at | idle 15min / absolute 4h 双超时的计算依据 |
-| close_reason | user / idle / max_age / shell_exit / admin_killed / agent_offline / denied |
+| close_reason | user / idle / max_age / shell_exit / admin_killed / agent_offline（**denied 不在此**——它是 status=denied + 独立审计事件 `terminal.session.denied`，ADR-0005 规格补充） |
+| deny_reason | lease_expired / lease_replayed / lease_consumed / origin_mismatch / perm_denied / grant_denied / rate_limited（status=denied 时落库） |
 | closed_by | user:id / admin kill 操作者（系统关闭为 null） |
 | bytes_up、bytes_down | 字节计数（审计与异常检测） |
 | cols、rows、capture_enabled | 终端尺寸；命令级录制开关（Phase 4） |
@@ -137,7 +138,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 ## 7. 审计与设置
 
 ### audit_logs
-- id（uuid v7，D14 全表统一）、ts、**actor**：{type: user/api_key/agent/system, id, name}、actor_ip、source（web/api/cron/agent）、server_id?、action（op 名或 `container.restart` 风格）、target jsonb（资源 id/路径）、**params_redacted jsonb**、result（success/denied/error）、error?、duration_ms、correlation_id（= task correlation）、prev_hash/hash（**可选哈希链**，防篡改，Phase 5 评估）。
+- id（uuid v7，D14 全表统一）、ts、**actor**：{type: user/api_key/agent/system, id, name}、actor_ip、source（web/api/cron/agent/agent_rootd）、server_id?、action（op 名或 `container.restart` 风格）、target jsonb（资源 id/路径）、**params_redacted jsonb**、result（success/denied/error）、error?、duration_ms、correlation_id（= task correlation）、**source_event_id**（agent_rootd 来源的去重键，部分唯一索引——ADR-0011 审计管道）、prev_hash/hash（**可选哈希链**，防篡改，Phase 5 评估）。
 - 按月分区；保留策略可配（默认 180d 热 + 导出归档）。
 
 ### settings

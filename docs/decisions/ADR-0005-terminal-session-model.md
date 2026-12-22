@@ -53,3 +53,35 @@
 - **Phase 2**：租约 + 会话实体 + WS 桥 + Helper pty 派生 + 双超时 + 五路关闭 + 全量审计 + dock。
 - **Phase 4**：run_as 用户映射、命令级录制开关、会话管理 UI（在线会话列表 + kill）。
 - **Phase 5**：会话 resume（tmux 式）评估、录屏回放。
+
+---
+
+## 规格补充（Owner 签署准备，2026-12-22）
+
+### 时间模型：三层互不重叠
+
+| 层 | 名称 | 默认 | 作用域 | 到期行为 |
+|---|---|---|---|---|
+| L1 | **Lease TTL** | 60s | 租约签发 → WS 握手消费 | 未消费即失效（denied 审计）；**消费后只剩审计价值** |
+| L2 | **Disconnect Grace** | 见 DP-1 | WS/stream 断开 → 会话收敛 | 0 = 立即关；>0 = 宽限窗（DP-1 待 owner 定） |
+| L3 | **Session Lifetime** | idle 15min / absolute 4h | active → 收割 | idle / max_age 关闭 |
+
+**无续期为什么不杀死正常会话**：租约是 L1 的一次性引导凭证——t=0 握手时原子消费，此后会话的存续权威完全来自 `terminal_sessions` 行（L3 双超时从握手激活那一刻起算）+ 活着的 WS/gRPC stream。租约在会话生命周期内**不再被引用**，不存在"60 秒后租约到期把会话带走"的路径。唯一需要"续"的场景是 L2 > 0 的宽限重挂（DP-1 选项 B），届时续的是会话重挂，不是租约本身。
+
+- idle 计时器只被**客户端 → pty 的输入字节**刷新（resize/信号/心跳控制帧不算活动）。
+- absolute 从 active 起算，收割时 close_reason=max_age，不受输入刷新。
+
+### 五种关闭原因 + denied 独立审计事件
+
+close_reason 枚举（**6 值，5 路**）：`user`（① 客户端主动：WS 断/用户点关）、`idle` / `max_age`（② 超时双计时）、`shell_exit`（③ Helper EOF；rootd 重启附加 helper_restarted 标记）、`admin_killed`（④ 管理员 kill）、`agent_offline`（⑤ agent 离线）。
+
+**denied 不是 close_reason**：它是会话开启前的拒绝——`terminal_sessions.status = denied`（没有关闭过程）+ **独立审计事件** `terminal.session.denied`，携带 `deny_reason` ∈ {`lease_expired`, `lease_replayed`, `lease_consumed`, `origin_mismatch`, `perm_denied`, `grant_denied`, `rate_limited`}。同表同审计流，correlation_id 串联（租约签发与拒绝共享同一 correlation）。
+
+### DP-1：Disconnect Grace Period（多方案，待 owner 确认）
+
+| 方案 | 内容 | 利 | 弊 |
+|---|---|---|---|
+| **A：grace = 0**（与"明确不做重连/接管"现有文本零冲突） | WS 断 / stream EOF → 立即收敛（user / agent_offline）；配置项 `terminal.disconnect_grace` 存在但默认 0 | 最简单；无新状态；无人值守 root pty 暴露窗最小；与 Phase 5 tmux resume 候选不重叠 | 网络抖动/浏览器崩溃 = 会话立即死（反正无 resume，用户重连也是新会话，实际损失仅 pty 内进程树） |
+| **B：grace = 30s（可配）** | 断开 → 会话进 closing 的 grace 子态，pty 保留；宽限窗内浏览器携**新租约 + 原 session_id** 重挂 = soft re-attach（不回放字节） | 抖动存活；用户感知"没断过" | 事实上引入 resume-lite（"明确不做接管"须改写为"不做字节级 resume"）；无人值守 root pty 多活 30s；新增 grace 状态 + 重挂鉴权逻辑 |
+
+两案都不动 L1/L3 模型；差别只在 L2 是否存在。**倾向 A**（与已确认文本零冲突），B 留作 Phase 5 resume 评估的合并对象——由 owner 定。
