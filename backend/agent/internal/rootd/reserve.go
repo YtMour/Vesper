@@ -24,10 +24,10 @@ import (
 // The quota is enforced by the writer (written + len(line) > quota →
 // exhausted), not by filesystem quotas.
 type ReserveWriter struct {
-	mu    sync.Mutex
-	dir   string
-	file  *os.File
-	path  string
+	mu   sync.Mutex
+	dir  string
+	file *os.File
+	path string
 	// cursorPath is the persisted forwarded watermark file (.reserve/cursor).
 	cursorPath string
 	quota      int64
