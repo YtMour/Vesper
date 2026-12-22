@@ -70,35 +70,62 @@
 | 在飞 RPC 切断（EOF/Unavailable）+ 任务收敛 failed | real-linux-verified |
 | orphan PTY 回填 | **P2**（P1 lanes_unsupported，PTY 由 Helper 派生是 Phase 2） |
 
-## E3 — Central 重启（审计游标 + 无重复事件）
+## E3 — Central 重启（审计游标 + 无重复事件）——**实弹，抓出一个真 bug**
 
-**注入**：`docker restart vesper-central-1`，down 窗口 ~10s 内 rootd 侧产生记录（peerprobe 连打），central 恢复后验证 cursor 前进 + event_id 唯一。
+**注入**：`docker restart vesper-central-1`（down 19:18:26.892 → up 19:18:37.588，**10.7s** 窗口），窗口内 rootd 侧打 2 发 canary.mark（e3-window-1/2，peer 0:0）+ sim B 停车（路由隔离），central 恢复后验证游标续发 + event_id 去重。
 
-**机制**：agent tailer 写 gen 文件（rootd 侧，不受 central 影响）→ RootdAuditBatch 发往 central → central down 时发不出 → agent 游标**不前进** → central up + agent backoff 重连 → 游标续发 → central 按 event_id 幂等落库。
+| 检查 | 期望 | 实测 | 判定 |
+|---|---|---|---|
+| 窗口记录落 rootd 侧 | down 期间 rootd 照写 | 2 发 ok=true，mark 文件 60/61 行（e3-window-1/2 都在） | ✅ |
+| agent 重连 | backoff 后 connected | 19:18:39.951 `control stream established`，journal_seq_synced=116 | ✅ |
+| 游标续发 | 窗口记录 shipped | 19:18:43.916 `rootd audit shipped records=8`（窗口 4 条 + 心跳 whoami 4 条） | ✅ |
+| 去重 | distinct event_id == count | dedup 查询 **145 \| 145 \| 145** 三列同值 | ✅ |
+| N1-N0 | == 窗口落库数 | N0=290 → N1=292（**期望 294，少 2**——见 bug） | 🔶 |
 
-| 检查 | 期望 | 状态 |
-|---|---|---|
-| agent 重连 | backoff 后 connected，journal_seq_synced 对齐 | 实弹（phaseE.md） |
-| 游标前进 | down 窗口记录全部 shipped（`shipped records=M` 覆盖窗口） | 实弹 |
-| 无重复 | `count(distinct event_id) == count(*)` | 实弹 |
-| REST audit | N1 - N0 == 窗口记录数 | 实弹 |
+### E3 抓出的 bug — `SQLSTATE 22P02` 整批陪葬（e667423 修）
 
-> 证据落盘后填入具体数字（phaseE.md / e3-*.txt）。
+central log 19:18:43.921：
 
-## E4 — 网络故障（tc/iptables）
+```
+service.go:329 ERROR: invalid input syntax for type json (SQLSTATE 22P02)
+[rows:0] INSERT INTO "audit_logs" (...) VALUES (...8 条...) ON CONFLICT ("source_event_id") DO NOTHING
+ERROR: rootd audit batch insert  agent_id=01a29f0f-261d...  error=22P02
+```
 
-**注入**（二选一，记录选择）：
-- `tc qdisc add dev eth0 root netem loss 100%`（或 30%）
-- `iptables -A OUTPUT -p tcp --dport 8443 -j DROP`（10s 窗口）
+**根因链**：rootd JSONL 的 `params_redacted` 是**原始 proto wire 字节**（canary.mark 的 note 字段，`"\n\u000be3-window-1"`）→ `audit_logs.params_redacted` 是 **jsonb 列**（models.go:325 `datatypes.JSON`）→ service.go:304 裸透传 → PG 拒非 JSON → **整批 8 条 INSERT 全灭**（seq 275-282，含 e3-window-1/2 的 intent+result 四连）→ 而 **audit ack 照发**（insert 错不拦 :334 的 ack）→ agent 认为 shipped → **8 条永久缺在 central**（rootd 本地 JSONL 仍在）。
 
-**机制**：agent gRPC 流断 → transport error → backoff 重连；撤故障后恢复 connected。**安全策略不变**：socket 660 / dir 750 / whitelist 三件套 stat 前后一致 + peerprobe 双身份仍 ok。
+**为什么以前没炸**：canary.mark 是**第一个带非空 params 走到 central 审计 insert 的破坏性 op**——whoami 的 params 空 → `{}` 合法；phase C/D 的 mark 行只查过 rootd 本地 JSONL + mark 文件，**没人查过 central 的 audit_logs 表**。E3 是第一次查就炸。
 
-| 检查 | 期望 | 状态 |
-|---|---|---|
-| 故障窗口 | agent 日志 transport error + backoff | 实弹 |
-| 恢复 | 撤故障 → connected（无需重启） | 实弹 |
-| 策略不变 | stat 三件套 + peerprobe 前后一致 | 实弹 |
-| netns+veth 变体 | agent 挪 netns 同样验证 | **follow-up**（tc/iptables 已覆盖链路层） |
+**修法（e667423，两测试钉死）**：
+1. `json.Valid` 闸：非 JSON params 包成 JSON string（round-trip 保原字节）
+2. 批 insert 失败 → **逐条兜底**（一行坏不再埋整个窗口，未来列类型失配也兜住）
+3. 测试：sqlite glebarez（central 已有依赖）——wrap round-trip + 空参 `{}` + ON CONFLICT 去重（索引对齐 db.go bootstrap 的 CREATE INDEX，AutoMigrate 不建）
+
+**回填路径**：8 条丢失记录 rootd 本地 JSONL 可查；tailer 游标回拨 seq 274 → 重发 → ON CONFLICT 吸掉重复 → 落 central。回填与否记录于 phaseE.md（agent-1 选择）。
+
+| 判定 | |
+|---|---|
+| 游标续发 + 重连 + 去重 | real-linux-verified |
+| **22P02 批灭 bug + 修复** | **real-linux-verified**（E3 实弹抓出，Go 测试钉死） |
+| 8 条回填 | 路径已设计，phaseE.md 记录执行与否 |
+
+## E4 — 网络故障（iptables）——实弹
+
+**注入**（选择：iptables，tc netem 变体留 follow-up）：`iptables -A OUTPUT -p tcp --dport 8443 -j DROP` @ 19:19:34.093，撤除 @ 19:19:46.105，**故障窗口 12s**。
+
+| 检查 | 期望 | 实测 | 判定 |
+|---|---|---|---|
+| 故障注入 | OUTPUT DROP 8443 | `Chain OUTPUT: 1 DROP 6 -- 0.0.0.0/0 0.0.0.0/0 tcp dpt:8443` | ✅ |
+| 恢复 | 撤故障 → connected（无需重启） | 撤除后 25s 内 REST：`01a29f0f-261d connected`（backoff 自恢复） | ✅ |
+| **策略三件套不变** | stat 前后逐字一致 | `/run/vesper` 750 root:vesper-agent + `root.sock` 660 srw-rw---- + `ALLOWED_UIDS=0:0,997:988` —— 前后**逐字相同** | ✅ |
+| 双身份 probe | 恢复后仍 ok | peerprobe root（peerUid 0:0）+ agent（peerUid 997:988）双 ok | ✅ |
+| transport error 日志 | agent journal 有断流记录 | 捕获窗内 journal 段为空（断流日志在 25s 窗前滚过）——恢复以 REST connected + 三件套为证 | 🔶 日志未捕获 |
+
+| 判定 | |
+|---|---|
+| iptables DROP → backoff → connected + 三件套不变 + 双身份 | real-linux-verified |
+| tc netem loss 变体 | **follow-up**（链路层已覆盖） |
+| netns+veth 变体 | **follow-up**（需第二 netns 挪 agent） |
 
 ## 容量实弹（F2/F3，VPS 侧）
 

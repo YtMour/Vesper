@@ -34,7 +34,7 @@
 | R1.3 | nobody | canary.whoami | exit 2 `connect: permission denied` — **文件层拦截**（dir 750 other 无 x），不到 rootd，无 audit | real-linux |
 | R1.4 | root | evil.op | `op_not_found` + audit seq=47 | real-linux |
 | R1.5 | root | canary.mark `{"note":"c2-probe"}` | ok `intent_persisted=true`，intent/result 对 seq 48/49 同 op_id | real-linux |
-| R1.6 | root | canary.mark `{"note":123}` | exit 1 客户端 protojson 拒绝（见 R3 增补） | real-linux |
+| R1.6 | root | canary.mark `{"note":123}` | exit 1 客户端 protojson 拒绝（R3 增补实弹：服务端 param_invalid 可达，exit=2） | real-linux |
 | R1.7 | nobody | canary.mark | dial EACCES，mark 文件保持 1 行 | real-linux |
 
 ### Round 2 — 白名单 `0:0,997:988`
@@ -79,9 +79,10 @@ seq=57 {"op":"canary.mark","peer_uid":"65534:65534","params_redacted":"\\n\\nnob
 | peer 层（SO_PEERCRED 白名单） | 有文件权限的未授权 uid | R2b `peer_uid_denied` + audit + mark 不动 |
 | op 层（注册表） | 白名单内打未注册 op | R1.4/R2.4 `op_not_found` + audit |
 
-### R3 增补（726dd41，待 VPS 实弹）
+### R3 增补（726dd41，**VPS 实弹完成**）
 
 - `-raw-params 0affff` → 绕过 protojson，打 rootd **param_invalid** 解码失败路径（R1.6 的客户端拒绝盲区）。
+- **实弹**（e0b-session-raw.txt）：`op=canary.whoami ok=false error_code=param_invalid error="proto: cannot parse invalid wire-format data" duration_ms=0`，**exit=2**——服务端 param_invalid 可达，R1.6 盲区闭合。
 
 ## C3 — UDS 权限矩阵
 
@@ -121,10 +122,22 @@ certs:  01a29f0f-2620 superseded (real, A re-enroll 所致)
         01a29f1b-ef54 issued     (B)
 ```
 
-### C4b 增补（726dd41，待 VPS 实弹）
+### C4b 增补（726dd41，**VPS 实弹完成** — c4b-revoke.txt）
 
 - `POST /api/v1/agents/:id/revoke-cert`（PermAgentsManage，owner/admin）——WHERE 含 `issued|rotated|superseded`，C4.4 的 UPDATE 0 教训进 SQL。
-- 验证链：REST 200 → agent 重连 hello → `cert_revoked` → backoff → 重 enroll 恢复。
+
+**实弹三跳**（agent B `01a29f1b-ef52…`，cert `01a29f1b-ef54…`）：
+
+1. **REST 撤销**：login 拿 csrf → `POST …/revoke-cert -d '{"reason":"phaseE-rest-revoke"}'` → 200 `{status: revoked}`；DB 验证 `revoked_at=2026-12-22 19:16:14.981 + revoke_reason=phaseE-rest-revoke`；central log `cert revoked via REST`。
+2. **撤销证书 serve**：B 带 revoked cert 起 → agent 侧 `transport: hello rejected: cert_revoked` + backoff；central 侧 `hello revoked cert` WARN——**1.09s 内拒绝**。
+3. **恢复**：DB flip 回 issued（UPDATE 1）→ 等 backoff 15s 仍 down（backoff 计时器未到期）→ restart serve → 重连 `journal_seq_synced=8`。
+
+终态 REST：`01a29f1b-ef52 connected | 01a29f0f-261d connected | 01a29f1b-ee65 disconnected`（ee65 是 C4.4 撤的 A）。
+
+| 判定 | |
+|---|---|
+| REST revoke + hello cert_revoked + DB flip 恢复 | real-linux（+1 格，计入 C4 = 8/9 + 1 模拟） |
+| backoff 到期自动重连（非 restart） | 🔶 15s 窗未到期即 restart——backoff 计时本身 C4.5 已验证（2s→4s） |
 
 ## 验收期修复（安全相关）
 
@@ -151,7 +164,7 @@ certs:  01a29f0f-2620 superseded (real, A re-enroll 所致)
 | C1 | 7/7 | — | — |
 | C2 | R1×7 + R2×7 + R2b×2 = 16 | — | — |
 | C3 | 7/7 | — | — |
-| C4 | 7/8（C4.6 模拟） | 1（C4.6 过期） | — |
-| **合计** | **37** | **1** | **0** |
+| C4 | 8/9（C4.6 模拟；C4b REST 撤销实弹 +1） | 1（C4.6 过期） | — |
+| **合计** | **38** | **1** | **0** |
 
 跨机项（第二台服务器）在 P1 单机验收中为零——多 agent 路由（#3）与跨机 dispatch 留给 Phase 2 多机切面。
