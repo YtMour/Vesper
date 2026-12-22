@@ -1,0 +1,56 @@
+=== [1] systemctl is-active / is-enabled ===
+active
+active
+enabled
+enabled
+
+=== [2] stat perms ===
+/run/vesper | root vesper-agent 750 drwxr-x---
+/run/vesper/root.sock | root vesper-agent 660 srw-rw----
+/var/lib/vesper | vesper-agent vesper-agent 750 drwxr-x---
+/var/lib/vesper/rootd | root root 755 drwxr-xr-x
+/var/lib/vesper/rootd/audit | root vesper-agent 2750 drwxr-s---
+/var/lib/vesper/rootd/audit/audit_state.json | root vesper-agent 640 -rw-r-----
+/var/lib/vesper/rootd/audit/rootd-audit-1.jsonl | root vesper-agent 640 -rw-r-----
+
+=== [3] binaries / identity / processes ===
+-rwxr-xr-x 1 root root 24066574 Dec 22 18:41 /usr/local/bin/vesper-agent
+-rwxr-xr-x 1 root root 24066574 Dec 22 18:41 /usr/local/bin/vesper-rootd
+uid=997(vesper-agent) gid=988(vesper-agent) groups=988(vesper-agent)
+USER         PID COMMAND
+vesper-+   43006 vesper-agent
+root       44346 vesper-rootd
+
+=== [4] REST: login + agents ===
+csrf=72166279...
+{
+    "items": [
+        {
+            "id": "01a29f0f-261d-7b2c-be11-3d232f01d48e",
+            "server_id": "01a29f0f-261f-703a-bb0b-ff044b1314bf",
+            "agent_version": "dev",
+            "capabilities": null,
+            "protocol_version": 1,
+            "status": "connected",
+            "started_at": "2026-12-22T18:41:39.869732Z",
+            "last_heartbeat_at": "2026-12-22T18:43:54.955572Z",
+            "journal_seq_last": 0,
+            "enrollment_id": "01a29f0e-575a-765e-8f0c-3484f2e7f3ac",
+            "current_cert_id": "01a29f0f-2620-73f6-8261-66625b985e01"
+        }
+    ]
+}
+
+=== [5] socket survives rootd restart ===
+/run/vesper | root vesper-agent 750 drwxr-x---
+/run/vesper/root.sock | root vesper-agent 660 srw-rw----
+agent-view socket: root vesper-agent 660
+
+=== [6] env files ===
+total 16
+drwxr-xr-x   2 root root         4096 Dec 22 18:40 .
+drwxr-xr-x 113 root root         4096 Dec 22 18:40 ..
+-rw-r-----   1 root vesper-agent  292 Dec 22 18:41 agent.env
+-rw-------   1 root root          118 Dec 22 18:41 rootd.env
+=== [7] tmpfiles rule ===
+d /run/vesper 0750 root vesper-agent -

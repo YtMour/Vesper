@@ -1,0 +1,42 @@
+### systemctl
+active
+active
+enabled
+enabled
+### stat perms
+/run/vesper | root root 750 drwxr-x---
+/run/vesper/root.sock | root vesper-agent 660 srw-rw----
+/var/lib/vesper | vesper-agent vesper-agent 750 drwxr-x---
+/var/lib/vesper/rootd | root root 755 drwxr-xr-x
+/var/lib/vesper/rootd/audit | root vesper-agent 2750 drwxr-s---
+/var/lib/vesper/rootd/audit/rootd-audit-1.jsonl | root vesper-agent 640 -rw-r-----
+stat: cannot statx '/var/lib/vesper/rootd/.reserve': No such file or directory
+stat: cannot statx '/var/lib/vesper/rootd/.reserve/*': No such file or directory
+### data dir files
+total 272
+drwxr-x---  3 vesper-agent vesper-agent  4096 Dec 22 18:41 .
+drwxr-xr-x 47 root         root          4096 Dec 22 18:40 ..
+-rw-------  1 vesper-agent vesper-agent   241 Dec 22 18:41 agent.key
+-rw-------  1 vesper-agent vesper-agent   753 Dec 22 18:41 agent.pem
+-rw-r--r--  1 vesper-agent vesper-agent   611 Dec 22 18:41 ca.pem
+-rw-r--r--  1 vesper-agent vesper-agent 24576 Dec 22 18:41 metrics.db
+-rw-r--r--  1 vesper-agent vesper-agent 32768 Dec 22 18:41 metrics.db-shm
+-rw-r--r--  1 vesper-agent vesper-agent 57712 Dec 22 18:41 metrics.db-wal
+drwxr-xr-x  3 root         root          4096 Dec 22 18:40 rootd
+-rw-r--r--  1 vesper-agent vesper-agent 32768 Dec 22 18:41 task.db
+-rw-r--r--  1 vesper-agent vesper-agent 32768 Dec 22 18:41 task.db-shm
+-rw-r--r--  1 vesper-agent vesper-agent     0 Dec 22 18:41 task.db-wal
+-rw-r--r--  1 vesper-agent vesper-agent 36864 Dec 22 18:41 vesper.db
+-rw-r--r--  1 vesper-agent vesper-agent 32768 Dec 22 18:41 vesper.db-shm
+-rw-r--r--  1 vesper-agent vesper-agent     0 Dec 22 18:41 vesper.db-wal
+### binaries + identity
+-rwxr-xr-x 1 root root 24066574 Dec 22 18:41 /usr/local/bin/vesper-agent
+-rwxr-xr-x 1 root root 24066574 Dec 22 18:41 /usr/local/bin/vesper-rootd
+uid=997(vesper-agent) gid=988(vesper-agent) groups=988(vesper-agent)
+USER         PID COMMAND
+dhcpcd     42014 vesper-central
+root       42986 vesper-rootd
+vesper-+   43006 vesper-agent
+### docker ps
+vesper-central-1 Up About a minute
+vesper-postgres-1 Up 3 minutes (healthy)

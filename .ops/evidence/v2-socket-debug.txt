@@ -1,0 +1,29 @@
+### namei
+f: /run/vesper/root.sock
+drwxr-xr-x root root         /
+drwxr-xr-x root root         run
+drwxr-x--- root root         vesper
+srw-rw---- root vesper-agent root.sock
+### rootd journal (ExecStartPost era)
+Dec 22 18:41:33 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:33 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:37 srv-493420 systemd[1]: vesper-rootd.service: Scheduled restart job, restart counter is at 12.
+Dec 22 18:41:37 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:37 srv-493420 chown[42808]: /bin/chown: changing ownership of '/run/vesper': Operation not permitted
+Dec 22 18:41:37 srv-493420 systemd[1]: vesper-rootd.service: Control process exited, code=exited, status=1/FAILURE
+Dec 22 18:41:37 srv-493420 systemd[1]: vesper-rootd.service: Failed with result 'exit-code'.
+Dec 22 18:41:37 srv-493420 systemd[1]: Failed to start vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:39 srv-493420 systemd[1]: Stopped vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+Dec 22 18:41:39 srv-493420 systemd[1]: Starting vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011)...
+Dec 22 18:41:39 srv-493420 vesper-rootd[42986]: {"time":"2026-12-22T18:41:39.837664847Z","level":"INFO","msg":"vesper-rootd starting","version":"dev","sock":"/run/vesper/root.sock","audit_dir":"/var/lib/vesper/rootd/audit","gen":1,"seq":0,"ops":["canary.whoami"],"allowed_uids":null}
+Dec 22 18:41:39 srv-493420 systemd[1]: Started vesper-rootd.service - Vesper Root Helper (privileged UDS lane, ADR-0011).
+### agent journal
+Dec 22 18:41:39 srv-493420 systemd[1]: Started vesper-agent.service - Vesper Agent (low-privilege).
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.940093188Z","level":"INFO","msg":"vesper-agent starting","mode":"serve","version":"dev","data_dir":"/var/lib/vesper"}
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.942450803Z","level":"INFO","msg":"stores ready","dbs":"vesper/task/metrics"}
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.942654948Z","level":"INFO","msg":"ops registered","ops":["sys.disk","sys.info","sys.uptime"]}
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.942887057Z","level":"INFO","msg":"control plane starting","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e"}
+Dec 22 18:41:39 srv-493420 vesper-agent[43006]: {"time":"2026-12-22T18:41:39.952129711Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":0}
+### agent conn test: can vesper-agent reach socket?
+stat: cannot statx '/run/vesper/root.sock': Permission denied
+stat: cannot statx '/run/vesper/root.sock': Permission denied
