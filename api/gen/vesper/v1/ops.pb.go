@@ -508,6 +508,121 @@ func (x *CanaryWhoamiResponse) GetOps() []string {
 	return nil
 }
 
+// canary.mark: the safe root-privileged WRITE op (ADR-0011 seven-element
+// declaration). It appends one JSON line to canary-marks.jsonl inside the
+// audit directory — append-only, no deletion, no overwrite. Deliberately
+// the gentlest destructive op there is: it exercises the intent-first +
+// admission + reserve path end to end, and gives the task audit chain a
+// single observable side effect (the mark file + its rootd audit pair).
+//
+// Seven elements: name canary.mark / params {note} / result {path,
+// bytes_appended, lines} / risk destructive (it mutates state) /
+// run_as root (rootd Helper) / lock key canary.mark / rollback
+// "delete the mark file" / audit template rootd-audit intent+result.
+type CanaryMarkRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Note          string                 `protobuf:"bytes,1,opt,name=note,proto3" json:"note,omitempty"` // free-form note, defaults to "mark"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CanaryMarkRequest) Reset() {
+	*x = CanaryMarkRequest{}
+	mi := &file_vesper_v1_ops_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CanaryMarkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CanaryMarkRequest) ProtoMessage() {}
+
+func (x *CanaryMarkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_ops_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CanaryMarkRequest.ProtoReflect.Descriptor instead.
+func (*CanaryMarkRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_ops_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *CanaryMarkRequest) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+type CanaryMarkResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`                                         // absolute path of the mark file
+	BytesAppended int64                  `protobuf:"varint,2,opt,name=bytes_appended,json=bytesAppended,proto3" json:"bytes_appended,omitempty"` // bytes written by this call
+	Lines         int64                  `protobuf:"varint,3,opt,name=lines,proto3" json:"lines,omitempty"`                                      // total lines in the file after the append
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CanaryMarkResponse) Reset() {
+	*x = CanaryMarkResponse{}
+	mi := &file_vesper_v1_ops_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CanaryMarkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CanaryMarkResponse) ProtoMessage() {}
+
+func (x *CanaryMarkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_ops_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CanaryMarkResponse.ProtoReflect.Descriptor instead.
+func (*CanaryMarkResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_ops_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *CanaryMarkResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *CanaryMarkResponse) GetBytesAppended() int64 {
+	if x != nil {
+		return x.BytesAppended
+	}
+	return 0
+}
+
+func (x *CanaryMarkResponse) GetLines() int64 {
+	if x != nil {
+		return x.Lines
+	}
+	return 0
+}
+
 var File_vesper_v1_ops_proto protoreflect.FileDescriptor
 
 var file_vesper_v1_ops_proto_rawDesc = string([]byte{
@@ -567,7 +682,16 @@ var file_vesper_v1_ops_proto_rawDesc = string([]byte{
 	0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x73, 0x74, 0x61, 0x72, 0x74, 0x65, 0x64, 0x41, 0x74, 0x12,
 	0x19, 0x0a, 0x08, 0x70, 0x65, 0x65, 0x72, 0x5f, 0x75, 0x69, 0x64, 0x18, 0x06, 0x20, 0x01, 0x28,
 	0x09, 0x52, 0x07, 0x70, 0x65, 0x65, 0x72, 0x55, 0x69, 0x64, 0x12, 0x10, 0x0a, 0x03, 0x6f, 0x70,
-	0x73, 0x18, 0x07, 0x20, 0x03, 0x28, 0x09, 0x52, 0x03, 0x6f, 0x70, 0x73, 0x42, 0x93, 0x01, 0x0a,
+	0x73, 0x18, 0x07, 0x20, 0x03, 0x28, 0x09, 0x52, 0x03, 0x6f, 0x70, 0x73, 0x22, 0x27, 0x0a, 0x11,
+	0x43, 0x61, 0x6e, 0x61, 0x72, 0x79, 0x4d, 0x61, 0x72, 0x6b, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73,
+	0x74, 0x12, 0x12, 0x0a, 0x04, 0x6e, 0x6f, 0x74, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52,
+	0x04, 0x6e, 0x6f, 0x74, 0x65, 0x22, 0x65, 0x0a, 0x12, 0x43, 0x61, 0x6e, 0x61, 0x72, 0x79, 0x4d,
+	0x61, 0x72, 0x6b, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x12, 0x0a, 0x04, 0x70,
+	0x61, 0x74, 0x68, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x70, 0x61, 0x74, 0x68, 0x12,
+	0x25, 0x0a, 0x0e, 0x62, 0x79, 0x74, 0x65, 0x73, 0x5f, 0x61, 0x70, 0x70, 0x65, 0x6e, 0x64, 0x65,
+	0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0d, 0x62, 0x79, 0x74, 0x65, 0x73, 0x41, 0x70,
+	0x70, 0x65, 0x6e, 0x64, 0x65, 0x64, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x69, 0x6e, 0x65, 0x73, 0x18,
+	0x03, 0x20, 0x01, 0x28, 0x03, 0x52, 0x05, 0x6c, 0x69, 0x6e, 0x65, 0x73, 0x42, 0x93, 0x01, 0x0a,
 	0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x76, 0x31, 0x42, 0x08,
 	0x4f, 0x70, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x33, 0x67, 0x69, 0x74, 0x68,
 	0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x65,
@@ -592,7 +716,7 @@ func file_vesper_v1_ops_proto_rawDescGZIP() []byte {
 	return file_vesper_v1_ops_proto_rawDescData
 }
 
-var file_vesper_v1_ops_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_vesper_v1_ops_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_vesper_v1_ops_proto_goTypes = []any{
 	(*SysInfoRequest)(nil),       // 0: vesper.v1.SysInfoRequest
 	(*SysInfoResponse)(nil),      // 1: vesper.v1.SysInfoResponse
@@ -602,6 +726,8 @@ var file_vesper_v1_ops_proto_goTypes = []any{
 	(*SysDiskResponse)(nil),      // 5: vesper.v1.SysDiskResponse
 	(*CanaryWhoamiRequest)(nil),  // 6: vesper.v1.CanaryWhoamiRequest
 	(*CanaryWhoamiResponse)(nil), // 7: vesper.v1.CanaryWhoamiResponse
+	(*CanaryMarkRequest)(nil),    // 8: vesper.v1.CanaryMarkRequest
+	(*CanaryMarkResponse)(nil),   // 9: vesper.v1.CanaryMarkResponse
 }
 var file_vesper_v1_ops_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -622,7 +748,7 @@ func file_vesper_v1_ops_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vesper_v1_ops_proto_rawDesc), len(file_vesper_v1_ops_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

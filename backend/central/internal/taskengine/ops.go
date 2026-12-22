@@ -44,5 +44,13 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.CanaryWhoamiRequest{},
 			ResultProto:  &vespercv1.CanaryWhoamiResponse{},
 		},
+		// canary.mark: the safe root WRITE op — appends one JSON line to
+		// canary-marks.jsonl (append-only). Destructive risk class so the
+		// dispatch rides intent-first + admission + reserve (ADR-0011).
+		"canary.mark": {
+			Name: "canary.mark", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.CanaryMarkRequest{},
+			ResultProto:  &vespercv1.CanaryMarkResponse{},
+		},
 	}
 }

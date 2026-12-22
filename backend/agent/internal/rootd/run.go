@@ -59,6 +59,9 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	if err := RegisterCanary(reg); err != nil {
 		return err
 	}
+	if err := RegisterCanaryMark(reg, cfg.AuditDir); err != nil {
+		return err
+	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)
 	srv.SetReserve(reserve)
 	srv.SetAdmission(admission)
