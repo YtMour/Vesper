@@ -23,6 +23,9 @@ services:
     restart: unless-stopped
 
   central:
+    # Pre-built image tag (phase B loads it via docker load); `build:` stays
+    # for CI / source builds.
+    image: vesper-central:phase1
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile.central

@@ -19,6 +19,10 @@ RestartSec=3
 RuntimeDirectory=vesper
 RuntimeDirectoryMode=0750
 ExecStartPost=/bin/chown root:vesper-agent /run/vesper
+# rootd creates root.sock root:root 0660 (run.go chmods the mode, not the
+# group); wait up to ~6s for the socket to appear, then hand group access
+# to the agent user (ADR-0011 UDS lane).
+ExecStartPost=/bin/sh -c 'i=0; until [ -S /run/vesper/root.sock ] || [ "$i" -ge 30 ]; do sleep 0.2; i=$((i+1)); done; if [ -S /run/vesper/root.sock ]; then chgrp vesper-agent /run/vesper/root.sock && chmod 0660 /run/vesper/root.sock; fi'
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

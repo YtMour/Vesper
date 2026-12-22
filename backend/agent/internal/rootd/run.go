@@ -20,7 +20,10 @@ type RunConfig struct {
 	AllowedUIDs   []string // peer uid:gid whitelist (empty = any)
 	RotationBytes int64
 	ReserveBytes  int64
-	Version       string
+	// AdmissionQuota is the normal audit budget the admission gate judges
+	// against (ADR-0011: 512MB default; 0 = default).
+	AdmissionQuota int64
+	Version        string
 }
 
 // Run boots the root Helper: audit writer -> registry (canary) -> UDS
@@ -44,11 +47,21 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	}
 	defer audit.Close()
 
+	// Emergency Audit Reserve + admission gate (ADR-0011).
+	reserve, err := NewReserveWriter(cfg.AuditDir, cfg.ReserveBytes)
+	if err != nil {
+		return err
+	}
+	defer reserve.Close()
+	admission := NewAdmission(cfg.AdmissionQuota, audit.Usage)
+
 	reg := NewRootRegistry()
 	if err := RegisterCanary(reg); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)
+	srv.SetReserve(reserve)
+	srv.SetAdmission(admission)
 
 	// UDS listener (AF_UNIX on linux and windows).
 	if err := os.MkdirAll(filepath.Dir(cfg.Sock), 0o755); err != nil {

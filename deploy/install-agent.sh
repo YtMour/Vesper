@@ -34,6 +34,15 @@ done
 [[ -n "$CENTRAL" && -n "$TOKEN" ]] || { echo "usage: install-agent.sh --central HOST:PORT --token TOKEN [--name NAME]" >&2; exit 2; }
 [[ $EUID -eq 0 ]] || { echo "must run as root" >&2; exit 1; }
 
+# --- LF guard: CRLF breaks bash parsing here and systemd unit parsing -----
+for _f in "${BASH_SOURCE[0]}" "${HERE}/systemd/vesper-rootd.service" "${HERE}/systemd/vesper-agent.service"; do
+  if [[ -f "$_f" ]] && grep -q $'\r' "$_f"; then
+    echo "CRLF line endings in ${_f} — fix: tr -d '\\r' < ${_f} > ${_f}.lf && mv ${_f}.lf ${_f}" >&2
+    exit 1
+  fi
+done
+unset _f
+
 AGENT_BIN="${HERE}/vesper-agent"
 ROOTD_BIN="${HERE}/vesper-rootd"
 [[ -x "$AGENT_BIN" ]] || { echo "missing $AGENT_BIN" >&2; exit 1; }
@@ -49,7 +58,8 @@ fi
 
 # --- directories ---------------------------------------------------------------
 install -d -m 0755 /etc/vesper
-install -d -m 0750 -o root -g vesper-agent /var/lib/vesper
+# Agent user OWNS its data dir: enroll + serve write the SQLite DBs here.
+install -d -m 0750 -o vesper-agent -g vesper-agent /var/lib/vesper
 install -d -m 0755 /run/vesper
 
 # --- binaries ------------------------------------------------------------------
@@ -78,7 +88,10 @@ VESPER_ROOTD_ALLOWED_UIDS=
 EOF
 chmod 0600 /etc/vesper/rootd.env
 
-install -d -m 0750 -o root -g vesper-agent /var/lib/vesper/rootd/audit
+# Setgid: files rootd creates inside audit/ inherit group vesper-agent,
+# so 0640 root:vesper-agent audit lines stay group-readable for the agent
+# tailer (ADR-0011 audit file discipline).
+install -d -m 2750 -o root -g vesper-agent /var/lib/vesper/rootd/audit
 
 # --- systemd units ---------------------------------------------------------------
 install -m 0644 "${HERE}/systemd/vesper-rootd.service" /etc/systemd/system/vesper-rootd.service
@@ -92,7 +105,17 @@ systemctl stop vesper-agent.service || true
 # Server name: the enrollment token carries it (minted in the Central UI);
 # --name is advisory only (printed for the operator).
 echo "enrolling as: ${NAME}"
-/usr/local/bin/vesper-agent enroll --central "${CENTRAL}" --token "${TOKEN}"
+# --data-dir is explicit: the binary default (/var/lib/vesper-agent) differs
+# from the deployed VESPER_AGENT_DATA_DIR=/var/lib/vesper in agent.env.
+/usr/local/bin/vesper-agent enroll --central "${CENTRAL}" --token "${TOKEN}" --data-dir /var/lib/vesper
+
+# Enroll ran as root: hand identity material + DBs to the agent user.
+# maxdepth 1 — the rootd/audit subtree stays root-owned (single-writer).
+find /var/lib/vesper -maxdepth 1 -type f \
+  \( -name 'agent.pem' -o -name 'agent.key' -o -name 'ca.pem' -o -name '*.db*' \) \
+  -exec chown vesper-agent:vesper-agent {} +
+chown vesper-agent:vesper-agent /var/lib/vesper
+
 systemctl start vesper-agent.service
 
 echo "installed: central=${CENTRAL} name=${NAME}"

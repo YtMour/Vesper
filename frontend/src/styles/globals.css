@@ -2,48 +2,68 @@
 
 /* ---------------------------------------------------------------------------
    Vesper Midnight — the palette (Tailwind v4 @theme).
-   Deep-navy base, violet-indigo primary, cyan accents. Every UI colour
-   resolves through these tokens; no hard-coded values in components
-   (AGENTS.md §3 frontend rule).
+   Deep-navy base, violet-indigo primary. Every UI colour resolves through
+   these tokens; no hard-coded values in components (AGENTS.md §3 frontend
+   rule). Full spec + old→new mapping: docs/design/VESPER_MIDNIGHT.md.
 --------------------------------------------------------------------------- */
 @theme {
-  --color-background: oklch(0.145 0.022 262);
-  --color-foreground: oklch(0.93 0.012 262);
+  /* Typography — Inter + Noto Sans SC for UI text, JetBrains Mono for
+     terminal output, code, IPs and logs. Names only; local-or-system
+     fallback, no @font-face bundling yet (design doc §2.2). */
+  --font-sans: "Inter", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-card: oklch(0.175 0.026 262);
-  --color-card-foreground: oklch(0.93 0.012 262);
+  /* Base surfaces. */
+  --color-background: #11131B;
+  --color-foreground: #F1F0F8;
 
-  --color-popover: oklch(0.19 0.028 262);
-  --color-popover-foreground: oklch(0.93 0.012 262);
+  --color-card: #1A1D29;
+  --color-card-foreground: #F1F0F8;
 
-  --color-primary: oklch(0.64 0.19 285);
-  --color-primary-foreground: oklch(0.97 0.01 285);
+  --color-popover: #222635;
+  --color-popover-foreground: #F1F0F8;
 
-  --color-secondary: oklch(0.24 0.03 262);
-  --color-secondary-foreground: oklch(0.88 0.015 262);
+  /* Vesper Midnight semantic additions (spec palette slots). */
+  --color-elevated: #222635;
+  --color-hover-surface: #282D3D;
+  --color-info: #6FA8DE;
+  --color-primary-light: #AAA2E8;
+  --color-primary-deep: #655DAB;
+  --color-secondary-text: #AAB0C0;
+  --color-muted-text: #747C90;
 
-  --color-muted: oklch(0.21 0.026 262);
-  --color-muted-foreground: oklch(0.68 0.022 262);
+  /* Brand. */
+  --color-primary: #8B83D6;
+  --color-primary-foreground: #F1F0F8;
 
-  --color-accent: oklch(0.72 0.14 200);
-  --color-accent-foreground: oklch(0.16 0.02 262);
+  --color-secondary: #222635;
+  --color-secondary-foreground: #AAB0C0;
 
-  --color-destructive: oklch(0.62 0.21 27);
-  --color-destructive-foreground: oklch(0.97 0.01 27);
+  --color-muted: #282D3D;
+  --color-muted-foreground: #747C90;
 
-  --color-success: oklch(0.74 0.16 152);
-  --color-warning: oklch(0.8 0.15 85);
+  /* Accent family folds into the brand violet (cyan retired; the info slot
+     takes the informational role). */
+  --color-accent: #AAA2E8;
+  --color-accent-foreground: #11131B;
 
-  --color-border: oklch(0.28 0.03 262);
-  --color-input: oklch(0.28 0.03 262);
-  --color-ring: oklch(0.64 0.19 285);
+  --color-destructive: #E16D78;
+  --color-destructive-foreground: #F1F0F8;
 
-  --color-sidebar: oklch(0.16 0.024 262);
-  --color-sidebar-foreground: oklch(0.85 0.015 262);
-  --color-sidebar-border: oklch(0.26 0.028 262);
+  --color-success: #4DBB91;
+  --color-warning: #D8A65E;
 
-  --radius-card: 0.625rem;
-  --radius-button: 0.5rem;
+  --color-border: #303546;
+  --color-input: #303546;
+  --color-ring: #8B83D6;
+
+  --color-sidebar: #1A1D29;
+  --color-sidebar-foreground: #AAB0C0;
+  --color-sidebar-border: #303546;
+
+  /* 8px spacing system; radii inside the 8–12px spec band. */
+  --radius-card: 0.625rem; /* 10px */
+  --radius-button: 0.5rem; /* 8px */
 }
 
 /* Base layer: full-height root + font stack. */
@@ -56,15 +76,20 @@ body,
 body {
   background: var(--color-background);
   color: var(--color-foreground);
-  font-family:
-    ui-sans-serif, system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei",
-    sans-serif;
+  font-family: Inter, "Noto Sans SC", system-ui, sans-serif;
   font-feature-settings: "cv02", "cv03";
   -webkit-font-smoothing: antialiased;
 }
 
+/* Terminal output, code, IPs and logs → JetBrains Mono. */
+code,
+pre,
+kbd {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
 ::selection {
-  background: oklch(0.64 0.19 285 / 0.4);
+  background: color-mix(in oklab, var(--color-primary) 40%, transparent);
 }
 
 /* Scrollbars that belong to the theme. */

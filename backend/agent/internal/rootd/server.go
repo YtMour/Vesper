@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"os"
 	"os/user"
+	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -81,11 +83,126 @@ type Server struct {
 	AllowedUIDs []string
 	// DestructiveLock serializes destructive ops (P1: one lock, global).
 	mu sync.Mutex
+	// reserve is the Emergency Audit Reserve writer (ADR-0011). Nil in
+	// unit tests that wire neither — capacity features degrade off.
+	reserve *ReserveWriter
+	// admission is the atomic admission gate (ADR-0011 §原子准入). Nil in
+	// unit tests.
+	admission *Admission
+	// truncatedGens counts emergency truncations (heartbeat metric).
+	truncatedGens int64
+	// writeFailures counts main-trail write failures (heartbeat metric).
+	writeFailures int64
 }
 
 // NewServer builds the helper service.
 func NewServer(reg *RootRegistry, audit *AuditWriter, allowedUIDs []string) *Server {
 	return &Server{reg: reg, audit: audit, AllowedUIDs: allowedUIDs}
+}
+
+// SetReserve attaches the Emergency Audit Reserve writer (run.go wiring).
+func (s *Server) SetReserve(r *ReserveWriter) { s.reserve = r }
+
+// SetAdmission attaches the admission gate (run.go wiring).
+func (s *Server) SetAdmission(a *Admission) { s.admission = a }
+
+// Snapshot builds the observability snapshot (audit_state.json + heartbeat).
+func (s *Server) Snapshot() StateSnapshot {
+	snap := StateSnapshot{
+		UsageBytes:    s.audit.Usage(),
+		WriteFailures: s.writeFailures,
+		DroppedEvents: s.writeFailures, // main-trail drops ride write failures in P1
+	}
+	if s.reserve != nil {
+		rs := s.reserve.Stats()
+		snap.ReserveWritten = rs.Written
+		snap.ReserveCursor = rs.Cursor
+		snap.ReserveQuota = rs.Quota
+		snap.ReserveDropped = rs.Dropped
+		snap.ReserveExhausted = rs.Exhausted
+		snap.DroppedEvents += rs.Dropped
+	}
+	snap.TruncatedGensTotal = s.truncatedGens
+	return snap
+}
+
+// writeSnapshot persists the observability snapshot for the agent heartbeat.
+func (s *Server) writeSnapshot() {
+	s.audit.SaveSnapshot(s.Snapshot())
+}
+
+// capacityWarning emits a reserve critical event when usage crosses a tier
+// (75/90/100), throttled per tier by the reserve writer.
+func (s *Server) capacityWarning() {
+	if s.admission == nil || s.reserve == nil {
+		return
+	}
+	tier := s.admission.Tier()
+	if tier >= 100 {
+		tier = 100
+	}
+	if tier >= 75 {
+		s.reserve.CapacityWarning(tier, s.audit.Usage(), s.admission.quota)
+	}
+}
+
+// truncateOldestLocked frees the oldest generation file when the audit
+// budget is exhausted (ADR-0011 100% last resort): truncation Intent into
+// the reserve → delete the oldest gen → Result into the reserve. No silent
+// deletion: every removal is an intent/result pair on the reserve.
+func (s *Server) truncateOldestLocked() bool {
+	if s.reserve == nil {
+		return false
+	}
+	entries, err := os.ReadDir(s.audit.Dir())
+	if err != nil {
+		return false
+	}
+	curGen := s.audit.Gen()
+	var oldestName string
+	var oldestGen int64 = -1
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, "rootd-audit-") || !strings.HasSuffix(name, ".jsonl") {
+			continue
+		}
+		var gen int64
+		if _, err := fmt.Sscanf(name, "rootd-audit-%d.jsonl", &gen); err != nil {
+			continue
+		}
+		if gen < curGen && (oldestGen < 0 || gen < oldestGen) {
+			oldestGen, oldestName = gen, name
+		}
+	}
+	if oldestGen < 0 {
+		return false // nothing older to truncate
+	}
+	intentID := fmt.Sprintf("trunc-%d", oldestGen)
+	_ = s.reserve.AppendCritical(&vespercv1.RootdAuditRecord{
+		Op: ReserveEventTruncated, OpId: intentID, Kind: "intent",
+		ParamsRedacted: fmt.Sprintf("gen=%d reason=capacity", oldestGen),
+		Result:         "intent",
+	})
+	path := filepath.Join(s.audit.Dir(), oldestName)
+	if err := os.Remove(path); err != nil {
+		_ = s.reserve.AppendCritical(&vespercv1.RootdAuditRecord{
+			Op: ReserveEventTruncated, OpId: intentID, Kind: "result",
+			ParamsRedacted: fmt.Sprintf("gen=%d error=%v", oldestGen, err),
+			Result:         "failed", Error: err.Error(),
+		})
+		return false
+	}
+	_ = s.reserve.AppendCritical(&vespercv1.RootdAuditRecord{
+		Op: ReserveEventTruncated, OpId: intentID, Kind: "result",
+		ParamsRedacted: fmt.Sprintf("gen=%d", oldestGen),
+		Result:         "result",
+	})
+	s.truncatedGens++
+	slog.Info("rootd audit truncated", "gen", oldestGen, "reason", "capacity")
+	return true
 }
 
 // Invoke runs one privileged op: peer check -> registry -> (intent audit ->)
@@ -134,19 +251,51 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 		}
 	}
 
-	// Destructive: serialize + intent audit first (two-phase).
+	// Destructive: admission gate -> intent audit (fsynced) first
+	// (two-phase, ADR-0011). Admission failure rejects BEFORE execution;
+	// intent write failure releases the reservation and rejects.
 	opID := ""
 	intentPersisted := false
+	admitRelease := func() {}
 	if spec.Destructive {
+		if s.admission != nil {
+			release, ok := s.admission.TryAcquire(DefaultOpEstimate)
+			if !ok {
+				// 100% last resort: emergency truncation of the oldest
+				// generation (reserve intent/result pair), retry once.
+				s.mu.Lock()
+				s.truncateOldestLocked()
+				s.mu.Unlock()
+				release, ok = s.admission.TryAcquire(DefaultOpEstimate)
+			}
+			if !ok {
+				s.auditAppend(&vespercv1.RootdAuditRecord{
+					Op: req.GetOp(), PeerUid: peerUID, ParamsRedacted: redact(req.GetParams()),
+					Result: "failed", Error: "audit-capacity-exhausted:admission", DurationMs: ms(start),
+				})
+				s.writeFailures++
+				s.capacityWarning()
+				s.writeSnapshot()
+				return &vespercv1.PrivilegedResponse{
+					Ok: false, Error: "audit capacity exhausted", ErrorCode: "audit_capacity",
+					DurationMs: ms(start),
+				}, nil
+			}
+			admitRelease = release
+		}
 		s.mu.Lock()
 		opID = newOpID()
-		_, err := s.audit.Append(&vespercv1.RootdAuditRecord{
+		_, err := s.audit.AppendSync(&vespercv1.RootdAuditRecord{
 			Op: req.GetOp(), PeerUid: peerUID, OpId: opID, Kind: "intent",
 			ParamsRedacted: redact(req.GetParams()), Result: "intent",
 			SessionId: req.GetSessionId(),
 		})
 		if err != nil {
 			s.mu.Unlock()
+			admitRelease()
+			s.writeFailures++
+			s.capacityWarning()
+			s.writeSnapshot()
 			return &vespercv1.PrivilegedResponse{
 				Ok: false, Error: err.Error(), ErrorCode: "audit_capacity",
 				DurationMs: ms(start),
@@ -185,6 +334,9 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 	s.auditAppend(rec)
 	if spec.Destructive {
 		s.mu.Unlock()
+		admitRelease()
+		s.capacityWarning()
+		s.writeSnapshot()
 	}
 
 	slog.Info("rootd invoke", "op", req.GetOp(), "peer_uid", peerUID,
