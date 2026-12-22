@@ -369,6 +369,16 @@ func TestControlPlaneReconnectAndRevokedCert(t *testing.T) {
 		t.Errorf("registry count after reconnect: %d", e.reg.Count())
 	}
 
+	// Disconnect: closing stream 2 marks the agent offline. Stream 1 is
+	// orphaned but its connection lives — its handle was replaced, so it
+	// must not resurrect or double-mark the agent.
+	st2.CloseSend()
+	waitForDB(t, func() bool {
+		var a db.Agent
+		e.d.First(&a, "id = ?", testAgentID)
+		return a.Status == "disconnected"
+	})
+
 	// Revoked cert: new stream must be rejected at Hello.
 	var cert db.AgentCertificate
 	e.d.Where("agent_id = ?", testAgentID).First(&cert)

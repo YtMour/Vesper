@@ -13,12 +13,16 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"runtime"
+	"syscall"
 	"time"
 
 	"github.com/vesper/vesper/backend/agent/internal/config"
 	"github.com/vesper/vesper/backend/agent/internal/enrollcli"
 	"github.com/vesper/vesper/backend/agent/internal/store"
+	"github.com/vesper/vesper/backend/agent/internal/transport"
 )
 
 // Version is set at build time via -ldflags "-X main.Version=vX.Y.Z".
@@ -74,8 +78,40 @@ func main() {
 		}
 		defer stores.Close()
 		slog.Info("stores ready", "dbs", "vesper/task/metrics")
-		// Skeleton: transport/executor/metrics wiring lands with their commits.
-		slog.Info("skeleton", "note", "control plane not wired yet")
+
+		// Identity: enrolled agent_id + central address from meta.
+		agentID, err := stores.MetaGet("agent_id")
+		if err != nil {
+			slog.Error("meta read", "error", err)
+			os.Exit(1)
+		}
+		if agentID == "" {
+			slog.Error("not enrolled", "hint", "run: vesper-agent enroll -central <addr> -token <token> [-ca <ca.pem>]")
+			os.Exit(1)
+		}
+		centralAddr := cfg.CentralAddr
+		if metaAddr, _ := stores.MetaGet("central_addr"); metaAddr != "" {
+			centralAddr = metaAddr
+		}
+
+		tp := transport.New(transport.Options{
+			CentralAddr:    centralAddr,
+			CertFile:       filepath.Join(cfg.DataDir, "agent.pem"),
+			KeyFile:        filepath.Join(cfg.DataDir, "agent.key"),
+			CAFile:         filepath.Join(cfg.DataDir, "ca.pem"),
+			AgentID:        agentID,
+			AgentVersion:   Version,
+			HeartbeatEvery: cfg.HeartbeatInterval,
+		})
+		// JournalSeq/JournalReader/OnDispatch wire up with the task engine.
+
+		srvCtx, srvCancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer srvCancel()
+		slog.Info("control plane starting", "central", centralAddr, "agent_id", agentID)
+		if err := tp.Run(srvCtx); err != nil {
+			slog.Error("control plane", "error", err)
+			os.Exit(1)
+		}
 	case "root-serve":
 		if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 			slog.Error("root-serve requires uid 0")
