@@ -44,7 +44,8 @@ rm -f /usr/local/bin/vesper-agent /usr/local/bin/vesper-rootd
 rm -f /etc/vesper/agent.env /etc/vesper/rootd.env
 rmdir /etc/vesper 2>/dev/null || true
 
-# --- runtime dir ----------------------------------------------------------------
+# --- runtime dir + tmpfiles rule -------------------------------------------------------
+rm -f /etc/tmpfiles.d/vesper.conf
 rm -rf /run/vesper
 
 # --- user / group ----------------------------------------------------------------

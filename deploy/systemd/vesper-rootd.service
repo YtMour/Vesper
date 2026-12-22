@@ -15,9 +15,10 @@ ExecStart=/usr/local/bin/vesper-rootd
 Restart=always
 RestartSec=3
 # /run/vesper owned root:vesper-agent so the low-priv side can reach the
-# socket; mode 0750 keeps others out.
-RuntimeDirectory=vesper
-RuntimeDirectoryMode=0750
+# socket; mode 0750 keeps others out. NO RuntimeDirectory= here: systemd
+# re-applies the runtime dir (root:root) on the active transition AFTER
+# ExecStartPost, wiping the chown below. The installer creates the dir
++ /etc/tmpfiles.d/vesper.conf (boot recreation); rootd MkdirAll is a no-op.
 ExecStartPost=/bin/chown root:vesper-agent /run/vesper
 # rootd creates root.sock root:root 0660 (run.go chmods the mode, not the
 # group); wait up to ~6s for the socket to appear, then hand group access
