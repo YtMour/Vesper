@@ -1,20 +1,20 @@
-# golangci-lint v2 config (AGENTS.md §3: golangci-lint + go vet + gofmt).
+# Vesper golangci-lint configuration (AGENTS.md §3).
+#
+# Shared by both Go modules: CI runs golangci-lint per module from
+# backend/central and backend/agent; golangci-lint walks up to the repo
+# root and finds this file once. v2 config schema (version: "2"):
+# issue exclusion rules live under linters.exclusions.rules, NOT
+# issues.exclude-rules (v1 layout — schema-verified with
+# `golangci-lint config verify`).
 version: "2"
 
 linters:
-  enable:
-    - errorlint # %w wrapping discipline (AGENTS.md §3)
-  settings:
-    errorlint:
-      errorf: true
-      asserts: false
-
-formatters:
-  enable:
-    - gofmt
-
-issues:
-  exclude-dirs:
-    - vendor # read-only reference projects (AGENTS.md §2)
-  exclude-files:
-    - ".*\\.pb\\.go$" # api/gen is generated (scripts/gen-proto.sh)
+  # standard = errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  exclusions:
+    rules:
+      # Tests legitimately ignore error returns: t.Fatal/t.Errorf carries
+      # the detail, and deferred Close()/Rollback() on error paths add noise.
+      - path: _test\.go
+        linters:
+          - errcheck

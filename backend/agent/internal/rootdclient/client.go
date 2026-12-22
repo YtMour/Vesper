@@ -119,7 +119,7 @@ func (c *Client) Invoke(ctx context.Context, op string, params, result proto.Mes
 
 func (c *Client) reset() {
 	if c.conn != nil {
-		c.conn.Close()
+		_ = c.conn.Close() // connection is already failing; next Invoke dials fresh
 	}
 	c.conn = nil
 	c.client = nil

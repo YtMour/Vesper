@@ -15,7 +15,6 @@ import (
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
@@ -148,7 +147,7 @@ func (e *Engine) CreateTask(ctx context.Context, req CreateRequest) (*db.Task, b
 		return nil, false, fmt.Errorf("%w: %q", ErrOpNotFound, req.Op)
 	}
 	// Params: proto-JSON -> validated against the op request prototype.
-	reqMsg := spec.RequestProto.ProtoReflect().New().Interface().(proto.Message)
+	reqMsg := spec.RequestProto.ProtoReflect().New().Interface()
 	params := req.ParamsJSON
 	if len(params) == 0 {
 		params = []byte("{}")
@@ -342,9 +341,10 @@ func (e *Engine) OnTaskResult(ctx context.Context, agentID string, res *vespercv
 		return
 	}
 	status := "succeeded"
-	if res.State == vespercv1.TaskState_TASK_STATE_FAILED {
+	switch res.State {
+	case vespercv1.TaskState_TASK_STATE_FAILED:
 		status = "failed"
-	} else if res.State == vespercv1.TaskState_TASK_STATE_CANCELLED {
+	case vespercv1.TaskState_TASK_STATE_CANCELLED:
 		status = "cancelled"
 	}
 	upd := map[string]any{"status": status, "finished_at": time.Now()}
@@ -382,9 +382,10 @@ func (e *Engine) OnJournalBatch(ctx context.Context, agentID string, batch *vesp
 				continue // already terminal
 			}
 			status := "succeeded"
-			if entry.State == vespercv1.TaskState_TASK_STATE_FAILED {
+			switch entry.State {
+			case vespercv1.TaskState_TASK_STATE_FAILED:
 				status = "failed"
-			} else if entry.State == vespercv1.TaskState_TASK_STATE_CANCELLED {
+			case vespercv1.TaskState_TASK_STATE_CANCELLED:
 				status = "cancelled"
 			}
 			upd := map[string]any{"status": status, "finished_at": time.Now()}
@@ -411,7 +412,7 @@ func taskParamsAny(task *db.Task) *anypb.Any {
 	if !ok {
 		return nil
 	}
-	reqMsg := spec.RequestProto.ProtoReflect().New().Interface().(proto.Message)
+	reqMsg := spec.RequestProto.ProtoReflect().New().Interface()
 	if err := protojson.Unmarshal(task.Params, reqMsg); err != nil {
 		return nil
 	}

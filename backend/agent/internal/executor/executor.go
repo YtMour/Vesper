@@ -104,7 +104,7 @@ func (e *Executor) Handle(ctx context.Context, task *vespercv1.DispatchTask) {
 	}
 
 	// Params: Any -> the op request prototype.
-	req := spec.ParamsProto.ProtoReflect().New().Interface().(proto.Message)
+	req := spec.ParamsProto.ProtoReflect().New().Interface()
 	if task.GetParams() != nil {
 		if err := proto.Unmarshal(task.GetParams().GetValue(), req); err != nil {
 			<-e.sem
@@ -170,7 +170,7 @@ func (e *Executor) Handle(ctx context.Context, task *vespercv1.DispatchTask) {
 		var result proto.Message
 		var runErr error
 		if useRootd {
-			resMsg := spec.ResultProto.ProtoReflect().New().Interface().(proto.Message)
+			resMsg := spec.ResultProto.ProtoReflect().New().Interface()
 			resp, rErr := e.rootd.Invoke(ctx, task.GetOp(), req, resMsg, task.GetIdempotencyKey())
 			if rErr != nil {
 				runErr = rErr
@@ -191,7 +191,7 @@ func (e *Executor) Handle(ctx context.Context, task *vespercv1.DispatchTask) {
 		} else {
 			// P1: result bytes ride output_ref as proto-JSON (central stores
 			// them in tasks.result); P2 forwards task_log_lines separately.
-			b, mErr := protojson.Marshal(result.(proto.Message))
+			b, mErr := protojson.Marshal(result)
 			if mErr != nil {
 				state = vespercv1.TaskState_TASK_STATE_FAILED
 				errMsg = "marshal result: " + mErr.Error()

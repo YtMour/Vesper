@@ -99,7 +99,7 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 	}
 	if hello.AgentId != "" && hello.AgentId != agentID {
 		slog.Warn("hello agent_id mismatch", "cert_agent", agentID, "hello_agent", hello.AgentId)
-		st.Send(helloAck(false, "agent_id_mismatch", 0, s.RenewAfterSeconds))
+		_ = st.Send(helloAck(false, "agent_id_mismatch", 0, s.RenewAfterSeconds))
 		return nil
 	}
 
@@ -107,7 +107,7 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 	var agent db.Agent
 	if err := s.db.Where("id = ?", agentID).First(&agent).Error; err != nil {
 		slog.Warn("hello unknown agent", "agent_id", agentID)
-		st.Send(helloAck(false, "unknown_agent", 0, s.RenewAfterSeconds))
+		_ = st.Send(helloAck(false, "unknown_agent", 0, s.RenewAfterSeconds))
 		return nil
 	}
 	if agent.CurrentCertID != nil {
@@ -115,7 +115,7 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 		err := s.db.Where("id = ? AND status = ?", *agent.CurrentCertID, "revoked").First(&cert).Error
 		if err == nil {
 			slog.Warn("hello revoked cert", "agent_id", agentID)
-			st.Send(helloAck(false, "cert_revoked", 0, s.RenewAfterSeconds))
+			_ = st.Send(helloAck(false, "cert_revoked", 0, s.RenewAfterSeconds))
 			return nil
 		}
 	}
@@ -153,7 +153,10 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 	})
 
 	// 6. HelloAck: central's journal anchor + renewal + server time.
-	st.Send(helloAck(true, "", agent.JournalSeqLast, s.RenewAfterSeconds))
+	if err := st.Send(helloAck(true, "", agent.JournalSeqLast, s.RenewAfterSeconds)); err != nil {
+		// The stream died right at handshake; the agent reconnects and retries.
+		slog.Warn("helloAck send failed", "agent_id", agentID, "err", err)
+	}
 
 	// 7. Send loop: queued central -> wire.
 	sendDone := make(chan struct{})

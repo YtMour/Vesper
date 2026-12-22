@@ -38,7 +38,7 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 			c.ClientIP(), c.Request.UserAgent())
 		if err != nil {
 			code := http.StatusUnauthorized
-			if err == authsvc.ErrThrottled {
+			if errors.Is(err, authsvc.ErrThrottled) {
 				code = http.StatusTooManyRequests
 			}
 			c.JSON(code, gin.H{"error": err.Error()})
@@ -339,14 +339,14 @@ func sseHandler(c *gin.Context, bus *eventbus.Bus) {
 		case <-c.Request.Context().Done():
 			return
 		case <-ping.C:
-			fmt.Fprint(c.Writer, ": ping\n\n")
+			_, _ = fmt.Fprint(c.Writer, ": ping\n\n")
 			c.Writer.Flush()
 		case ev, ok := <-ch:
 			if !ok {
 				return
 			}
 			data, _ := json.Marshal(ev)
-			fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", ev.Topic, data)
+			_, _ = fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", ev.Topic, data)
 			c.Writer.Flush()
 		}
 	}
@@ -355,7 +355,7 @@ func sseHandler(c *gin.Context, bus *eventbus.Bus) {
 func queryLimit(c *gin.Context, def int) int {
 	limit := def
 	if v := c.Query("limit"); v != "" {
-		fmt.Sscanf(v, "%d", &limit)
+		_, _ = fmt.Sscanf(v, "%d", &limit) // invalid -> default, clamped below
 	}
 	if limit <= 0 || limit > 1000 {
 		limit = def

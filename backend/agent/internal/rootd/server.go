@@ -241,7 +241,7 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 	}
 
 	// Params decode.
-	paramsMsg := spec.Params.ProtoReflect().New().Interface().(proto.Message)
+	paramsMsg := spec.Params.ProtoReflect().New().Interface()
 	if len(req.GetParams()) > 0 {
 		if err := proto.Unmarshal(req.GetParams(), paramsMsg); err != nil {
 			return &vespercv1.PrivilegedResponse{
@@ -312,8 +312,8 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 	if runErr != nil {
 		resp.Error = runErr.Error()
 		resp.ErrorCode = "internal"
-	} else if rm, ok := result.(proto.Message); ok {
-		b, mErr := proto.Marshal(rm)
+	} else if result != nil {
+		b, mErr := proto.Marshal(result)
 		if mErr != nil {
 			resp.Ok = false
 			resp.Error = mErr.Error()

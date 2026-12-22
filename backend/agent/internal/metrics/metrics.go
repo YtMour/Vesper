@@ -114,7 +114,7 @@ func (c *Collector) sweep() {
 		return
 	}
 	over := n - MaxBufferedSamples
-	c.db.Exec(`DELETE FROM samples WHERE rowid IN (
+	_, _ = c.db.Exec(`DELETE FROM samples WHERE rowid IN (
 		SELECT rowid FROM samples ORDER BY ts ASC LIMIT ?)`, over)
 }
 
@@ -227,7 +227,7 @@ func (f *Flusher) Flush() {
 			slog.Error("metrics read", "error", err)
 			return
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		pb := &pendingBatch{batchSeq: cursor + 1}
 		for rows.Next() {
 			var (
@@ -295,9 +295,13 @@ func (f *Flusher) OnAck(batchSeq int64, accepted bool, errMsg string) {
 		ids[i] = id
 	}
 	ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	f.db.Exec(`DELETE FROM samples WHERE rowid IN (`+ph+`)`, ids...)
-	f.db.Exec(`UPDATE upload_cursor SET batch_seq = ?, last_ts = ?, updated_at = datetime('now') WHERE id = 1`,
-		batchSeq, f.pending.endTS)
+	if _, err := f.db.Exec(`DELETE FROM samples WHERE rowid IN (`+ph+`)`, ids...); err != nil {
+		slog.Warn("metrics ack: delete samples", "err", err)
+	}
+	if _, err := f.db.Exec(`UPDATE upload_cursor SET batch_seq = ?, last_ts = ?, updated_at = datetime('now') WHERE id = 1`,
+		batchSeq, f.pending.endTS); err != nil {
+		slog.Warn("metrics ack: advance cursor", "err", err)
+	}
 	slog.Info("metrics batch acked", "batch_seq", batchSeq, "deleted", len(ids))
 	f.pending = nil
 }
@@ -306,7 +310,7 @@ func (f *Flusher) cursorSeq() (int64, error) {
 	var seq int64
 	err := f.db.QueryRow(`SELECT batch_seq FROM upload_cursor WHERE id = 1`).Scan(&seq)
 	if err == sql.ErrNoRows {
-		f.db.Exec(`INSERT INTO upload_cursor (id, batch_seq) VALUES (1, 0)`)
+		_, _ = f.db.Exec(`INSERT INTO upload_cursor (id, batch_seq) VALUES (1, 0)`)
 		return 0, nil
 	}
 	return seq, err
@@ -315,6 +319,6 @@ func (f *Flusher) cursorSeq() (int64, error) {
 // Buffered returns the current ring size (diagnostics / heartbeat field).
 func (f *Flusher) Buffered() int64 {
 	var n int64
-	f.db.QueryRow(`SELECT COUNT(*) FROM samples`).Scan(&n)
+	_ = f.db.QueryRow(`SELECT COUNT(*) FROM samples`).Scan(&n)
 	return n
 }

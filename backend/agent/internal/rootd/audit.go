@@ -39,7 +39,6 @@ type AuditWriter struct {
 	file          *os.File
 	path          string
 	size          int64
-	droppedGen    int64 // last generation whose head was truncated (sweep marker)
 	truncatedGens []int64
 }
 
@@ -128,7 +127,7 @@ func (w *AuditWriter) Rotate() error {
 
 func (w *AuditWriter) rotateLocked() error {
 	if w.file != nil {
-		w.file.Close()
+		_ = w.file.Close() // fsync-per-append: close cannot lose data
 	}
 	w.gen++
 	w.seq = 0
@@ -297,7 +296,7 @@ func (w *AuditWriter) Close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.file != nil {
-		w.file.Close()
+		_ = w.file.Close() // fsync-per-append: close cannot lose data
 		w.file = nil
 	}
 }

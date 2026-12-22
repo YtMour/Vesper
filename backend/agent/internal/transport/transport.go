@@ -165,7 +165,7 @@ func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	client := vespercv1.NewAgentServiceClient(conn)
 	streamCtx, cancel := context.WithCancel(ctx)

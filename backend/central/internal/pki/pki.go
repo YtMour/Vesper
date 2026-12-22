@@ -293,9 +293,7 @@ func EnsureServerLeaf(dir string, ca *CA, dnsNames []string, ips []net.IP) (tls.
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		DNSNames:     dnsNames,
 	}
-	for _, ip := range ips {
-		tmpl.IPAddresses = append(tmpl.IPAddresses, ip)
-	}
+	tmpl.IPAddresses = append(tmpl.IPAddresses, ips...)
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.Cert, &key.PublicKey, ca.PrivKey)
 	if err != nil {
 		return tls.Certificate{}, err

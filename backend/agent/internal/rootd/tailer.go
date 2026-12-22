@@ -111,7 +111,7 @@ func (t *AuditTailer) Poll() {
 	if err != nil {
 		return // trail not created yet
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	if savedPath != path {
 		// Generation rollover (or fresh start): restart from the head.
@@ -126,7 +126,7 @@ func (t *AuditTailer) Poll() {
 	var batch []*vespercv1.RootdAuditRecord
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
-	var newOffset int64 = offset
+	newOffset := offset
 	for scanner.Scan() {
 		line := scanner.Bytes()
 		newOffset += int64(len(line)) + 1
@@ -154,8 +154,10 @@ func (t *AuditTailer) Poll() {
 		slog.Debug("rootd audit ship", "error", err) // retry next poll (offset unchanged)
 		return
 	}
-	t.meta.MetaSet("rootd_audit_offset", strconv.FormatInt(newOffset, 10))
-	t.meta.MetaSet("rootd_audit_path", path)
+	// Meta persistence is best-effort: on failure the offset stays behind
+	// and the next cycle re-reads the tail (at-least-once, dedup by seq).
+	_ = t.meta.MetaSet("rootd_audit_offset", strconv.FormatInt(newOffset, 10))
+	_ = t.meta.MetaSet("rootd_audit_path", path)
 	t.mu.Lock()
 	t.lastGen = batch[len(batch)-1].Gen
 	t.lastSeq = batch[len(batch)-1].Seq

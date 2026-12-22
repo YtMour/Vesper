@@ -70,7 +70,7 @@ func openOne(dir, name string, migrations []string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1) // WAL + single writer discipline
 	db.SetMaxIdleConns(1)
 	if err := migrate(db, migrations); err != nil {
-		db.Close()
+		_ = db.Close() // migrate error is the one worth reporting
 		return nil, fmt.Errorf("migrate %s: %w", name, err)
 	}
 	return db, nil
@@ -98,11 +98,11 @@ func migrate(db *sql.DB, migrations []string) error {
 			return err
 		}
 		if _, err := tx.Exec(m); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback() // exec error is the one worth reporting
 			return fmt.Errorf("migration v%d: %w", ver, err)
 		}
 		if _, err := tx.Exec(`INSERT INTO schema_migrations(version) VALUES (?)`, ver); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return err
 		}
 		if err := tx.Commit(); err != nil {

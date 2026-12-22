@@ -52,7 +52,7 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	if err != nil {
 		return err
 	}
-	defer reserve.Close()
+	defer func() { _ = reserve.Close() }()
 	admission := NewAdmission(cfg.AdmissionQuota, audit.Usage)
 
 	reg := NewRootRegistry()
@@ -67,7 +67,7 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	if err := os.MkdirAll(filepath.Dir(cfg.Sock), 0o755); err != nil {
 		return err
 	}
-	os.Remove(cfg.Sock) // stale socket from a previous run
+	_ = os.Remove(cfg.Sock) // stale socket from a previous run
 	lis, err := net.Listen("unix", cfg.Sock)
 	if err != nil {
 		return err
