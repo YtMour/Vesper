@@ -1,6 +1,6 @@
 # ADR-0001 — gRPC 双向流作为 Central↔Agent 控制面传输
 
-- **状态**：Proposed（R1 评审确认，待最终签署）
+- **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：ARCHITECTURE.md §1/§3/§6、SECURITY_DESIGN.md §3/§10、REFERENCE_ANALYSIS.md Part III/IV
 

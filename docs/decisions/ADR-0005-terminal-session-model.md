@@ -1,6 +1,6 @@
 # ADR-0005 — Web Terminal：WS 桥接链路 + 独立会话模型
 
-- **状态**：Proposed（**R1 修订 + DP-1 决议**：独立会话模型；Disconnect Grace = 0 选项 A，2026-12-22，待最终签署）
+- **状态**：Accepted（**R1 修订 + DP-1 决议**：独立会话模型；Disconnect Grace = 0 选项 A，2026-12-22，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：ARCHITECTURE.md §3.3/§3.4、DATABASE_DESIGN.md §5b、SECURITY_DESIGN.md §6、MODULE_DESIGN.md M11
 

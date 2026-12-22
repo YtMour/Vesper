@@ -1,6 +1,6 @@
 # ADR-0013 — MVP 切面：Phase 1 + Phase 2 为首版交付
 
-- **状态**：Proposed（R1 评审确认，待最终签署）
+- **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：PRODUCT.md §4、DEVELOPMENT_ROADMAP.md §3/§4
 

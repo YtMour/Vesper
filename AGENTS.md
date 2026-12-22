@@ -4,7 +4,7 @@
 
 ## 1. 项目一句话
 
-Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQL）做控制平面，**Agent**（Go + SQLite）跑在每台被管服务器上，两者走 **gRPC + mTLS**，Agent 主动外连 Central。前端是 React SPA。当前处于 **Phase 0 架构规划**，Phase 1 开工前需用户确认关键架构决策（见 DEVELOPMENT_ROADMAP.md）。
+Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQL）做控制平面，**Agent**（Go + SQLite）跑在每台被管服务器上，两者走 **gRPC + mTLS**，Agent 主动外连 Central。前端是 React SPA。Phase 0 已签署：15× ADR Accepted（2026-12-22），自主开发授权见根目录 [CHARTER.md](CHARTER.md)（签署记录 + 权限 + 禁止事项 + 阶段完成标准），当前按其推进 Phase 1+。
 
 ## 2. 目录铁律
 
@@ -16,6 +16,7 @@ Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQ
 | `frontend/` | pnpm 管理。状态：TanStack Query（服务器状态）+ Zustand（UI 状态），不许混用。 |
 | `docs/architecture/` | 9 份规划文档。结构性变更要同步更新对应文档。 |
 | `docs/decisions/` | ADR。重大决策（改技术栈、改协议、改权限模型）落一份 `ADR-NNNN-*.md`。 |
+| `CHARTER.md` | 自主开发章程（根目录）。签署记录 §0；**改已签署 ADR 需 owner 批准**（章程 §5）。 |
 
 ## 3. 工程约定
 

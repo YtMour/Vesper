@@ -1,6 +1,6 @@
 # ADR-0002 — Agent 身份：per-agent 客户端证书 + enrollment token 引导
 
-- **状态**：Proposed（R1 评审确认，待最终签署）
+- **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：SECURITY_DESIGN.md §3/§4、ARCHITECTURE.md §3.1、DATABASE_DESIGN.md §3、REFERENCE_ANALYSIS.md §I.10
 

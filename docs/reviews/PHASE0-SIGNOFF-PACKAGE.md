@@ -2,7 +2,7 @@
 
 > 2026-12-22。承接 [PHASE0-CONSISTENCY-REVIEW.md](PHASE0-CONSISTENCY-REVIEW.md)（34 项发现，修复已获 owner 原则认可，15 项决策不推翻）。
 > 本包内容：① ADR 文件清单 ② 状态汇总表 ③ 最终文档清单 ④ 三项规格补充 ⑤ Phase 1 前置条件 ⑥ 验收标准 ⑦ Git Diff 摘要。
-> **所有 ADR 保留 Proposed，签署动作归 owner。** 三个 DP（决策点）列利弊待确认，未自行选择。
+> **签署状态（2026-12-22 更新）**：owner 交付 `CHARTER.md` = 签署事件，15 份 ADR 全部 Proposed → **Accepted**（各状态行已记录）。三个 DP 均已决议（DP-1 选项 A / DP-2 混合 / DP-3 key 即 ID + 容量修正）。
 
 ---
 
@@ -32,21 +32,21 @@ docs/decisions/
 
 | ADR | 主题 | 状态 | 一致性审查 | 签署备注 |
 |---|---|---|---|---|
-| 0001 | gRPC 双向流控制平面 | Proposed | 通过（TaskAck 载体补进 proto 草图） | 直接签 |
-| 0002 | Agent 身份证书（SAN/enrollment/轮换） | Proposed | 通过（SAN 冲突按本 ADR 统一） | 直接签 |
-| 0003 | 存储/ORM/迁移（PG + SQLite×3） | Proposed | 通过（三库边界定稿） | 直接签 |
-| 0004 | 文件传输通道 | Proposed | 通过 | 直接签 |
-| 0005 | 终端会话模型（R1） | Proposed | 通过 + 规格补充 | **重点复核 §4.1 + DP-1** |
-| 0006 | 监控分阶段（R1） | Proposed | 通过（口径+场景账已补） | 重点复核 |
-| 0007 | React Router 库模式 | Proposed | 通过 | 直接签 |
-| 0008 | proto 唯一契约源 | Proposed | 通过 | 直接签 |
-| 0009 | slog | Proposed | 通过 | 直接签 |
-| 0010 | coder/websocket | Proposed | 通过 | P1 前复查 gorilla 维护状态（不阻塞） |
-| 0011 | Privileged Helper（R1） | Proposed | 通过 + 规格补充 | **重点复核 §4.2 + DP-2** |
-| 0012 | go.work 三 module | Proposed | 通过 | 直接签 |
-| 0013 | MVP = Phase 1+2 | Proposed | 通过 | 直接签 |
-| 0014 | UUIDv7 主键 | Proposed | 通过 | 直接签 |
-| 0015 | Storage Provider（R1） | Proposed | 通过 + 规格补充 | **重点复核 §4.3 + DP-3** |
+| 0001 | gRPC 双向流控制平面 | Accepted | 通过（TaskAck 载体补进 proto 草图） | 直接签 |
+| 0002 | Agent 身份证书（SAN/enrollment/轮换） | Accepted | 通过（SAN 冲突按本 ADR 统一） | 直接签 |
+| 0003 | 存储/ORM/迁移（PG + SQLite×3） | Accepted | 通过（三库边界定稿） | 直接签 |
+| 0004 | 文件传输通道 | Accepted | 通过 | 直接签 |
+| 0005 | 终端会话模型（R1） | Accepted | 通过 + 规格补充 | **重点复核 §4.1 + DP-1** |
+| 0006 | 监控分阶段（R1） | Accepted | 通过（口径+场景账已补） | 重点复核 |
+| 0007 | React Router 库模式 | Accepted | 通过 | 直接签 |
+| 0008 | proto 唯一契约源 | Accepted | 通过 | 直接签 |
+| 0009 | slog | Accepted | 通过 | 直接签 |
+| 0010 | coder/websocket | Accepted | 通过 | P1 前复查 gorilla 维护状态（不阻塞） |
+| 0011 | Privileged Helper（R1） | Accepted | 通过 + 规格补充 | **重点复核 §4.2 + DP-2** |
+| 0012 | go.work 三 module | Accepted | 通过 | 直接签 |
+| 0013 | MVP = Phase 1+2 | Accepted | 通过 | 直接签 |
+| 0014 | UUIDv7 主键 | Accepted | 通过 | 直接签 |
+| 0015 | Storage Provider（R1） | Accepted | 通过 + 规格补充 | **重点复核 §4.3 + DP-3** |
 
 ## 3. Phase 0 最终文档清单
 
@@ -107,7 +107,7 @@ docs/decisions/
 
 ## 5. Phase 1 开发前置条件
 
-1. **owner 签核**：DP-1/DP-2/DP-3 已决议（[PHASE0-DP-RESOLUTION.md](PHASE0-DP-RESOLUTION.md)，提交 `49996cb`）→ ADR-0001..0015 状态 Proposed → Accepted（§2 表）。
+1. **owner 签核**（✅ 2026-12-22 完成）：DP-1/DP-2/DP-3 已决议（[PHASE0-DP-RESOLUTION.md](PHASE0-DP-RESOLUTION.md)）；章程交付 = 签署事件，ADR-0001..0015 → Accepted（§2 表）。
 2. **版本锁定**：首个 commit 写 `go.mod`/`package.json` 精确版本 + `scripts/check-versions.sh`（TECH_STACK §7 基线：Go 1.27.x / Node 22 LTS / PG 16.x / gRPC-Go 1.8x / google/uuid ≥1.20）。
 3. **测试环境**：2 台真实 Linux 服务器（验收 ①⑦⑧）+ testcontainers 开发机。
 4. **可选实验**（不阻塞）：proto POC / mTLS enrollment POC / React shell POC / PG 写入压测（预期 200 行/s 均值，ARCHITECTURE §7.1 容量账）。

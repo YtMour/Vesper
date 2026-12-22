@@ -1,6 +1,6 @@
 # ADR-0011 — Agent 权限架构：低权限主进程 + Privileged Helper 双进程
 
-- **状态**：Proposed（**R1 修订 + DP-2 决议 + 审计容量修正**：双进程 + 混合持久化（Intent/Result）+ Emergency Audit Reserve + 原子准入，2026-12-22，待最终签署）
+- **状态**：Accepted（**R1 修订 + DP-2 决议 + 审计容量修正**：双进程 + 混合持久化（Intent/Result）+ Emergency Audit Reserve + 原子准入，2026-12-22，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：ARCHITECTURE.md §2.3、SECURITY_DESIGN.md §1/§2/§14、TECH_STACK.md §2/§5、REFERENCE_ANALYSIS.md §I.4/Part V
 

@@ -1,6 +1,6 @@
 # ADR-0003 — 存储与迁移：Central GORM+golang-migrate / Agent 纯 SQL+append-only 三库
 
-- **状态**：Proposed（R1 评审确认 + 三库职责/运维策略补充，待最终签署）
+- **状态**：Accepted（R1 评审确认 + 三库职责/运维策略补充，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：DATABASE_DESIGN.md §1/§8、TECH_STACK.md §3、REFERENCE_ANALYSIS.md §I.6/§II.7
 

@@ -1,6 +1,6 @@
 # ADR-0007 — 前端路由：React Router 7 库模式
 
-- **状态**：Proposed（R1 评审确认，待最终签署）
+- **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
 - **相关**：TECH_STACK.md §1、ARCHITECTURE.md §5
 
