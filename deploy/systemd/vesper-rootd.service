@@ -28,7 +28,10 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 ReadWritePaths=/var/lib/vesper
-CapabilityBoundingSet=
+# NOTE: no empty CapabilityBoundingSet here (unlike the agent unit):
+# /var/lib/vesper is vesper-agent-owned 0750 and the socket handoff
+# chgrp's root.sock, so rootd needs CAP_DAC_OVERRIDE + CAP_CHOWN.
+# An empty bounding set drops both and the unit fails to start.
 LimitNOFILE=65536
 
 [Install]
