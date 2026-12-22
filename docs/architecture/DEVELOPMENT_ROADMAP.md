@@ -165,3 +165,52 @@
 **配套工程规范**（R1 补充，落 ARCHITECTURE §10 + AGENTS.md）：proto 唯一契约源 + Buf breaking check 进 CI；断线恢复三件套（DispatchTask 必应答 / journal reconcile / 幂等执行，at-least-once + effective exactly-once）；UUIDv7；三 module Go 版本统一 + check-versions.sh；vendor 只读铁律。
 
 ADR 全部确认 → Phase 1 开工。
+## 8. Phase 1 验收状态（2026-12-23，Linux 单机验收专项）
+
+> 验收专项 = Phase 1 的部署/安全/故障/容量/资源五个切面在真实 Ubuntu 24.04 上的闭环。
+> 报告：`docs/LINUX_ACCEPTANCE_REPORT.md`（总）+ `LINUX_DEPLOYMENT_GUIDE.md` + `LINUX_SECURITY_TEST_REPORT.md` + `LINUX_FAILURE_INJECTION_REPORT.md`；证据：`.ops/evidence/phase{B,C,D,E,F}.md`。
+
+### 8.1 已交付
+
+| 切面 | 内容 | 状态 |
+|---|---|---|
+| A 部署前检查 | repo review、CI 四条流水线全绿、Linux 交叉编译、install/start/stop/uninstall、systemd units/users/groups、rootd 启动、DB 迁移、MSYS 路径审计 | ✅ |
+| B 真实部署 | fresh Ubuntu 24.04、compose（central+PG）、migrations、agent 用户、rootd unit、UDS、socket 实文件权限、agent 连接、浏览器登录、自恢复 | ✅ |
+| C 权限安全 | C1 agent 隔离、C2 SO_PEERCRED 8 格矩阵（含 nobody 文件层拒绝 + 666 socket 穿透到 peer 层）、C3 UDS 0660 root:vesper-agent + RuntimeDirectory、C4 enrollment/撤销/重放/绑定 | ✅ |
+| D 任务审计 | sys.info + canary.whoami + canary.mark（新 safe write op）全链：dispatch→accept→authorize→return→converge，correlation_id 三跳串联，rootd intent/result 对，幂等重放 | ✅ |
+| E 故障恢复 | E1 agent 重启、E2 rootd kill -9（孤儿 intent + 3s 拉起）、E3 central 重启（审计游标 + 无重复）、E4 tc/iptables 故障 | ✅（E4 见报告） |
+| F 容量并发 | F1 **物理预分配**（O_EXCL + ftruncate 封顶 quota，VPS 实测 1MB）、F2 75/90/100 梯度（Go 测试 + VPS 专用目录实弹）、F3 并发准入（200 goroutine 恰好 9 胜 + 50 并发服务端检查点 + 序列化锁语义） | ✅ |
+| G 资源稳定 | 五状态采样（idle/longconn/collecting/executing/sustained）：RSS/CPU/DB conns/审计增长/延迟 | ✅（`.ops/g-phase.sh`） |
+
+### 8.2 验收期修复（全部已提交）
+
+| Commit | 内容 |
+|---|---|
+| b85b4dc | .reserve 清 setgid 继承位（2750 父目录泄漏） |
+| f0d6467 | peer_linux.go raw.Control errcheck（linux build tag 的 CI 盲区） |
+| cde3503 | golangci-lint v2 配置（exclusions 在 linters 下）+ 全量清零 |
+| 1c731ea | canary.mark safe write op + peerprobe 验收工具 |
+| ae8a7f5 | agent serve-mode op 注册表补 canary.mark |
+| f2ed8e9 | **物理预分配** + F2/F3 容量测试套件（检查点式并发测试 + 序列化锁语义钉死） |
+| 726dd41 | revoke REST 端点 + session_id 审计链传导 + peerprobe raw-params |
+
+### 8.3 Follow-up markers（P2 承接，验收期发现不扩scope）
+
+| # | 项 | 出处 |
+|---|---|---|
+| 1 | 任务路由 `Order("id DESC")` 取 newest agent，`current_agent_id` 只写不读 | agent-1 issue ② |
+| 2 | re-enroll supersede 不 evict 活流（旧连接断前仍可 dispatch） | issue ③ |
+| 3 | leaf 有效期 90d 常量无 knob（到期/续期只能短 CA 模拟） | issue ⑤ |
+| 4 | audit REST 无 cursor/filter（oldest 100） | issue ⑦ |
+| 5 | reserve `channel=reserve` 转发未实现（agent 只读 audit_state.json 快照，无 events.jsonl reader） | ADR-0011 §139 |
+| 6 | s.mu 全局锁跨执行（P1 lock key 语义，粗于 per-op key；拒绝路径在 handler 运行期间排队） | F3 测试钉死 |
+| 7 | E4 netns+veth 变体（tc/iptables 已覆盖） | E 任务书 |
+| 8 | 终端 orphan PTY 回填（P1 lanes_unsupported，PTY 是 P2 Helper 派生） | E2 |
+
+### 8.4 Phase 2 入口条件
+
+- [x] CI 四流水线绿（proto/frontend/e2e/backend）
+- [x] E2E Playwright 绿
+- [x] Linux 单机部署 + 安全验收（本报告）
+- [ ] **Phase 2 第一块：docker/container op 迁入 Helper**（D11 分阶段迁入的 P2 步）+ terminal（D5 独立会话模型）
+
