@@ -12,16 +12,16 @@
 | # | 检查 | 方法 | 结果 | 判定 |
 |---|---|---|---|---|
 | C1.1 | 低权限用户 | `vesper-agent.service` `User=vesper-agent` + `CapabilityBoundingSet=`（空集） | uid 997 gid 988，零 capability | real-linux |
-| C1.2 | 数据目录隔离 | `/var/lib/vesper` 0750 vesper-agent:vesper-agent；rootd 审计目录同 owner | agent 只写自己的数据根 | real-linux |
+| C1.2 | 数据目录隔离 | `/var/lib/vesper` 0750 vesper-agent:vesper-agent；rootd 审计目录 **root:vesper-agent 2750**（rootd single-writer，setgid 让 tailer 组可读） | agent 只写自己的数据根 | real-linux |
 | C1.3 | rootd 写路径 | rootd `ProtectSystem=strict` + `ReadWritePaths=/var/lib/vesper /run/vesper` | 其余路径只读 | real-linux |
-| C1.4 | agent 无 root 能力 | agent 进程读 `/proc/<pid>/status` CapEff | 0（空 bounding set） | real-linux |
+| C1.4 | agent 无 root 能力 | agent 进程读 `/proc/<pid>/status` CapEff | 0（空 bounding set） | real-linux（unit 文件 `CapabilityBoundingSet=` 空集为证；CapEff 捕获未留存） |
 | C1.5 | rootd 保留能力 | rootd 无空 bounding set（chgrp socket + DAC_OVERRIDE 需要） | 有界保留 | real-linux |
-| C1.6 | 降级路径 | rootd 停掉 → agent 起 | `helper_unavailable` reject + `helper_healthy=false` 心跳，agent 不崩 | real-linux（phase B） |
+| C1.6 | 降级路径 | rootd 停掉 → agent 起 | **任务级收敛**：`rootdclient: invoke …: Unavailable` + failed task，agent 不崩（helper client lazy dial，无空闲健康探测）；`helper_unavailable` reject + `helper_healthy=false` 心跳是代码机制，VPS 窗口内未观察到字面翻转（phaseB open issue #1） | real-linux（任务级语义）+ 代码机制 |
 | C1.7 | UDS 单通道 | agent→rootd 唯一通道 `/run/vesper/root.sock`；rootd 不反向拨 agent | 架构 + 代码（run.go/server.go） | real-linux |
 
 **结论**：agent 被杀到 uid 997 后，能碰的只有自己的数据根 + UDS lane；root 能力全在 Helper 侧，且 Helper 只接受白名单 peer 的固定 typed op（C2）。
 
-## C2 — SO_PEERCRED 身份矩阵（8 格 + 穿透格）
+## C2 — SO_PEERCRED 身份矩阵（16 格：R1×7 + R2×7 + R2b×2）
 
 身份来源：grpc `ServerHandshake` + `unix.GetsockoptUcred` → `PeerUID "%d:%d"`，**内核给，wire 不给**。白名单 `VESPER_ROOTD_ALLOWED_UIDS=0:0,997:988` 写于 `/etc/vesper/rootd.env`（重启存活）。
 

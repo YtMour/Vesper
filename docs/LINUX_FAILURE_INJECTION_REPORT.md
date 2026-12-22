@@ -32,7 +32,7 @@
 
 ## E2 — rootd kill -9（崩溃恢复 + stale socket + 孤儿 intent）
 
-**两轮注入**：第一轮 30 发 canary.mark（0.57s 打完）+ t+0.591s kill；第二轮 20 发 peerprobe flood + t+**0.15s** kill（打进 handler 窗口）。
+**两轮注入**：第一轮 30 发 canary.mark（0.57s 打完）+ t+0.591s kill；第二轮 **40 发 peerprobe flood**（ok=24 + other=16）+ REST 20 发（0.45s）+ t+**0.15s** kill（打进 handler 窗口）。
 
 ### 第一轮 — 恢复链（kill 落在 handler 完成后）
 
@@ -51,12 +51,12 @@
 
 | 阶段 | 证据 |
 |---|---|
-| 击杀时机 | flood 20 发（0.45s）+ kill @ +0.15s —— **intent 与 handler 之间** |
+| 击杀时机 | peerprobe flood 40 发 + REST 20 发（0.45s）+ kill @ +0.15s —— **intent 与 handler 之间** |
 | 在飞流被切 | peerprobe flood：ok=24 other=16；`dial unix …root.sock` 连接拒绝/EOF + `error reading from server: EOF`（kill 切流） |
 | agent 侧任务 | REST 20 发：**19 failed** `rootdclient: invoke canary.mark: rpc error: Unavailable`（agent→rootd UDS 在飞死）+ 1 running |
 | **孤儿 intent** | **intents=59 results=58 orphans=1**：seq=233 `e2b-probe-25` op_id `01a29f28-0b0d-78b2-b41f-06bb9fb43aae` —— **intent fsync 落盘，result 没有** |
 | 副作用缺失 | mark 文件 58 行：probe-19..24 在，**probe-25 不在** —— kill 落在 intent fsync 之后、mark 写入之前/之中 |
-| 恢复 | systemd 拉起 active → peerprobe ok → 新 rootd 从 seq 233+ 续号，gen 文件无损坏 |
+| 恢复 | systemd 拉起 active → peerprobe ok → 审计续号（seq 233 出现于新审计；启动行捕获未留存，恢复以 peerprobe ok + 续号 + gen 文件无损坏为证） |
 
 **孤儿的审计语义**：intent 先于执行是 ADR-0011 §121 的两阶段纪律——崩溃恢复时**孤儿 intent 就是崩溃现场**：op_id 唯一标识该次执行，intent 在而 result 无 = 该 op 执行到一半被杀，副作用（mark 行）缺席可证 handler 未跑完。新 rootd 不需要回填——journal 侧 agent 记 failed（Unavailable），central 侧任务 failed 收敛，三端一致。
 
