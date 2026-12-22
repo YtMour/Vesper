@@ -98,6 +98,6 @@ func TestAuditJSONLRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rec.Op != "canary.whoami" || rec.Seq != 1 || rec.Gen != 1 || rec.PeerUid != "0:0" {
-		t.Errorf("roundtrip: %+v", rec)
+		t.Errorf("roundtrip: op=%s seq=%d gen=%d peer=%s", rec.Op, rec.Seq, rec.Gen, rec.PeerUid)
 	}
 }
