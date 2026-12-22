@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"log/slog"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,21 +21,25 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/encoding/protojson"
 	"gorm.io/gorm"
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/central/internal/controlplane"
 	"github.com/vesper/vesper/backend/central/internal/db"
 	"github.com/vesper/vesper/backend/central/internal/pki"
+	"github.com/vesper/vesper/backend/central/internal/taskengine"
 )
 
 const testAgentID = "019b6f00-0000-7000-8000-cccccccc0001"
 
 // env is one prepared test environment.
 type env struct {
-	d   *gorm.DB
-	reg *controlplane.Registry
-	lis *bufconn.Listener
+	d        *gorm.DB
+	reg      *controlplane.Registry
+	cp       *controlplane.Service
+	lis      *bufconn.Listener
+	serverID string
 }
 
 func setupEnv(t *testing.T) *env {
@@ -123,7 +128,7 @@ func setupEnv(t *testing.T) *env {
 	go func() { _ = gs.Serve(lis) }()
 	t.Cleanup(gs.Stop)
 
-	return &env{d: d, reg: reg, lis: lis}
+	return &env{d: d, reg: reg, cp: cp, lis: lis, serverID: serverID}
 }
 
 // newStream opens one agent stream and completes Hello.
@@ -400,5 +405,81 @@ func TestControlPlaneReconnectAndRevokedCert(t *testing.T) {
 	rej = msg.GetHelloAck()
 	if rej == nil || rej.GetRejectReason() != "agent_id_mismatch" {
 		t.Errorf("mismatch reject: %+v", msg.GetPayload())
+	}
+}
+
+// --- task engine ---------------------------------------------------------------
+
+func TestTaskEngineDispatchToResult(t *testing.T) {
+	ctx := context.Background()
+	e := setupEnv(t)
+	st := e.newStream(t, ctx, testAgentID)
+	recvWithTimeout(t, st, 10*time.Second) // HelloAck
+
+	engine := taskengine.New(e.d, e.reg)
+	e.cp.SetTaskHandler(engine)
+
+	task, replayed, err := engine.CreateTask(ctx, taskengine.CreateRequest{
+		ScopeServerID:  e.serverID,
+		Op:             "sys.info",
+		IdempotencyKey: "task-e2e-1",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if replayed {
+		t.Error("first create replayed")
+	}
+
+	// Agent receives the dispatch.
+	msg := recvWithTimeout(t, st, 5*time.Second)
+	dispatch := msg.GetDispatch()
+	if dispatch.GetOp() != "sys.info" || dispatch.GetTaskId() != task.ID {
+		t.Fatalf("dispatch: %+v", dispatch)
+	}
+	if dispatch.GetParams().GetTypeUrl() == "" {
+		t.Error("params Any missing")
+	}
+
+	// Agent: ack accepted + result succeeded.
+	st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_Ack{
+		Ack: &vespercv1.TaskAck{TaskId: task.ID, Accepted: true, JournalSeq: 1, Ts: time.Now().Unix()},
+	}})
+	waitForDB(t, func() bool {
+		var row db.Task
+		e.d.First(&row, "id = ?", task.ID)
+		return row.Status == "running"
+	})
+	out, _ := protojson.Marshal(&vespercv1.SysInfoResponse{Hostname: "test-host", Platform: "linux"})
+	st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_Result{
+		Result: &vespercv1.TaskResult{
+			TaskId: task.ID, State: vespercv1.TaskState_TASK_STATE_SUCCEEDED,
+			OutputRef: string(out), DurationMs: 12, JournalSeq: 2, Ts: time.Now().Unix(),
+		},
+	}})
+	waitForDB(t, func() bool {
+		var row db.Task
+		e.d.First(&row, "id = ?", task.ID)
+		return row.Status == "succeeded"
+	})
+	var row db.Task
+	e.d.First(&row, "id = ?", task.ID)
+	if !strings.Contains(string(row.Result), "test-host") {
+		t.Errorf("result: %s", row.Result)
+	}
+
+	// Idempotent replay resolves the same task.
+	_, replayed, err = engine.CreateTask(ctx, taskengine.CreateRequest{
+		ScopeServerID: e.serverID, Op: "sys.info", IdempotencyKey: "task-e2e-1",
+	})
+	if err != nil || !replayed {
+		t.Errorf("replay: %v %v", replayed, err)
+	}
+
+	// Unknown op rejected at creation.
+	if _, _, err := engine.CreateTask(ctx, taskengine.CreateRequest{
+		ScopeServerID: e.serverID, Op: "ghost.op",
+	}); err == nil {
+		t.Error("unknown op accepted")
 	}
 }
