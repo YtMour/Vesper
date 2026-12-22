@@ -88,7 +88,7 @@ docs/decisions/
 | 去重 | `audit_logs.source_event_id` 部分唯一索引（source=agent_rootd） |
 | 断点恢复 | rootd 重启续写当前 gen；半行等 flush；游标 offset > 文件大小 → gen 头重读（去重吸收）；agent 重启从 vesper.db 游标续读 |
 | Central 不可用 | rootd 只写本地**永不阻塞**；删除门控 = 心跳携带游标，janitor 只删严格低于游标 gen 的文件 → **未确认记录保留至容量上限**（有限容量下不宣称无限期零丢失） |
-| 轮转/限额 | 32MB 或跨天轮转；**容量保护三级**：≥75% 告警（心跳 rootd_audit_bytes）/ ≥90% 破坏性 op fail-closed / 100% 显式 truncated 标记 + 告警（非静默删除） |
+| 轮转/限额 | 32MB 或跨天轮转；**容量保护三级**：≥75% 告警（心跳 rootd_audit_bytes）/ ≥90% 破坏性 op 原子准入 fail-closed / 100% **Emergency Audit Reserve（1MB 专用预留）+ 崩溃可恢复六步截断**（禁静默删除）+ 四指标可观测 |
 | 权限/损坏 | 目录 0750 root:vesper-agent、文件 0640 root:vesper-agent（rootd 写、agent 只读）；解析失败跳行 + 计数器进心跳；损坏文件保留 7 天取证 |
 
 - **DP-2（已决议：混合，2026-12-22 → [PHASE0-DP-RESOLUTION.md](PHASE0-DP-RESOLUTION.md)）**：普通 = 行 flush + 5s 周期 fsync（断电边界明写）；破坏性 = 两段式 Intent/Result + rootd 重启清扫；分类机制：注册表声明 risk、rootd.yml 只能收紧不能放宽、CI registry_lint 卡 Intent/Result 配对；覆盖清单 12 类固化。
@@ -130,6 +130,7 @@ docs/decisions/
 | ⑪ | 七要素注册表自检拒绝缺要素 op；root op 附 Helper 二次校验测试 | 审查增量 |
 | ⑫ | rootd 审计链路：JSONL → RootdAuditBatch → Central audit 可查；杀 Central 再恢复，游标回放不丢不重；rootd 重启孤儿 pty 清扫 | 审查增量 + §4.2 |
 | ⑬ | socket 权限集成断言：root.sock 0660 root:vesper-agent、目录 0755 | 审查增量 |
+| ⑭ | 审计容量保护：`.reserve/` 1MB 0600 专用创建（普通记录占不进）；截断流程中途杀 rootd → 重启补 Result=unknown 不推断；N 并发 destructive op 预留制不联合绕过 90% 阈值；四指标 + audit_loss_report 恢复后上报 Central | 容量修正 |
 
 ## 7. 最终 Git Diff 摘要
 
