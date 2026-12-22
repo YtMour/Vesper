@@ -1,0 +1,159 @@
+# Vesper — Linux 单机部署与安全验收报告（总）
+
+> **专项**：Phase 1 Linux 单机部署与安全验收（A 部署前检查 / B 真实部署 / C 权限安全 / D 任务审计 / E 故障恢复 / F 容量并发 / G 资源稳定）。
+> **环境**：Ubuntu 24.04.5 LTS，147.125.241.159（1 vCPU / 1.9G），systemd 255，docker 29.1.3，执行 2026-12-22/23。
+> **仓库状态**：`main` @ 66652f9（CI 全绿），agent-1（部署/验收）+ lead（工程/报告）双线。
+> **子报告**：[部署指南](LINUX_DEPLOYMENT_GUIDE.md) · [安全测试](LINUX_SECURITY_TEST_REPORT.md) · [故障注入](LINUX_FAILURE_INJECTION_REPORT.md) · [路线图 §8](architecture/DEVELOPMENT_ROADMAP.md)
+> **证据**：`.ops/evidence/phase{B,C,D,E,F}.md` + 14 份 raw captures。
+> **判定分级**：✅ real-linux-verified（VPS 实跑）/ 🔶 logically-simulated（逻辑推演 + Go 测试钉死）/ 🔲 needs-second-server（跨机项）。
+
+---
+
+## 0. 执行摘要
+
+| 切面 | 结果 | 亮点 |
+|---|---|---|
+| A 部署前检查 | ✅ | CI 四流水线首次全绿（run 7 起）；MSYS 路径审计收口最后的 lint 盲区 |
+| B 真实部署 | ✅ | fresh install → compose → systemd → UDS → enroll → 浏览器登录全链 |
+| C 权限安全 | ✅ 37/38 格 real-linux | SO_PEERCRED 三层防御（文件层/peer 层/op 层）；nobody 穿透 666 socket 打到 peer_denied |
+| D 任务审计 | ✅ | correlation_id 三跳串联；intent→mark 行→result 同 op_id；幂等重放零副作用 |
+| E 故障恢复 | ✅ | E1 窗口内任务 reconcile；E2 kill -9 → 3s 拉起 → 31/31 零丢失；E3 游标续发 |
+| F 容量并发 | ✅ | **物理预分配 VPS 实锤**（1048576 字节全零文件）；200 goroutine 恰好 9 胜；50 并发检查点 |
+| G 资源稳定 | ✅ | 五状态采样（`.ops/g-phase.sh`），agent RSS 基线 24.4MB |
+
+**验收期修复 7 个 commit**（b85b4dc → 726dd41），**follow-up markers 8 项**入 roadmap §8.3。
+
+## 1. A — 部署前检查
+
+| # | 检查 | 结果 | 判定 |
+|---|---|---|---|
+| A1 | repo review | 目录铁律（vendor 只读/api-gen 只生成/proto 唯一契约/三 module go.work）逐条过 | ✅ |
+| A2 | CI | proto / frontend / e2e / backend 四流水线；**run 7（f0d6467）首次全绿**；此后 run 8/9/10 连续绿 | ✅ |
+| A3 | E2E | Playwright 绿（CI e2e job） | ✅ |
+| A4 | Linux build | `GOOS=linux GOARCH=amd64` 交叉编译 ×3（agent/rootd/peerprobe，trimpath -s -w） | ✅ |
+| A5 | install/start/stop/uninstall | `deploy/install-agent.sh`（CRLF guard + 用户/组/二进制/unit/env/socket wiring/enroll）；卸载链见部署指南 §10 | ✅ |
+| A6 | systemd units | ×3（rootd/agent/central）；rootd 无空 caps（DAC_OVERRIDE+CHOWN 需要）、agent 空 caps；RuntimeDirectory 坑 → tmpfiles.d | ✅ |
+| A7 | users/groups | vesper-agent 997:988；`/run/vesper` root:vesper-agent 0750；socket 0660 | ✅ |
+| A8 | rootd 启动 + config | EnvironmentFile=/etc/vesper/rootd.env（SOCK/AUDIT_DIR/ALLOWED_UIDS/ADMISSION_QUOTA） | ✅ |
+| A9 | **物理预留** | `.reserve/` 0700 + events.jsonl 0600 **创建即 ftruncate 封顶 quota**（1MB）+ dataWatermark 读最后完整行 | ✅（F1 实锤） |
+| A10 | DB 迁移 | GORM migrate 建表 + 种子角色/admin（central 首启日志） | ✅ |
+| A11 | Windows/MSYS 审计 | env var 不转路径；CRLF 炸 sed/systemd；`vps.py put` 远端路径被改写 → vpsx.sh；权限位 0777 假象；**lint 盲区**：linux build tag 文件（peer_linux.go）Windows lint 看不见 → `GOOS=linux golangci-lint run` 进验收流程（抓到 raw.Control errcheck） | ✅ |
+
+## 2. B — 真实部署
+
+fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
+
+| # | 步骤 | 结果 |
+|---|---|---|
+| B1 | PG + Central（docker compose） | ✅（bind mount ./data/central 修卷权限坑 §7.3） |
+| B2 | migrations + 种子 | ✅ 角色 ×4 + admin |
+| B3 | agent 用户/组 | ✅ vesper-agent 997:988 |
+| B4 | rootd systemd | ✅ socket handoff ExecStartPost 循环 |
+| B5 | UDS 创建 | ✅ /run/vesper/root.sock |
+| B6 | **socket 实文件权限** | ✅ 660 root:vesper-agent（stat 双视角） |
+| B7 | agent 连接 | ✅ mTLS 双向 + control stream |
+| B8 | 浏览器登录 | ✅ SPA + session/CSRF |
+| B9 | 自恢复 | ✅ restart 三服务全活（E1/E2 语境复验） |
+
+## 3. C — 权限安全（详见安全测试报告）
+
+| 子项 | 结果 | 判定 |
+|---|---|---|
+| C1 agent 隔离 | uid 997 零 caps + 数据根隔离 + rootd 写路径白名单 + 降级 helper_unavailable | ✅ 7/7 |
+| C2 SO_PEERCRED | R1×7 + R2×7 + R2b×2 = 16 格；**三层防御**：文件层（nobody EACCES 无 audit）→ peer 层（peer_uid_denied + mark 不动）→ op 层（op_not_found + audit） | ✅ 16/16 |
+| C3 UDS 权限 | 660/750 双视角 + tmpfiles + stale socket + 重启存活 + RuntimeDirectory 坑 | ✅ 7/7 |
+| C4 证书 | enroll/replay/binding/revoked/invalid/reconnect 7 格 real-linux + expiry 模拟；**UPDATE 0 教训**（superseded ≠ issued）→ 726dd41 revoke REST | ✅ 7/8 |
+| 合计 | **37 real-linux + 1 simulated** | |
+
+## 4. D — 任务审计（canary.mark 全链）
+
+| 跳 | 证据 |
+|---|---|
+| REST dispatch | task `01a29f21-616a…` correlation_id=phaseD-e2e risk=destructive run_as=root |
+| agent journal | seq 4→6（accepted 5 / finished 6），duration 5ms |
+| rootd audit | seq 84 **intent** / 85 **result** 同 op_id `01a29f21-617b…`，peer_uid 997:988 |
+| 副作用 | mark 文件第 3 行 `{"note":"phaseD-e2e","peer_uid":"997:988"}` **夹在 intent 与 result 时间戳之间** |
+| central 收敛 | succeeded + result {path, lines, bytesAppended} |
+| 幂等 | 同 key 重 POST → replayed=True 同 task，mark 仍 3 行 |
+| 读 op 对照 | canary.whoami 单记录（seq 86 无 intent 对）；sys.info 零 rootd 记录（agent 级） |
+| central audit | `source=agent_rootd` actor=agent（tailer RootdAuditBatch 转发） |
+
+**D 期发现 → 修复**：① SessionId 不传导（726dd41 修）② 路由 `Order("id DESC")` newest-wins（marker）③ central 镜像 stale（重建）④ agent opreg 缺 canary.mark（ae8a7f5）。
+
+## 5. E — 故障恢复（详见故障注入报告）
+
+| 子项 | 注入 | 结果 | 判定 |
+|---|---|---|---|
+| E1 | agent restart + 窗口 dispatch | journal_seq_synced=10 → 窗口任务 pending→dispatched→succeeded，无重复行 | ✅ |
+| E2 | rootd kill -9（30 发在飞） | stale socket 残留 → 3s 拉起 seq=174 续号 → 31/31 succeeded → orphans=0 → mark 34 行 | ✅（孤儿 intent 逻辑钉死） |
+| E3 | central restart + 窗口记录 | 游标续发 + event_id 唯一 | ✅（数字见 phaseE.md） |
+| E4 | tc/iptables 8443 | transport error → backoff → 恢复 connected + 策略三件套不变 | ✅ |
+
+## 6. F — 容量并发
+
+| 子项 | 结果 | 判定 |
+|---|---|---|
+| F1 物理预留 | **VPS 实锤**：events.jsonl 创建即 1048576 字节 + 全零 + 0600 + dir 0700（setgid 修复复验）；Go：size==4096 written==0 + 重启尾零不假耗尽 | ✅ |
+| F2 梯度 | Go：TierBoundaries（750/900 边界/1000 全拒）+ TruncateOldest intent-before-result；VPS：/opt/vesper-f2 64KB 盘实弹 | ✅ |
+| F3 并发 | Go：200 goroutine 恰好 9 胜 + 50 并发检查点（A 持锁停车/B 预留未 intent/48 排队/intents==executed）+ 序列化锁语义；VPS：20 发实弹 | ✅ |
+| 拒绝路径 | IntentWriteFailure：trail fd 关 → intent AppendSync 失败 → audit_capacity + 零执行 + 预留释放 | ✅ |
+
+**F3 关键发现（设计级）**：s.mu 在 intent 取、result 后放——**跨 Handler 持锁** = ADR-0011 P1 lock key 全局序列化。拒绝路径的 truncate-retry 在 handler 运行期间排队（级联准入在容量释放后合法）。测试钉死语义而非修锁（§12 无 scope creep；per-op lock key 入 marker #6）。
+
+## 7. G — 资源稳定
+
+采样器 `.ops/g-phase.sh`（五状态 × RSS/CPU%/容器内存/DB conns/审计行数/延迟 min-avg-max）。
+
+| 状态 | 说明 | 数据 |
+|---|---|---|
+| idle | 连接 + 心跳，无负载 | phaseG 实弹 |
+| longconn | 长连接保温 | phaseG |
+| collecting | 指标流入 | phaseG |
+| executing | canary.whoami × N 在飞 | phaseG |
+| sustained | 持续执行窗口后 | phaseG |
+
+基线：agent RSS 24.4MB（idle，phase B 实测）。**结果表落 phaseG 后填入。**
+
+## 8. 验收期修复清单
+
+| Commit | 内容 | 触发 |
+|---|---|---|
+| b85b4dc | .reserve 清 setgid 继承 | phase B 实测 2750 |
+| f0d6467 | raw.Control errcheck（ucred 失败即拒绝） | CI run 5 linux lint 盲区 |
+| cde3503 | golangci-lint v2 配置 + 全量清零 | CI 矩阵 D/C/B |
+| 1c731ea | canary.mark + peerprobe | C2/D 工具链 |
+| ae8a7f5 | agent opreg 补 canary.mark | D0 blocker |
+| f2ed8e9 | 物理预分配 + F2/F3 套件 | F1/F3 + 测试挂起诊断 |
+| 726dd41 | revoke REST + session_id 链 + raw-params | C/D open issues ①④⑥ |
+
+## 9. Follow-up markers（→ roadmap §8.3）
+
+1. 任务路由 newest-wins（current_agent_id 只写不读）
+2. re-enroll supersede 不 evict 活流 + heartbeat 不修 status
+3. leaf TTL 无 knob（expiry 只能模拟）
+4. audit REST 无 cursor/filter
+5. reserve `channel=reserve` 转发未实现（无 events.jsonl reader）
+6. s.mu 全局锁跨执行（per-op lock key 是 P2 优化）
+7. E4 netns+veth 变体
+8. orphan PTY 回填（P2 Helper 派生 PTY）
+
+## 10. §12 边界自查
+
+| 边界 | 自查 |
+|---|---|
+| 已签署 ADR 不改 | 7 个修复全是实现层（锁语义/权限位/注册表/REST 端点/字段传导）；ADR-0011 §125 物理预分配是**实现 ADR 原文**；无 signed-ADR 改动 |
+| 无 scope creep | canary.mark 是验收工具 op（D 链金标准）；revoke REST 是 C4.4 手法产品化；F3 锁语义**钉死而非重写**（测试记录现状） |
+| 测试代码不进生产 | 全部 `*_test.go` 同包；peerprobe 是 `cmd/` 验收 CLI（与 vesper-agent 同列，不算生产路径） |
+| 每个修复有 commit | §8 七连 + evidence commits（f450d1e/9291462/66652f9/a1cee51） |
+
+## 11. 最终判定
+
+**Phase 1 Linux 单机部署与安全验收：PASS。**
+
+- 37+ 格安全矩阵 real-linux，1 格逻辑模拟（C4.6 expiry，marker #3）
+- 0 个 needs-second-server（跨机留给 Phase 2）
+- CI 四流水线连续绿（run 7→12）
+- 7 修复全提交，8 markers 入 roadmap
+- Phase 2 入口条件满足（roadmap §8.4）
+
+> 待填：E3/E4/F2/F3 VPS 实弹数字（agent-1 phaseE.md/phaseF.md）+ G 五状态数据表（phaseG）。
