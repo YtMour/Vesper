@@ -46,6 +46,7 @@
 | Agent 任务引擎（ops.proto P1 op 契约 + journal + opregistry + executor 五路 reject + StreamSender） | `ed63c88` | executor 5 单测（sys.info e2e/unknown/duplicate/capacity/lock）+ journal 回环 + registry |
 | Central 任务引擎（创建/幂等/派发/状态机/sweeper/journal reconcile/REST tasks） | `23fd013` | 集成 5 测试全绿（含 TestTaskEngineDispatchToResult） |
 | **全链路 E2E**（REST→派发→真 agent 执行→结果落库） | 本块 | 见下 |
+| Metrics 管线（agent 采集环+刷批器+断网续传；central ingest+labels_hash 去重+48h sweep；心跳 Inventory 实值） | `380d9c1` + windows 参数序修复 | 集成 5/5（入库/去重/sweep）；真机冒烟：2s 采样→3s 批次→PG 行，disk.used_pct=91% 实值，8 批无丢 |
 
 **全链路 E2E 证据（2026-12-22，Windows 开发机，PG 容器 + 真双进程）**：
 
