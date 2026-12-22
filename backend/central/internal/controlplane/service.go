@@ -28,6 +28,8 @@ type TaskHandler interface {
 	OnTaskAck(ctx context.Context, agentID string, ack *vespercv1.TaskAck)
 	OnTaskProgress(ctx context.Context, agentID string, p *vespercv1.TaskProgress)
 	OnTaskResult(ctx context.Context, agentID string, r *vespercv1.TaskResult)
+	// OnJournalBatch applies replayed journal entries (crash recovery).
+	OnJournalBatch(ctx context.Context, agentID string, batch *vespercv1.JournalBatch)
 }
 
 // Service implements AgentService.Stream.
@@ -191,6 +193,9 @@ func (s *Service) handleMessage(ctx context.Context, st vespercv1.AgentService_S
 
 	case *vespercv1.AgentMessage_JournalBatch:
 		s.onJournalBatch(agentID, p.JournalBatch)
+		if s.tasks != nil {
+			s.tasks.OnJournalBatch(ctx, agentID, p.JournalBatch)
+		}
 
 	case *vespercv1.AgentMessage_MetricsBatch:
 		// Metrics pipeline lands with the metrics commit; P1 acks immediately

@@ -1,0 +1,40 @@
+package taskengine
+
+import (
+	"google.golang.org/protobuf/proto"
+
+	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
+)
+
+// OpSpec is the central-side view of one typed op: the seven-element
+// declaration minus the handler (the agent executes). The central registry
+// validates params at creation and resolves risk/privilege for dispatch.
+type OpSpec struct {
+	Name         string
+	Risk         string // read | write | destructive
+	Privilege    string // agent | root
+	RequestProto proto.Message
+	ResultProto  proto.Message
+}
+
+// CentralOpRegistry is the P1 op table. It must stay in sync with the agent
+// op registry (backend/agent/internal/ops) — the acceptance E2E is the guard.
+func CentralOpRegistry() map[string]*OpSpec {
+	return map[string]*OpSpec{
+		"sys.info": {
+			Name: "sys.info", Risk: "read", Privilege: "agent",
+			RequestProto: &vespercv1.SysInfoRequest{},
+			ResultProto:  &vespercv1.SysInfoResponse{},
+		},
+		"sys.uptime": {
+			Name: "sys.uptime", Risk: "read", Privilege: "agent",
+			RequestProto: &vespercv1.SysUptimeRequest{},
+			ResultProto:  &vespercv1.SysUptimeResponse{},
+		},
+		"sys.disk": {
+			Name: "sys.disk", Risk: "read", Privilege: "agent",
+			RequestProto: &vespercv1.SysDiskRequest{},
+			ResultProto:  &vespercv1.SysDiskResponse{},
+		},
+	}
+}

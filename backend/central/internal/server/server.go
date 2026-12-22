@@ -6,25 +6,31 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/vesper/vesper/backend/central/internal/db"
 	"github.com/vesper/vesper/backend/central/internal/enrollment"
+	"github.com/vesper/vesper/backend/central/internal/taskengine"
 )
 
 // Server is the HTTP surface.
 type Server struct {
 	db     *gorm.DB
 	enroll *enrollment.Service
+	tasks  *taskengine.Engine
 	eng    *gin.Engine
 	http   *http.Server
 }
 
-// New builds the HTTP server. enroll may be nil (health-only tests).
-func New(d *gorm.DB, enroll *enrollment.Service) *Server {
+// New builds the HTTP server. enroll/tasks may be nil (health-only tests).
+func New(d *gorm.DB, enroll *enrollment.Service, tasks *taskengine.Engine) *Server {
 	gin.SetMode(gin.ReleaseMode)
 	eng := gin.New()
 	eng.Use(gin.Recovery())
@@ -73,7 +79,65 @@ func New(d *gorm.DB, enroll *enrollment.Service) *Server {
 		})
 	}
 
-	return &Server{db: d, enroll: enroll, eng: eng, http: &http.Server{
+	// Task surface (AUTH lands with the REST commit; typed ops only — the
+	// engine rejects unknown ops, no generic shell path exists).
+	if tasks != nil {
+		eng.POST("/api/v1/tasks", func(c *gin.Context) {
+			var body struct {
+				ScopeServerID  string          `json:"scope_server_id"`
+				Op             string          `json:"op"`
+				Params         json.RawMessage `json:"params"`
+				IdempotencyKey string          `json:"idempotency_key"`
+				CorrelationID  string          `json:"correlation_id"`
+				Timeout        int             `json:"timeout"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			task, replayed, err := tasks.CreateTask(c.Request.Context(), taskengine.CreateRequest{
+				ScopeServerID:  body.ScopeServerID,
+				Op:             body.Op,
+				ParamsJSON:     body.Params,
+				IdempotencyKey: body.IdempotencyKey,
+				CorrelationID:  body.CorrelationID,
+				CreatedBy:      "web",
+				TimeoutSec:     body.Timeout,
+			})
+			if err != nil {
+				if errors.Is(err, taskengine.ErrOpNotFound) {
+					c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+					return
+				}
+				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				return
+			}
+			code := http.StatusCreated
+			if replayed {
+				code = http.StatusOK
+			}
+			c.JSON(code, gin.H{
+				"id": task.ID, "op": task.Op, "status": task.Status,
+				"idempotency_key": task.IdempotencyKey, "replayed": replayed,
+			})
+		})
+		eng.GET("/api/v1/tasks", func(c *gin.Context) {
+			limit := 50
+			if v := c.Query("limit"); v != "" {
+				fmt.Sscanf(v, "%d", &limit)
+			}
+			var items []db.Task
+			tasks.DB().Order("id DESC").Limit(limit).Find(&items)
+			c.JSON(http.StatusOK, gin.H{"items": items})
+		})
+		eng.GET("/api/v1/tasks/:id", func(c *gin.Context) {
+			var task db.Task
+			if err := tasks.DB().Where("id = ?", c.Param("id")).First(&task).Error; err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+				return
+			}
+			c.JSON(http.StatusOK, task)
+		})
+	}
+
+	return &Server{db: d, enroll: enroll, tasks: tasks, eng: eng, http: &http.Server{
 		Handler: eng,
 		// Skeleton: defaults; tuned with the REST commit.
 		ReadHeaderTimeout: 10 * time.Second,

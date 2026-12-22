@@ -26,6 +26,7 @@ import (
 	"github.com/vesper/vesper/backend/central/internal/grpcsrv"
 	"github.com/vesper/vesper/backend/central/internal/pki"
 	"github.com/vesper/vesper/backend/central/internal/server"
+	"github.com/vesper/vesper/backend/central/internal/taskengine"
 )
 
 // Version is set at build time via -ldflags "-X main.Version=vX.Y.Z".
@@ -82,6 +83,10 @@ func run() error {
 	reg := controlplane.NewRegistry()
 	cpSvc := controlplane.New(d, reg)
 
+	// Task engine: creation/dispatch/state machine + journal reconcile.
+	taskEng := taskengine.New(d, reg)
+	cpSvc.SetTaskHandler(taskEng)
+
 	// gRPC: enrollment + control plane; AgentService enforces mTLS peer certs.
 	grpcSrv, err := grpcsrv.New(cfg.PKIDir, ca, enrollSvc, cpSvc)
 	if err != nil {
@@ -100,10 +105,11 @@ func run() error {
 	}()
 
 	// REST: health + enrollment token creation.
-	srv := server.New(d, enrollSvc)
+	srv := server.New(d, enrollSvc, taskEng)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	taskEng.StartSweeper(ctx)
 
 	errCh := make(chan error, 1)
 	go func() {
