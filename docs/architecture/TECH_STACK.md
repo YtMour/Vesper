@@ -122,7 +122,7 @@ Gin           1.12.x        （1Panel 同代）
 gRPC-Go       1.8x          （vendor go.mod 显示 grpc v1.84 代际）
 protobuf      1.36.x
 buf           1.x
-x/sys         1.x           （ucred/SO_PEERCRED，Helper 通道）
+x/sys         1.x           （ucred/SO_PEERCRED，Helper 通道；openat2/RESOLVE_BENEATH，LocalStorage jail，DP-3）
 google/uuid   ≥1.20         （NewV7；Phase 1 锁精确版本；替代 oklog/ulid）
 PostgreSQL    16.x
 ```

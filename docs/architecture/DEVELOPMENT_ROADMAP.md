@@ -107,7 +107,7 @@
 | D12 | Go 工程形态 | **go.work 聚合三 module**（central/agent/api-gen），统一 go+toolchain 版本 | 单 module 多 cmd | 依赖边界 |
 | D13 | MVP 切面 | Phase 1+2 = MVP（Docker/Compose/Files/Services/Terminal/Monitoring/Dashboard） | 更小（砍 Terminal）或更大（+Nginx 基础） | 首版交付时间 |
 | D14 | 数据库 id | **UUIDv7** 全表统一（PG+SQLite），proto 以 string 传输 | bigint 序列 | 全表主键风格 |
-| D15 | 备份远端（R1 修订） | **Storage Provider 接口先行**（`Put/Get/List/Delete/Stat`+能力探测），实现 `LocalStorage` + `S3Compatible`（S3 SDK 首选）；接口 P1 定型、Local P2、S3+业务 P4 | rclone 全量（mini-panel 路线）；直接写死 S3 | 依赖树、可测试性、ADR-0015 |
+| D15 | 备份远端（R1 修订） | **Storage Provider 接口先行**（`Put/Get/List/Delete/Stat`+能力探测），实现 `LocalStorage` + `S3Compatible`（S3 SDK 首选）；接口 P1 定型、Local P2、S3+业务 P4。**DP-3 决议（2026-12-22）**：key 即对象 ID；LocalStorage 用 openat2 RESOLVE_BENEATH（回退 dirfd+O_NOFOLLOW） | rclone 全量（mini-panel 路线）；直接写死 S3 | 依赖树、可测试性、ADR-0015 |
 
 **配套工程规范**（R1 补充，落 ARCHITECTURE §10 + AGENTS.md）：proto 唯一契约源 + Buf breaking check 进 CI；断线恢复三件套（DispatchTask 必应答 / journal reconcile / 幂等执行，at-least-once + effective exactly-once）；UUIDv7；三 module Go 版本统一 + check-versions.sh；vendor 只读铁律。
 

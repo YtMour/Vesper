@@ -1,6 +1,6 @@
 # ADR-0011 — Agent 权限架构：低权限主进程 + Privileged Helper 双进程
 
-- **状态**：Proposed（**R1 修订**：R0 原案"root 单进程 + 注册表"改为双进程，待最终签署）
+- **状态**：Proposed（**R1 修订 + DP-2 决议**：双进程 + 审计管道混合持久化（Intent/Result）+ 容量保护，2026-12-22，待最终签署）
 - **日期**：2026-12-22
 - **相关**：ARCHITECTURE.md §2.3、SECURITY_DESIGN.md §1/§2/§14、TECH_STACK.md §2/§5、REFERENCE_ANALYSIS.md §I.4/Part V
 
@@ -65,11 +65,15 @@ R0 原案：Agent 以 root 单进程运行，靠 typed op 注册表 + 风险分�
 
 每行一个 JSON 事件：`{event_id (uuid v7), gen, seq, ts, op, peer_uid, session_id?, params_redacted, argv_digest, duration_ms, result, error?}`。`event_id` 全局唯一 = **去重主键**；`(gen, seq)` 单调递增 = **位点坐标**（gen = 文件代际，seq = 文件内序号）。
 
-### 持久化时机
+### 持久化时机（DP-2 决议：混合）
 
-- op 执行**完成后**写一条（结果已知）；流式 op（terminal/进度流）在 stream 关闭时写（带字节数/时长）。
-- 写 = append + 行级 flush；fsync 强度见 DP-2。
-- 崩溃窗口（执行完 → 落盘前）丢记录：agent 侧 vesper.db journal + Central 任务审计做任务级兜底——rootd 审计是 **op 级取证层**，不是唯一真相源。
+- **普通 op**：执行**完成后**写一条（结果已知）；流式 op（terminal/进度流）在 stream 关闭时写（带字节数/时长）。写 = append + 行级 flush + **每 5 秒周期 fsync** + 轮转与正常关闭时 fsync。
+- **高风险破坏性 op（Intent/Result 两段式）**：
+  1. **Intent** 在执行前写入（op_id、op、peer_uid、params_redacted、ts）——**执行前必须完成 fsync 持久化**（持久化闸门：Intent 落不了盘 → 拒绝执行，fail-closed）；
+  2. **Result** 在执行完成后写入：`outcome ∈ {success, failed, unknown}`；
+  3. **rootd 重启清扫**：扫当前 gen 内无 result 的 intent → 逐条补 `result{outcome: unknown}`；**unknown 不推断为成功或失败**（终态，由 Central/人工对账裁决）。
+- 崩溃窗口（执行完 → Result 落盘前）：Intent 已在盘，重启清扫标 unknown；agent journal + Central 任务审计做任务级兜底。
+- **断电边界（明写，不宣称绝对零丢失）**：fsync 周期性的，断电可能丢最近 ≤5s 已 flush 未 fsync 的普通 op 记录；Intent/Result 不受影响（执行前已 fsync）。**不宣称绝对零丢失。**
 
 ### Agent 读取位点与 Central 确认
 
@@ -88,20 +92,40 @@ R0 原案：Agent 以 root 单进程运行，靠 typed op 注册表 + 风险分�
 
 - 轮转：单文件 32MB 或跨天（先到先转）；gen 命名 `audit-<n>.jsonl`。
 - **删除门控**：心跳携带 agent 的 `(gen, seq)` 游标；janitor 只删**严格低于游标 gen** 的旧文件——Central 不可用 → 游标停 → 不删 → 本地审计不丢。
-- 硬顶兜底：目录总量 512MB 或 30 天，超限删最老 gen 并写 `truncated` 标记事件 + Central 告警（防 agent 永久失联把盘写满）。
+- 硬顶与告警：75% 告警 / 90% 破坏性 op fail-closed / 100% 显式截断——完整分级见下节「容量保护」。
+
+### DP-2 决议：混合持久化（owner 确认 2026-12-22）
+
+- 普通 op = 方案 a（行 flush + 5s 周期 fsync + 轮转/关闭同步）；破坏性 op = **两段式 Intent + Result**（推翻"单条后置"倾向——owner 选现场保留形态）。
+- 断电边界明写进规格：可能丢最近 ≤5s 普通记录，不宣称绝对零丢失。
+
+**高风险 op 清单与分类机制**（调用方不得降级）：
+
+- 风险级在 op 注册表七要素中声明：`risk ∈ {read, write, destructive}`；**destructive 集合由注册表包维护**（单一真相源，代码常量 + 启动自检），不在运行期配置。
+- `rootd.yml` `ops.risk_override` 只允许**收紧**（write→destructive，如加 require_reauth/deny），**永不放宽**（destructive→write 启动即拒 + 审计）。
+- CI 卡点：新 destructive op 无 Intent/Result 配对 → `registry_lint` 测试失败；destructive 集合变更需 PR review。
+- Intent/Result 覆盖清单（Phase 2 迁移基线）：docker.container.remove、docker.volume.remove、compose.project.down、file.{write,delete,chmod,chown}（jail 外）、systemd.{disable,mask}、nginx.site.remove、ssl.revoke、git.deploy（force）、db.{drop,recreate}、backup.restore、pty spawn（terminal.open）。
+
+### 容量保护（Rootd Audit Capacity Protection）
+
+冲突源：Central 长期不可用的未确认保留 × 512MB 硬顶 × 30 天兜底。裁决（优先级低 → 高）：
+
+1. **删除门控不变**：janitor 只删严格低于 agent 游标的 gen；**未确认 gen 永不静默删除**。
+2. **≥75%（384MB）**：高优先级告警——心跳携带 `rootd_audit_bytes`/`audit_disk_pct`，Central 提升安全告警。
+3. **≥90%（460MB）**：**破坏性 op fail-closed**——新 destructive 调用在 Intent 持久化前检查余量，不足 → 拒绝 `audit-capacity-exhausted`（read/write root op 继续，接受断电窗口）。
+4. **磁盘满（节点级）**：Intent fsync 失败 → fail-closed 拒绝（同上）；普通 op 审计写失败 → 丢行 + `audit_write_errors` 计数器进心跳，**审计写失败永不阻断 op 执行**。
+5. **100%（512MB）最后手段**：agent 永久失联 + 容量仍在涨 → 删最老 gen，但**必须写 `truncated` 标记事件** + Central 告警（显式截断，**非静默删除**）；30 天兜底只删低于游标的 gen。
+6. **恢复流程**：Central 恢复 → agent 从游标续读 → RootdAuditBatch 回放（source_event_id 去重）→ ack 推进游标 → janitor 删低于新游标的 gen → `truncated` 标记一并转发。
+7. **诚实边界**：保证的是"未确认记录在容量内保留 + 耗尽升级告警/fail-closed/显式截断"——**有限容量下不宣称无限期零丢失**。
 
 ### 权限与损坏处理
 
 - 目录 `/var/log/vesper/rootd/` **0750 root:vesper-agent**；文件 **0640 root:vesper-agent**——rootd（root）写，agent（vesper-agent 组成员）只读；agent 被攻陷改不了历史审计。
 - 损坏：JSON 解析失败 = 跳行 + 计数器（`audit_parse_errors` 进心跳）；半行/截断按上节；损坏文件保留供取证（同 DATABASE_DESIGN §8.4 纪律：corrupt 保留 7 天）。
 
-### DP-2：fsync 与破坏性 op 记录形态（多方案，待 owner 确认）
+### DP-2 归档：原多方案对比（已被上方决议取代）
 
-| 项 | 方案 | 利 | 弊 |
-|---|---|---|---|
-| fsync | **a：行 flush + 周期 fsync（5s）+ 轮转/关闭时 fsync**（倾向） | 性能接近纯 append；进程崩溃不丢（写穿 OS cache）；断电最多丢 ≤5s | 极端断电丢 ≤5s 已 flush 未 fsync 的行 |
-| | b：每事件 fsync | 断电级最硬 | 每个 root op 多一次 fsync（VPS 盘 1–10ms），审计换性能 |
-| 破坏性 op | **单条后置记录**（倾向） | 简单；1 op 1 行 | 执行完→落盘前崩溃丢该条（journal 兜底） |
-| | 两段式 intent + result | 有"死前在做什么"的现场 | 2 行/op；崩溃中间态需合并逻辑 |
-
-两案均不违反决策 6；DP-2 只定持久化强度。**倾向 a + 单条后置**。
+| 项 | 方案 | 结果 |
+|---|---|---|
+| fsync | a：行 flush + 5s 周期 + 轮转/关闭同步 / b：每事件 fsync | **a** |
+| 破坏性 op | 单条后置 / 两段式 Intent+Result | **两段式**（owner 选现场保留） |

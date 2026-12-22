@@ -1,6 +1,6 @@
 # ADR-0015 — 备份远端：Storage Provider 接口先行（Local + S3Compatible）
 
-- **状态**：Proposed（**R1 修订**：R0 原案"S3 兼容 SDK 直接上"改为接口先行，待最终签署）
+- **状态**：Proposed（**R1 修订 + DP-3 决议**：接口先行 + key 即对象 ID + openat2/dirfd 内核 jail，2026-12-22，待最终签署）
 - **日期**：2026-12-22
 - **相关**：MODULE_DESIGN.md M14、TECH_STACK.md §5、DEVELOPMENT_ROADMAP.md Phase 4
 
@@ -75,19 +75,23 @@
 - **key 即对象 ID**（无独立对象表）：key 由 Central 备份服务从元数据构造 `vesper/<scope>/<server_id>/<backup_id>/...`（backup_id = UUIDv7，天然不撞）；LocalStorage **不解析 key 语义**，只做字符集 + jail 校验。
 - MANIFEST 固定位于 `<key>/MANIFEST`；List 按前缀 walk，返回相对 key（排序稳定）。
 
-### 路径穿越防护（五道闸，全部在 LocalStorage 内部）
+### 路径穿越防护（内核强制优先，字符串检查是第三层）
 
 1. **接口层禁令**：Provider 五动词只收 `key string`，**无路径参数**——调用方传不了绝对路径（接口即边界）。
-2. 字符集白名单：key 段仅 `[A-Za-z0-9._-]`；拒绝 NUL/反斜杠/空段/`.`/`..` 段/绝对前缀。
-3. `filepath.Clean` 后与根做 **prefix 判定**（`<root>/` 含分隔符）。
-4. symlink 纪律：逐段 Lstat walk，任何软链越界即拒（末段可 O_NOFOLLOW）。
-5. 越界 = `ErrObjectPath` 协议错误（非 panic）+ 审计事件。
+2. **内核强制（主路径）**：rooted dirfd（启动时固定根目录）+ **`openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS)`**（Linux ≥5.6）——所有对象 open 走 dirfd 相对解析，内核保证不越根、不跟软链。
+3. **回退（内核无 openat2）**：**dirfd + 逐组件 O_NOFOLLOW walk**（逐段 openat，末段 O_NOFOLLOW）——经安全评估的等价物：每段都在 dirfd 下解析、软链在内核层被拒；**字符串检查不是唯一防线**。
+4. 字符串层（第三层，防御纵深）：字符集白名单 `[A-Za-z0-9._-]` + 拒 NUL/反斜杠/空段/`.`/`..`/绝对前缀 + `filepath.Clean` 后 prefix 判定。
+5. 越界 = `ErrObjectPath`/`ErrClosedDirectory` 协议错误（非 panic）+ 审计事件。
 
-### 覆盖策略
+### 覆盖策略（Put 管线，全程 dirfd 内）
 
-- Put = **create-or-replace，原子**：写 `<root>/.tmp/<rand>.part` → fsync → `rename`（同 fs 原子替换）；size 已知则预检磁盘余量（Capabilities.max_object_size 语义）。
-- 约定层面备份流**只增不改**（backup_id 唯一）；覆盖只发生在重跑同名 backup-id 的修复场景——覆盖写审计事件。
-- Delete = unlink + 空目录自下而上 prune；Stat 返回 size/mtime。
+- Put = **create-or-replace，原子**：
+  1. openat2 打开 `<root>/.tmp/<rand>.part`（O_CREAT|O_EXCL|O_NOFOLLOW；.tmp 在根内 → 同 fs 有保证）；
+  2. write → **fsync 文件** → **renameat2(REPLACE)** 到目标 → **fsync 父目录**（rename 持久化）；
+  3. **覆盖审计**：目标已存在（Stat 预检）→ 写覆盖审计事件（key、旧 size/mtime、新 size）；
+  4. size 已知 → 预检磁盘余量（Capabilities.max_object_size 语义）。
+- 约定层面备份流**只增不改**（backup_id 唯一）；覆盖只发生在重跑同名 backup-id 的修复场景。
+- Delete = unlink（dirfd 相对）+ 空目录自下而上 prune；Stat 返回 size/mtime。
 
 ### 权限边界
 
@@ -95,11 +99,7 @@
 - Central 侧：Central 进程用户 0750 自持。
 - **禁止调用方直接传任意系统绝对路径**（第 1 闸）；jail 外对象只可能来自磁盘手工放置——List 按 key walk 不会漏出根外。
 
-### DP-3：对象 ID 形态（多方案，待 owner 确认）
+### DP-3 决议：key 即对象 ID（owner 确认 2026-12-22）
 
-| 方案 | 利 | 弊 |
-|---|---|---|
-| **key 即 ID**（倾向） | 零额外表；key 可读可审计；S3 语义对齐 | 改 key 规则 = 改存储路径（版本化前缀可破） |
-| 不透明 object_id + 映射表 | 路径规则可自由演进 | 多一张表 + 一次 join；单人项目收益薄 |
-
-**倾向 key 即 ID**；映射表留作 Phase 5+ 存储迁移需求出现时再加。
+- 不引入 object_id 映射表；Central 构造对象 Key；LocalStorage 不解析业务语义；Storage Provider 接口只接受受控 Key；根目录启动时固定；禁止任意绝对路径。
+- 不透明 object_id + 映射表方案归档：Phase 5+ 存储迁移需求出现时再评估。

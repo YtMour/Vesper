@@ -125,7 +125,7 @@
 ### M14 Backups（Phase 4）
 - **两层**：① Central 自备份（PG dump + pki + config → 远端）；② 节点备份任务（对象：compose 文件/站点目录/DB dump/容器卷 tar → 本地目录 + S3 兼容远端）。
 - **存储拓扑（ADR-0015）**：`S3Compatible` 与 Central 自备份跑在 **Central 侧**；节点本地备份经 Helper 用 `LocalStorage`；节点远端备份（S3）由节点流向 **Central 中转**（节点不直连对象存储，凭据只在 Central 解密）。
-- **Storage Provider 接口（D15 修订）**：`Put/Get/List/Delete/Stat` + 能力探测（multipart/range）；实现 `LocalStorage`（目录 jail + tmp+rename 原子写）与 `S3Compatible`（MinIO/R2/B2/AWS，endpoint/path-style 可配，凭据走 credentials 库）。**接口 Phase 1 定型、LocalStorage Phase 2 落地（开发/测试）、S3 + 业务 Phase 4**。
+- **Storage Provider 接口（D15 修订）**：`Put/Get/List/Delete/Stat` + 能力探测（multipart/range）；实现 `LocalStorage`（**openat2 RESOLVE_BENEATH 内核 jail**，回退 dirfd+O_NOFOLLOW walk；tmp+rename 原子写 + 父目录 fsync + 覆盖审计）与 `S3Compatible`（MinIO/R2/B2/AWS，endpoint/path-style 可配，凭据走 credentials 库）。**接口 Phase 1 定型、LocalStorage Phase 2 落地（开发/测试）、S3 + 业务 Phase 4**（DP-3 决议：key 即对象 ID，ADR-0015）。
 - **Agent ops**：`backup.{create,restore,list,verify}`（tar/zstd argv、MANIFEST + 签名——mini-panel `internal/backup/` 模式；restore 为 destructive 级，经 Helper）。
 - **前端**：备份策略（schedules 驱动）、历史、恢复向导（两步确认 + 输入目标名防误触）。
 - 依赖：M4/M5/M10 的对象、Storage Provider、M15、Helper。
