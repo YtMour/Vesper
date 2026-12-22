@@ -1,0 +1,39 @@
+=== locate seq 275 line ===
+line: 276
+byte offset: 54204
+=== meta store scan (3 dbs) ===
+/var/lib/vesper/vesper.db table meta cols ['key', 'value'] rows: 4
+   ('agent_id', '01a29f0f-261d-7b2c-be11-3d232f01d48e')
+   ('central_addr', '127.0.0.1:8443')
+   ('rootd_audit_offset', '71493')
+   ('rootd_audit_path', '/var/lib/vesper/rootd/audit/rootd-audit-1.jsonl')
+=== PG before (seq 275-282 present?) ===
+     0
+
+=== set offset + restart agent ===
+/var/lib/vesper/vesper.db updated rows: 1
+now: ('54204',)
+agent restarted 19:40:47, waiting 25s for tailer cycle...
+=== PG after ===
+     8
+
+ seq |       action        | result |        params         
+-----+---------------------+--------+-----------------------
+ 275 | rootd.canary.whoami | result | {}
+ 276 | rootd.canary.whoami | result | {}
+ 277 | rootd.canary.whoami | result | {}
+ 278 | rootd.canary.mark   | intent | "\n\u000be3-window-1"
+ 279 | rootd.canary.mark   | result | "\n\u000be3-window-1"
+ 280 | rootd.canary.mark   | intent | "\n\u000be3-window-2"
+ 281 | rootd.canary.mark   | result | "\n\u000be3-window-2"
+ 282 | rootd.canary.whoami | result | {}
+(8 rows)
+
+=== dedup integrity ===
+   244 |   244
+
+=== agent ship log ===
+Dec 22 19:40:33 srv-493420 vesper-agent[55790]: {"time":"2026-12-22T19:40:33.916085226Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}
+Dec 22 19:40:47 srv-493420 vesper-agent[419484]: {"time":"2026-12-22T19:40:47.345407096Z","level":"INFO","msg":"control stream established","central":"127.0.0.1:8443","agent_id":"01a29f0f-261d-7b2c-be11-3d232f01d48e","journal_seq_synced":116}
+Dec 22 19:40:52 srv-493420 vesper-agent[419484]: {"time":"2026-12-22T19:40:52.342377342Z","level":"INFO","msg":"rootd audit shipped","records":99,"gen":1}
+Dec 22 19:41:07 srv-493420 vesper-agent[419484]: {"time":"2026-12-22T19:41:07.340099632Z","level":"INFO","msg":"rootd audit shipped","records":1,"gen":1}

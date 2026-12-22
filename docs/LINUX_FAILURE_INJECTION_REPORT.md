@@ -101,13 +101,31 @@ ERROR: rootd audit batch insert  agent_id=01a29f0f-261d...  error=22P02
 2. 批 insert 失败 → **逐条兜底**（一行坏不再埋整个窗口，未来列类型失配也兜住）
 3. 测试：sqlite glebarez（central 已有依赖）——wrap round-trip + 空参 `{}` + ON CONFLICT 去重（索引对齐 db.go bootstrap 的 CREATE INDEX，AutoMigrate 不建）
 
-**回填路径**：8 条丢失记录 rootd 本地 JSONL 可查；tailer 游标回拨 seq 274 → 重发 → ON CONFLICT 吸掉重复 → 落 central。回填与否记录于 phaseE.md（agent-1 选择）。
+**回填路径**：8 条丢失记录 rootd 本地 JSONL 可查；tailer 游标回拨 seq 274 → 重发 → ON CONFLICT 吸掉重复 → 落 central。
+
+### E3 回填实弹（e3-backfill.txt，**已执行**）
+
+1. **游标定位**：agent SQLite `/var/lib/vesper/vesper.db` 的 **meta 表**——`rootd_audit_offset=71493` + `rootd_audit_path=/var/lib/vesper/rootd/audit/rootd-audit-1.jsonl`；seq 275 在 JSONL 第 276 行、byte offset 54204。
+2. **回拨 + 重启**：meta offset 71493→**54204** → 重启 agent（19:40:47 established seq_synced=116）→ tailer 从 54204 重发 **records=99**（19:40:52）。
+3. **PG 验证**：回填前 seq 275-282 **0 行** → 回填后 **8 行全落**：
+
+```
+ seq |       action        | result |        params
+-----+---------------------+--------+-----------------------
+ 278 | rootd.canary.mark   | intent | "\n\u000be3-window-1"
+ 279 | rootd.canary.mark   | result | "\n\u000be3-window-1"
+ 280 | rootd.canary.mark   | intent | "\n\u000be3-window-2"
+ 281 | rootd.canary.mark   | result | "\n\u000be3-window-2"
+```
+
+（275-277/282 是 whoami result，params `{}`。）**params 列的 `"\n\u000be3-window-1"` 形态就是 e667423 的 JSON string wrap**——central 镜像已 rebuild 带 fix，重放的 99 条里 mark 行不再 22P02。
+4. **去重完整性**：重放 99 条（含已落库的 91 条）→ **dedup 244|244**——ON CONFLICT (source_event_id) 把重复全吸掉，零重复行。
 
 | 判定 | |
 |---|---|
 | 游标续发 + 重连 + 去重 | real-linux-verified |
-| **22P02 批灭 bug + 修复** | **real-linux-verified**（E3 实弹抓出，Go 测试钉死） |
-| 8 条回填 | 路径已设计，phaseE.md 记录执行与否 |
+| **22P02 批灭 bug + 修复** | **real-linux-verified**（E3 实弹抓出，Go 测试钉死，**VPS 回填实弹验证 wrap 生效**） |
+| 8 条回填 | **real-linux-verified（已执行）**——0→8 行 + dedup 244\|244 |
 
 ## E4 — 网络故障（iptables）——实弹
 
@@ -179,13 +197,18 @@ rootd 换二进制（f2ed8e9）→ 重启 → events.jsonl **创建即 1048576 �
 
 Go 侧钉死（f2ed8e9）：`TestAdmission_TierBoundaries`（750/800+100==900 admit，801+100 refuse，1000 全拒）、`TestReserveWriter_PhysicalPreallocation`（size==4096 written==0）、`TestReserveWriter_RestartOverPreallocatedTail`。
 
-**F3 并发准入**（F2 盘灌到 ~88%，20 发并发 canary.mark）：
+**F3 并发准入（real-linux-verified）**——专用目录 `/opt/vesper-f3/`，F2b 先灌盘到 ~84%（usage 55012，capacity_warning 79-83% 连发），然后 **20 发并发 canary.mark**：
 
-| 检查 | 期望 | 状态 |
-|---|---|---|
-| 准入 + 拒绝 == N | 20 | 实弹 |
-| mark 行数 == 准入数 | 副作用不超发 | 实弹 |
-| 拒绝全 audit_capacity | 错误码分布 | 实弹 |
+| 检查 | 期望 | 实测 | 判定 |
+|---|---|---|---|
+| 准入 + 拒绝 == N | 20 | **17 admit + 3 reject = 20** | ✅ |
+| mark 行数 == 准入数 | 17 | fill invokes 110 → mark lines delta=**17**（副作用零超发） | ✅ |
+| 拒绝全 audit_capacity | 3 | error_code 分布 **3× audit_capacity** | ✅ |
+| write_failures/dropped == 拒绝数 | 3 | audit_state `write_failures=3, dropped_events=3` | ✅ |
+| **truncate 救援 intent-first** | intent→result 对 | reserve 事件 `trunc-12/13/14`：**`gen=13 reason=capacity` intent → `gen=13` result** 同 op_id 成对（truncated_gens_total=14） | ✅ |
+| 锁序列化（意外收获） | latency 递增 | 并发下 duration_ms **14→38→46ms 递增**——s.mu 全局锁排队可见 | ✅ |
+
+gen 翻到 17（truncate 救援滚动 gen），usage 8158（救援后新 gen 起点）。
 
 Go 侧钉死：`TestAdmission_ConcurrentNotBypassable`（200 goroutine 恰好 9 胜）、`TestServer_DestructiveConcurrentIntentBeforeExecution`（50 并发检查点：A 停车持锁 / B 已预留未 intent / 48 拒绝排队 / intents==executed）、`TestServer_DestructiveSerializesUnderLock`（双预留单执行）。
 
