@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -175,9 +176,20 @@ func main() {
 			slog.Error("root-serve requires uid 0")
 			os.Exit(1)
 		}
-		slog.Info("vesper-rootd starting", "mode", mode, "version", Version, "sock", cfg.RootdSock)
-		// Skeleton: UDS + SO_PEERCRED + audit pipeline land with the Helper commit.
-		slog.Info("skeleton", "note", "helper not wired yet")
+		// D11 single binary: the agent binary doubles as the root Helper
+		// (vesper-agent root-serve). Config comes from the agent config;
+		// VESPER_ROOTD_ALLOWED_UIDS overrides the peer whitelist.
+		rootCtx, rootStop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer rootStop()
+		if err := rootd.Run(rootCtx, rootd.RunConfig{
+			Sock:        cfg.RootdSock,
+			AuditDir:    cfg.RootdAuditDir,
+			AllowedUIDs: splitCSV(os.Getenv("VESPER_ROOTD_ALLOWED_UIDS")),
+			Version:     Version,
+		}); err != nil {
+			slog.Error("root-serve", "error", err)
+			os.Exit(1)
+		}
 	default:
 		fmt.Fprintf(os.Stderr, "unknown mode %q (want serve|root-serve|enroll)\n", mode)
 		os.Exit(2)
@@ -195,4 +207,15 @@ func newLevel(s string) slog.Leveler {
 	default:
 		return slog.LevelInfo
 	}
+}
+
+// splitCSV splits a comma-separated list, dropping empty entries.
+func splitCSV(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if t := strings.TrimSpace(part); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }

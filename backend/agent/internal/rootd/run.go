@@ -1,0 +1,91 @@
+package rootd
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+
+	"google.golang.org/grpc"
+
+	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
+)
+
+// RunConfig configures the helper process.
+type RunConfig struct {
+	Sock          string   // UDS path
+	AuditDir      string   // JSONL audit directory
+	AllowedUIDs   []string // peer uid:gid whitelist (empty = any)
+	RotationBytes int64
+	ReserveBytes  int64
+	Version       string
+}
+
+// Run boots the root Helper: audit writer -> registry (canary) -> UDS
+// listener -> PrivilegedService, serving until ctx ends. Both entry points
+// (cmd/vesper-rootd and `vesper-agent root-serve`, ADR-0011 D11 single
+// binary) delegate here.
+func Run(ctx context.Context, cfg RunConfig) error {
+	if cfg.Sock == "" {
+		return errors.New("rootd: sock path required")
+	}
+	if cfg.AuditDir == "" {
+		return errors.New("rootd: audit dir required")
+	}
+	if cfg.Version != "" {
+		HelperVersion = cfg.Version
+	}
+
+	audit, err := NewAuditWriter(cfg.AuditDir, cfg.RotationBytes, cfg.ReserveBytes)
+	if err != nil {
+		return err
+	}
+	defer audit.Close()
+
+	reg := NewRootRegistry()
+	if err := RegisterCanary(reg); err != nil {
+		return err
+	}
+	srv := NewServer(reg, audit, cfg.AllowedUIDs)
+
+	// UDS listener (AF_UNIX on linux and windows).
+	if err := os.MkdirAll(filepath.Dir(cfg.Sock), 0o755); err != nil {
+		return err
+	}
+	os.Remove(cfg.Sock) // stale socket from a previous run
+	lis, err := net.Listen("unix", cfg.Sock)
+	if err != nil {
+		return err
+	}
+	// 0660 root:vesper-agent in production; group chown lands with the
+	// installer (P1 dev: agent runs as the same user).
+	if err := os.Chmod(cfg.Sock, 0o660); err != nil {
+		slog.Warn("sock chmod", "error", err)
+	}
+
+	grpcSrv := grpc.NewServer()
+	vespercv1.RegisterPrivilegedServiceServer(grpcSrv, srv)
+
+	gen, seq := audit.Cursor()
+	slog.Info("vesper-rootd starting",
+		"version", HelperVersion, "sock", cfg.Sock, "audit_dir", cfg.AuditDir,
+		"gen", gen, "seq", seq, "ops", reg.Names(), "allowed_uids", cfg.AllowedUIDs)
+
+	errCh := make(chan error, 1)
+	go func() {
+		if err := grpcSrv.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+	select {
+	case <-ctx.Done():
+		grpcSrv.GracefulStop()
+		return <-errCh
+	case err := <-errCh:
+		return err
+	}
+}

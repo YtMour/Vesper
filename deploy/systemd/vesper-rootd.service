@@ -1,0 +1,31 @@
+[Unit]
+Description=Vesper Root Helper (privileged UDS lane, ADR-0011)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+# Single binary, dual process (D11): `vesper-agent root-serve` is the same
+# binary as the agent; the standalone vesper-rootd is an alias copy made by
+# the installer.
+EnvironmentFile=/etc/vesper/rootd.env
+ExecStart=/usr/local/bin/vesper-rootd
+Restart=always
+RestartSec=3
+# /run/vesper owned root:vesper-agent so the low-priv side can reach the
+# socket; mode 0750 keeps others out.
+RuntimeDirectory=vesper
+RuntimeDirectoryMode=0750
+ExecStartPost=/bin/chown root:vesper-agent /run/vesper
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/vesper
+CapabilityBoundingSet=
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
