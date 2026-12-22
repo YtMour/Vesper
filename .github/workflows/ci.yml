@@ -28,7 +28,7 @@ jobs:
             api/gen/go.sum
 
       - name: Version gate (ADR-0012 §4)
-        run: ./scripts/check-versions.sh
+        run: bash scripts/check-versions.sh
 
       - name: gofmt
         run: |
@@ -69,7 +69,15 @@ jobs:
         with:
           fetch-depth: 0 # buf breaking compares against main
 
-      - uses: bufbuild/setup-buf-action@v2
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+
+      # buf via the Go module (setup-buf-action does not exist upstream).
+      - name: Install buf
+        run: |
+          go install github.com/bufbuild/buf/cmd/buf@v1.50.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: buf lint
         run: buf lint api/proto
@@ -113,4 +121,4 @@ jobs:
             backend/agent/go.sum
 
       - name: E2E journey (enroll -> mTLS -> dispatch -> result -> audit)
-        run: ./scripts/e2e-journey.sh
+        run: bash scripts/e2e-journey.sh
