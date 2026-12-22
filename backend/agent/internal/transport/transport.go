@@ -91,6 +91,11 @@ type Transport struct {
 	// AuditCursor reports the last shipped rootd audit position (gen, seq);
 	// central uses it as the agent's consumed watermark (nil = unknown).
 	AuditCursor func() (gen, seq int64)
+	// AuditStats reports the rootd audit observability snapshot (read from
+	// audit_state.json): usage bytes, reserve watermark, dropped events,
+	// write failures, truncated generations, reserve-exhausted flag.
+	// nil = zeros (unknown).
+	AuditStats func() (usageBytes, reserveWritten, droppedEvents, writeFailures, truncatedGens int64, reserveExhausted bool)
 }
 
 // Run connects and serves the control stream until ctx ends or the server
@@ -295,6 +300,17 @@ func (t *Transport) heartbeatLoop(ctx context.Context, st vespercv1.AgentService
 		if t.AuditCursor != nil {
 			if g, s := t.AuditCursor(); g > 0 {
 				hb.AuditCursor = &vespercv1.AuditCursor{Gen: g, Seq: s}
+			}
+		}
+		if t.AuditStats != nil {
+			usage, reserveW, dropped, wFail, truncGens, exhausted := t.AuditStats()
+			hb.AuditCapacityBytes = usage
+			hb.AuditReserveBytes = reserveW
+			hb.AuditDroppedEventsTotal = dropped
+			hb.AuditWriteFailuresTotal = wFail
+			hb.AuditTruncatedGenerationsTotal = truncGens
+			if exhausted {
+				hb.AuditReserveBytes = -1 // sentinel: reserve exhausted
 			}
 		}
 		if err := st.Send(&vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_Heartbeat{Heartbeat: hb}}); err != nil {

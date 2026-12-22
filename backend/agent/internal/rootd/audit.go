@@ -221,20 +221,30 @@ func (w *AuditWriter) Gen() int64 {
 
 // Usage is the total bytes across all generation files in the audit dir
 // (the admission gate's "written" input — ADR-0011 reserve-based accounting).
+// The current generation's size comes from memory: on Windows an open handle
+// can report a stale directory-entry size.
 func (w *AuditWriter) Usage() int64 {
+	w.mu.Lock()
+	curPath, curSize := w.path, w.size
+	w.mu.Unlock()
 	entries, err := os.ReadDir(w.dir)
 	if err != nil {
-		return 0
+		return curSize
 	}
 	var total int64
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
 		}
-		if strings.HasPrefix(e.Name(), "rootd-audit-") && strings.HasSuffix(e.Name(), ".jsonl") {
-			if fi, err := e.Info(); err == nil {
-				total += fi.Size()
-			}
+		if !strings.HasPrefix(e.Name(), "rootd-audit-") || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		if filepath.Join(w.dir, e.Name()) == curPath {
+			total += curSize
+			continue
+		}
+		if fi, err := e.Info(); err == nil {
+			total += fi.Size()
 		}
 	}
 	return total
@@ -243,17 +253,17 @@ func (w *AuditWriter) Usage() int64 {
 // StateSnapshot is the full observability state persisted beside the trail
 // (audit_state.json) for the agent heartbeat to report.
 type StateSnapshot struct {
-	Gen                int64  `json:"gen"`
-	Seq                int64  `json:"seq"`
-	UsageBytes         int64  `json:"usage_bytes"`
-	ReserveWritten     int64  `json:"reserve_written"`
-	ReserveCursor      int64  `json:"reserve_cursor"`
-	ReserveQuota       int64  `json:"reserve_quota"`
-	ReserveDropped     int64  `json:"reserve_dropped"`
-	ReserveExhausted   bool   `json:"reserve_exhausted"`
-	WriteFailures      int64  `json:"write_failures"`
-	DroppedEvents      int64  `json:"dropped_events"`
-	TruncatedGensTotal int64  `json:"truncated_gens_total"`
+	Gen                int64 `json:"gen"`
+	Seq                int64 `json:"seq"`
+	UsageBytes         int64 `json:"usage_bytes"`
+	ReserveWritten     int64 `json:"reserve_written"`
+	ReserveCursor      int64 `json:"reserve_cursor"`
+	ReserveQuota       int64 `json:"reserve_quota"`
+	ReserveDropped     int64 `json:"reserve_dropped"`
+	ReserveExhausted   bool  `json:"reserve_exhausted"`
+	WriteFailures      int64 `json:"write_failures"`
+	DroppedEvents      int64 `json:"dropped_events"`
+	TruncatedGensTotal int64 `json:"truncated_gens_total"`
 }
 
 // SaveSnapshot persists the observability snapshot (gen/seq filled in here).
