@@ -87,12 +87,35 @@ func RegisterDockerOps(reg *RootRegistry, b dockerops.Backend) error {
 			if err := dockerops.ValidateTarget(r.GetTarget()); err != nil {
 				return nil, err
 			}
-			body, id, err := b.Inspect(ctx, r.GetTarget())
+			// P0 review: the DTO projection happens HERE (rootd, the trust
+			// boundary) — Config.Env/HostConfig/Mounts-raw/NetworkSettings
+			// never travel past rootd into the task result or REST.
+			dto, id, err := b.Inspect(ctx, r.GetTarget())
 			if err != nil {
 				return nil, err
 			}
+			protoDTO := &vespercv1.ContainerInspectDTO{
+				Id: dto.ID, Name: dto.Name, Image: dto.Image, ImageId: dto.ImageID,
+				State: dto.State, Status: dto.Status,
+				StartedAt: dto.StartedAt, FinishedAt: dto.FinishedAt, ExitCode: dto.ExitCode,
+				RestartPolicy: dto.RestartPolicy,
+				Cmd:           dto.Cmd, Args: dto.Args, Entrypoint: dto.Entrypoint,
+				WorkingDir: dto.WorkingDir, Ports: dto.Ports,
+				Created: dto.Created, Platform: dto.Platform,
+			}
+			for _, m := range dto.Mounts {
+				protoDTO.Mounts = append(protoDTO.Mounts, &vespercv1.InspectMount{
+					Type: m.Type, Name: m.Name, Source: m.Source,
+					Destination: m.Destination, Mode: m.Mode,
+				})
+			}
+			for _, n := range dto.Networks {
+				protoDTO.Networks = append(protoDTO.Networks, &vespercv1.InspectNetwork{
+					Name: n.Name, NetworkId: n.NetworkID, IpAddress: n.IPAddress,
+				})
+			}
 			return &vespercv1.ContainerInspectResponse{
-				Target: r.GetTarget(), ContainerId: id, Inspect: body,
+				Target: r.GetTarget(), ContainerId: id, Inspect: protoDTO,
 			}, nil
 		},
 	}); err != nil {

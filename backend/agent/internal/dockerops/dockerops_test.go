@@ -2,12 +2,17 @@ package dockerops
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/network"
+	"github.com/docker/go-connections/nat"
 )
 
 func TestValidateTarget(t *testing.T) {
@@ -148,5 +153,141 @@ func TestComputeStatsZeroDelta(t *testing.T) {
 	}
 	if st.CPUPct != 0 {
 		t.Errorf("zero delta cpu = %v, want 0", st.CPUPct)
+	}
+}
+
+// ---- P0: inspect projection (sensitive-field whitelist) ----------------------
+
+// TestProjectInspect_DropsSensitiveFields drives the whitelist projection
+// with a synthetic InspectResponse carrying every sensitive field a real
+// daemon returns: Config.Env (DB password, API key, token), Config.Labels
+// (arbitrary secrets), Config.User, HostConfig privilege surface (Binds,
+// Devices, CapAdd, SecurityOpt, PidMode, NetworkMode), raw Mounts and
+// NetworkSettings internals (MAC, gateways, endpoints).
+func TestProjectInspect_DropsSensitiveFields(t *testing.T) {
+	insp := &container.InspectResponse{
+		ContainerJSONBase: &container.ContainerJSONBase{
+			ID:       "c0ffee64",
+			Name:     "/web",
+			Image:    "sha256:imageid",
+			Created:  "2026-12-01T00:00:00.000000000Z",
+			Platform: "linux/amd64",
+			State: &container.State{
+				Status:     "running",
+				Running:    true,
+				ExitCode:   0,
+				StartedAt:  "2026-12-01T00:00:01.000000000Z",
+				FinishedAt: "0001-01-01T00:00:00Z",
+			},
+			HostConfig: &container.HostConfig{
+				RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyAlways},
+				PortBindings: nat.PortMap{
+					"80/tcp": []nat.PortBinding{{HostPort: "8080", HostIP: "0.0.0.0"}},
+				},
+				Binds: []string{"/srv/web:/usr/share/nginx/html:ro", "/var/run/docker.sock:/var/run/docker.sock"},
+				Resources: container.Resources{
+					Devices: []container.DeviceMapping{{PathOnHost: "/dev/sda", PathInContainer: "/dev/sda", CgroupPermissions: "rwm"}},
+				},
+				CapAdd:      []string{"SYS_ADMIN"},
+				SecurityOpt: []string{"seccomp=unconfined"},
+				PidMode:     "host",
+				NetworkMode: "host",
+				Privileged:  true,
+			},
+		},
+		Config: &container.Config{
+			Image:      "nginx:latest",
+			Cmd:        []string{"nginx", "-g", "daemon off;"},
+			Entrypoint: []string{"/docker-entrypoint.sh"},
+			WorkingDir: "/srv",
+			User:       "root",
+			Env: []string{
+				"DB_PASSWORD=s3cret-admin",
+				"API_KEY=ak_live_9f8e7d6c",
+				"TOKEN=ghp_secrets_all_the_way_down",
+				"MYSQL_ROOT_PASSWORD=hunter2",
+			},
+			Labels: map[string]string{
+				"com.vesper.vault": "token=admin",
+				"secret":           "deploy-key-contents",
+			},
+		},
+		Mounts: []container.MountPoint{
+			{Type: "bind", Name: "", Source: "/srv/web", Destination: "/usr/share/nginx/html", RW: true},
+			{Type: "volume", Name: "db-data", Source: "/var/lib/docker/volumes/db-data/_data", Destination: "/var/lib/mysql", RW: false},
+		},
+		NetworkSettings: &container.NetworkSettings{
+			NetworkSettingsBase: container.NetworkSettingsBase{
+				Bridge:    "br-1234",
+				SandboxID: "sandbox-64",
+			},
+			DefaultNetworkSettings: container.DefaultNetworkSettings{
+				IPAddress: "172.17.0.2",
+				Gateway:   "172.17.0.1",
+			},
+			Networks: map[string]*network.EndpointSettings{
+				"bridge": {
+					NetworkID:  "net-bridge-64",
+					EndpointID: "ep-1234",
+					IPAddress:  "172.17.0.2",
+					Gateway:    "172.17.0.1",
+					MacAddress: "02:42:ac:11:00:02",
+				},
+			},
+		},
+	}
+
+	dto := ProjectInspect(insp)
+
+	// Whitelist survives.
+	if dto.ID != "c0ffee64" || dto.Name != "web" || dto.Image != "nginx:latest" ||
+		dto.ImageID != "sha256:imageid" || dto.State != "running" ||
+		dto.RestartPolicy != "always" || dto.Platform != "linux/amd64" {
+		t.Errorf("basics: %+v", dto)
+	}
+	if dto.Created != 1796083200 || dto.StartedAt != 1796083201 || dto.FinishedAt != 0 {
+		t.Errorf("timestamps: created=%d started=%d finished=%d", dto.Created, dto.StartedAt, dto.FinishedAt)
+	}
+	if len(dto.Ports) != 1 || dto.Ports[0] != "8080:80/tcp" {
+		t.Errorf("ports: %v", dto.Ports)
+	}
+	if len(dto.Mounts) != 2 || dto.Mounts[0].Source != "/srv/web" || dto.Mounts[1].Mode != "ro" {
+		t.Errorf("mounts: %+v", dto.Mounts)
+	}
+	if len(dto.Networks) != 1 || dto.Networks[0].Name != "bridge" ||
+		dto.Networks[0].IPAddress != "172.17.0.2" || dto.Networks[0].NetworkID != "net-bridge-64" {
+		t.Errorf("networks: %+v", dto.Networks)
+	}
+
+	// Serialise the whole DTO: no sensitive value may appear anywhere.
+	blob, err := json.Marshal(dto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(blob)
+	for _, leak := range []string{
+		"s3cret-admin", "ak_live_9f8e7d6c", "ghp_secrets", "hunter2", // Config.Env
+		"DB_PASSWORD", "MYSQL_ROOT_PASSWORD",
+		"com.vesper.vault", "deploy-key-contents", // Labels
+		"\"User\":\"root\"", "USER=root", // Config.User
+		"/var/run/docker.sock", "/dev/sda", // HostConfig.Binds/Devices
+		"SYS_ADMIN", "seccomp=unconfined", // CapAdd/SecurityOpt
+		"02:42:ac:11:00:02", "172.17.0.1", "ep-1234", // NetworkSettings internals
+		"privileged", "pidmode", "networkmode",
+	} {
+		if strings.Contains(strings.ToLower(s), strings.ToLower(leak)) {
+			t.Errorf("sensitive leak in DTO: %q", leak)
+		}
+	}
+}
+
+// TestProjectInspect_NilGuards: a partially-populated inspect (no Config,
+// no HostConfig, no NetworkSettings, no State) must project without panic.
+func TestProjectInspect_NilGuards(t *testing.T) {
+	dto := ProjectInspect(&container.InspectResponse{
+		ContainerJSONBase: &container.ContainerJSONBase{ID: "x", Name: "/x", Created: "bogus"},
+	})
+	if dto == nil || dto.ID != "x" || dto.Name != "x" || dto.Created != 0 {
+		t.Fatalf("nil-guard projection: %+v", dto)
 	}
 }
