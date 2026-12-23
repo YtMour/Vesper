@@ -3,6 +3,7 @@ package rootd
 import (
 	"context"
 	"errors"
+	"github.com/vesper/vesper/backend/agent/internal/dockerops"
 	"log/slog"
 	"net"
 	"os"
@@ -23,7 +24,12 @@ type RunConfig struct {
 	// AdmissionQuota is the normal audit budget the admission gate judges
 	// against (ADR-0011: 512MB default; 0 = default).
 	AdmissionQuota int64
-	Version        string
+	// DockerSocket is the Engine socket rootd's docker ops drive
+	// (M2.1; empty = /var/run/docker.sock). rootd-only: the agent process
+	// never opens it. A missing socket does not stop rootd — the first op
+	// answers docker_daemon_unavailable.
+	DockerSocket string
+	Version      string
 }
 
 // Run boots the root Helper: audit writer -> registry (canary) -> UDS
@@ -60,6 +66,20 @@ func Run(ctx context.Context, cfg RunConfig) error {
 		return err
 	}
 	if err := RegisterCanaryMark(reg, cfg.AuditDir); err != nil {
+		return err
+	}
+	// Docker op family (M2.1). The SDK client is lazy — no socket dial at
+	// startup — so a host without Docker still boots and answers typed
+	// errors per op.
+	dockerSock := cfg.DockerSocket
+	if dockerSock == "" {
+		dockerSock = "/var/run/docker.sock"
+	}
+	dockerBackend, err := dockerops.NewSDKBackend(dockerSock)
+	if err != nil {
+		return err
+	}
+	if err := RegisterDockerOps(reg, dockerBackend); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

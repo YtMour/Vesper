@@ -5,6 +5,7 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"os"
 	"runtime"
 	"strconv"
@@ -55,6 +56,12 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 			}, nil
 		},
 	})
+	// Docker op family (M2.1): agent-side mirror declarations. Privilege
+	// root — the executor routes every one through rootd (the SDK lives
+	// there); the handlers below are never invoked in production and exist
+	// only to satisfy the registry's root-op shape. Rootd re-validates the
+	// target independently (SECURITY_DESIGN §2).
+	registerDockerOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -170,3 +177,27 @@ func memTotal() int64 {
 }
 
 // DiskUsage is platform-specific: platform_unix.go / platform_windows.go.
+
+// registerDockerOps mirrors the seven M2.1 docker ops into the agent op
+// registry. Risk classes: reads (info/list/inspect/stats) and writes
+// (start/stop/restart). Actions take a coarse "docker" lock — two state
+// mutations on different containers serializing is acceptable P1 semantics
+// (marker #6: per-key locking is future work); reads need no lock.
+func registerDockerOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("docker op routed to rootd")
+			},
+		})
+	}
+	decl("docker.info", "read", "", &vespercv1.DockerInfoRequest{}, &vespercv1.DockerInfoResponse{})
+	decl("docker.container.list", "read", "", &vespercv1.ContainerListRequest{}, &vespercv1.ContainerListResponse{})
+	decl("docker.container.inspect", "read", "", &vespercv1.ContainerInspectRequest{}, &vespercv1.ContainerInspectResponse{})
+	decl("docker.container.start", "write", "docker", &vespercv1.ContainerStartRequest{}, &vespercv1.ContainerActionResult{})
+	decl("docker.container.stop", "write", "docker", &vespercv1.ContainerStopRequest{}, &vespercv1.ContainerActionResult{})
+	decl("docker.container.restart", "write", "docker", &vespercv1.ContainerRestartRequest{}, &vespercv1.ContainerActionResult{})
+	decl("docker.container.stats", "read", "", &vespercv1.ContainerStatsRequest{}, &vespercv1.ContainerStatsResponse{})
+}

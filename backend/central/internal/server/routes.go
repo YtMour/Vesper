@@ -358,6 +358,53 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		c.JSON(http.StatusOK, gin.H{"items": rows})
 	})
 
+	// ---- Docker REST (M2.1) -------------------------------------------------
+	// Browser → Central → Task Engine → gRPC → Agent → rootd → Docker SDK.
+	// Every route is a task wrapper: it creates a typed docker op scoped to
+	// the path server (server-existence check = the resource-ownership
+	// anchor; the op then executes only on that server's agent) and waits a
+	// bounded budget. Done inside the budget → 200 with the result; still
+	// pending at the deadline → 202 + task id (browser polls GET /tasks/:id,
+	// which settles via agent result or sweeper — no silent orphans).
+	//
+	// RBAC: docker:read gates the whole group (info/list/inspect/stats),
+	// docker:admin narrows start/stop/restart. Viewer keeps read-only
+	// visibility. Rootd re-validates every target independently (M2.1
+	// security model — central is the first gate, not the last).
+	if tasks != nil {
+		dockerRead := api.Group("/servers/:id/docker", authsvc.Require(authsvc.PermDockerRead))
+		dockerRead.GET("/info", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.info", gin.H{})
+		})
+		dockerRead.GET("/containers", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.container.list", gin.H{"all": c.Query("all") == "true"})
+		})
+		dockerRead.GET("/containers/:target", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.container.inspect", gin.H{"target": c.Param("target")})
+		})
+		dockerRead.GET("/containers/:target/stats", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.container.stats", gin.H{"target": c.Param("target")})
+		})
+
+		dockerAdmin := api.Group("/servers/:id/docker/containers/:target",
+			authsvc.Require(authsvc.PermDockerAdmin))
+		dockerAdmin.POST("/start", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.container.start", gin.H{"target": c.Param("target")})
+		})
+		dockerAdmin.POST("/stop", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.container.stop", gin.H{
+				"target":  c.Param("target"),
+				"timeout": stopTimeout(c),
+			})
+		})
+		dockerAdmin.POST("/restart", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.container.restart", gin.H{
+				"target":  c.Param("target"),
+				"timeout": stopTimeout(c),
+			})
+		})
+	}
+
 	// SSE event stream.
 	if bus != nil {
 		api.GET("/events", authsvc.Require(authsvc.PermEventsRead), func(c *gin.Context) {
@@ -413,4 +460,88 @@ func newUUID() string {
 		return fmt.Sprintf("uuid-%d", time.Now().UnixNano())
 	}
 	return u.String()
+}
+
+// ---- docker REST helpers (M2.1) ------------------------------------------------
+
+// dockerBudgets: wait seconds per op class before the 202 shape.
+const (
+	dockerReadBudgetSec   = 30
+	dockerActionBudgetSec = 60
+)
+
+func stopTimeout(c *gin.Context) int64 {
+	var body struct {
+		Timeout int64 `json:"timeout"`
+	}
+	_ = c.ShouldBindJSON(&body)
+	return body.Timeout
+}
+
+// runDockerOp is the task wrapper: server-existence check (ownership anchor),
+// CreateTask with the path server as scope, bounded wait, 200-with-result or
+// 202-with-task-id.
+func runDockerOp(s *Server, c *gin.Context, op string, params map[string]any) {
+	serverID := c.Param("id")
+	var cnt int64
+	if err := s.db.Model(&db.Server{}).Where("id = ?", serverID).Count(&cnt).Error; err != nil || cnt == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
+		return
+	}
+	paramsJSON, _ := json.Marshal(params)
+	budget := dockerReadBudgetSec
+	if op == "docker.container.start" || op == "docker.container.stop" || op == "docker.container.restart" {
+		budget = dockerActionBudgetSec
+	}
+	task, _, err := s.tasks.CreateTask(c.Request.Context(), taskengine.CreateRequest{
+		ScopeServerID: serverID,
+		Op:            op,
+		ParamsJSON:    paramsJSON,
+		CreatedBy:     authsvc.PrincipalFrom(c).Name,
+		TimeoutSec:    budget,
+	})
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, taskengine.ErrOpNotFound) {
+			code = http.StatusBadRequest
+		}
+		c.JSON(code, gin.H{"error": err.Error()})
+		return
+	}
+	deadline := time.Now().Add(time.Duration(budget) * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case <-c.Request.Context().Done():
+			c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "accepted": true})
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+		var cur db.Task
+		if err := s.db.First(&cur, "id = ?", task.ID).Error; err != nil {
+			break
+		}
+		switch cur.Status {
+		case "succeeded":
+			var result any
+			if len(cur.Result) > 0 {
+				_ = json.Unmarshal(cur.Result, &result)
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"task_id": cur.ID, "status": cur.Status, "result": result,
+			})
+			return
+		case "failed", "expired", "cancelled":
+			c.JSON(http.StatusOK, gin.H{
+				"task_id":    cur.ID,
+				"status":     cur.Status,
+				"error_code": cur.ErrorCode,
+				"error":      cur.ErrorMessage,
+			})
+			return
+		}
+	}
+	c.JSON(http.StatusAccepted, gin.H{
+		"task_id": task.ID, "status": task.Status, "accepted": true,
+		"poll": "/api/v1/tasks/" + task.ID,
+	})
 }

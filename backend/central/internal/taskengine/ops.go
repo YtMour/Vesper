@@ -44,6 +44,45 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.CanaryWhoamiRequest{},
 			ResultProto:  &vespercv1.CanaryWhoamiResponse{},
 		},
+		// Docker op family (M2.1): privilege root — the SDK lives in
+		// rootd and the socket is root-only. Risk: read (info/list/
+		// inspect/stats) and write (start/stop/restart, rootd-side
+		// Destructive for intent-first audit).
+		"docker.info": {
+			Name: "docker.info", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.DockerInfoRequest{},
+			ResultProto:  &vespercv1.DockerInfoResponse{},
+		},
+		"docker.container.list": {
+			Name: "docker.container.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ContainerListRequest{},
+			ResultProto:  &vespercv1.ContainerListResponse{},
+		},
+		"docker.container.inspect": {
+			Name: "docker.container.inspect", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ContainerInspectRequest{},
+			ResultProto:  &vespercv1.ContainerInspectResponse{},
+		},
+		"docker.container.start": {
+			Name: "docker.container.start", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ContainerStartRequest{},
+			ResultProto:  &vespercv1.ContainerActionResult{},
+		},
+		"docker.container.stop": {
+			Name: "docker.container.stop", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ContainerStopRequest{},
+			ResultProto:  &vespercv1.ContainerActionResult{},
+		},
+		"docker.container.restart": {
+			Name: "docker.container.restart", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ContainerRestartRequest{},
+			ResultProto:  &vespercv1.ContainerActionResult{},
+		},
+		"docker.container.stats": {
+			Name: "docker.container.stats", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ContainerStatsRequest{},
+			ResultProto:  &vespercv1.ContainerStatsResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

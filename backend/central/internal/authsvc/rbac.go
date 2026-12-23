@@ -26,6 +26,10 @@ const (
 	PermSettingsRead   = "settings:read"
 	PermSettingsManage = "settings:manage"
 	PermTerminalExec   = "terminal:exec" // P2: seeded, not in default roles
+	// Docker (M2.1): read = info/list/inspect/stats; admin = start/stop/
+	// restart. Viewer keeps read-only visibility into containers.
+	PermDockerRead  = "docker:read"
+	PermDockerAdmin = "docker:admin"
 )
 
 // BuiltinRole is one built-in role's permission set. The union rule: a user
@@ -49,6 +53,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermEventsRead, PermUsersRead, PermUsersManage,
 			PermRolesRead, PermRolesManage, PermSettingsRead, PermSettingsManage,
 			PermTerminalExec,
+			PermDockerRead, PermDockerAdmin,
 		},
 	},
 	{
@@ -59,6 +64,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
 			PermEventsRead, PermUsersRead, PermUsersManage,
 			PermRolesRead, PermSettingsRead, PermSettingsManage,
+			PermDockerRead, PermDockerAdmin,
 		},
 	},
 	{
@@ -67,6 +73,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermServersRead, PermServersUpdate, PermAgentsRead,
 			PermTasksRead, PermTasksCreate, PermTasksCancel,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
+			PermDockerRead, PermDockerAdmin,
 		},
 	},
 	{
@@ -74,6 +81,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermAgentsRead, PermTasksRead,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
+			PermDockerRead,
 		},
 	},
 }

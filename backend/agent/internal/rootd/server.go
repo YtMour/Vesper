@@ -3,6 +3,7 @@ package rootd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -337,6 +338,14 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 	if runErr != nil {
 		resp.Error = runErr.Error()
 		resp.ErrorCode = "internal"
+		// Typed error contract (M2.1): handlers may return errors that
+		// carry a stable code — rootd's error classes plus dockerops'
+		// *CodeError. The code rides PrivilegedResponse.error_code so the
+		// agent/central never string-match daemon messages.
+		var coded interface{ VesperErrorCode() string }
+		if errors.As(runErr, &coded) && coded.VesperErrorCode() != "" {
+			resp.ErrorCode = coded.VesperErrorCode()
+		}
 	} else if result != nil {
 		b, mErr := proto.Marshal(result)
 		if mErr != nil {
