@@ -464,8 +464,10 @@ func newUUID() string {
 
 // ---- docker REST helpers (M2.1) ------------------------------------------------
 
-// dockerBudgets: wait seconds per op class before the 202 shape.
-const (
+// dockerBudgets: wait seconds per op class before the 202 shape. Vars so
+// the REST tests shrink them (a docker op without a connected agent must
+// not make the suite wait a minute).
+var (
 	dockerReadBudgetSec   = 30
 	dockerActionBudgetSec = 60
 )
