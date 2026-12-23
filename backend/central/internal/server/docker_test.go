@@ -814,3 +814,74 @@ func TestTaskCreate_CreatedByNotForgeable(t *testing.T) {
 		}
 	}
 }
+
+// TestTaskCreateTimeoutValidation — M2.1.1 §四: the REST `timeout` field
+// binds the engine deadline (seconds). 0/omitted leaves the task without a
+// deadline; a positive value sets tasks.deadline for the sweeper. The route
+// rejects out-of-range values at the door: a negative would silently mean
+// "no deadline" (the engine only sets a deadline when > 0) and an absurd
+// one would pin a deadline for years. Idempotency semantics are untouched —
+// validation runs before CreateTask, replay still returns 200.
+func TestTaskCreateTimeoutValidation(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	cases := []struct {
+		name     string
+		body     string
+		wantCode int
+	}{
+		{"negative rejected", `{"op":"docker.info","timeout":-1}`, http.StatusBadRequest},
+		{"above max rejected", `{"op":"docker.info","timeout":86401}`, http.StatusBadRequest},
+		{"zero accepted (no deadline)", `{"op":"docker.info","timeout":0}`, http.StatusCreated},
+		{"omitted accepted", `{"op":"docker.info"}`, http.StatusCreated},
+		{"30s accepted", `{"op":"docker.info","timeout":30}`, http.StatusCreated},
+		{"max accepted", `{"op":"docker.info","timeout":86400}`, http.StatusCreated},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := env.doAsCSRF(t, env.cookie, env.csrf, http.MethodPost, "/api/v1/tasks", tc.body)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("%s: code %d body %s", tc.name, rec.Code, rec.Body.String())
+			}
+		})
+	}
+
+	// The accepted 30s task carries timeout + deadline in the row; a
+	// deadline-less task stays deadline-less.
+	rec := env.doAsCSRF(t, env.cookie, env.csrf, http.MethodPost, "/api/v1/tasks", `{"op":"docker.info","timeout":30}`)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	var task db.Task
+	env.db.First(&task, "id = ?", created.ID)
+	if task.Timeout != 30 {
+		t.Errorf("timeout = %d, want 30", task.Timeout)
+	}
+	if task.Deadline == nil {
+		t.Error("deadline not set for timeout=30")
+	}
+
+	rec = env.doAsCSRF(t, env.cookie, env.csrf, http.MethodPost, "/api/v1/tasks", `{"op":"docker.info"}`)
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	var task2 db.Task
+	env.db.First(&task2, "id = ?", created.ID)
+	if task2.Deadline != nil {
+		t.Error("deadline set for timeout=0, want none")
+	}
+
+	// Idempotency replay still 200 with the same key.
+	keyBody := `{"op":"docker.info","timeout":30,"idempotency_key":"timeout-replay-1"}`
+	rec = env.doAsCSRF(t, env.cookie, env.csrf, http.MethodPost, "/api/v1/tasks", keyBody)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("first keyed create: %d", rec.Code)
+	}
+	rec = env.doAsCSRF(t, env.cookie, env.csrf, http.MethodPost, "/api/v1/tasks", keyBody)
+	if rec.Code != http.StatusOK {
+		t.Errorf("replay code %d, want 200", rec.Code)
+	}
+}
