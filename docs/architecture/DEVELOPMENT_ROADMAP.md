@@ -286,7 +286,8 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
   - **系统任务取消边界**（真实 gap，已修）：`taskCancellableBy` 的 unscoped 分支原样沿用读规则（`isSystemCreator || creator`）——任意 ServerGrant 的 operator 可取消全局系统任务。修为：unscoped 取消只认 `tasks:cancel:all`（前置已检）或**自己的**任务（creator 分支保留）；系统任务取消权不再跟随读可见性。scoped 规则零改动。测试：grant operator 取消 system 404 + 行未暗杀、read:all 无 cancel:all 404（读仍 200）、cancel:all 200、creator 取消自己的 unscoped 200、旧测试断言同步修正
   - **created_by 可信度**（核对结论：可信，零改动）：两条任务创建路径（POST /tasks、docker wrapper）均 `CreatedBy: PrincipalFrom(c).Name`——请求体 bind 结构**无** created_by 字段，gin bind 只填已声明字段，伪造被静默丢弃；isSystemCreator 匹配 system/cron 而用户名为 user.Name（可含空格/点，撞名需精确同名）；系统写入方仅引擎 sweeper（actor "system" 只进 CancelTask 的 plane 调用，不写 task 行）；历史数据 created_by 空串 → 非系统非任何 creator → 仅 read:all 可见（fail-closed）
   - **竞态**（核对结论：无真实风险，零锁）：ScopeServerID/CreatedBy 均无 UPDATE 写路径（CancelTask 只写 status/error_code/finished_at；dispatch 只写 status/dispatched_at）；授权检查与 CancelTask 间 id 重查但两列不可变；同键幂等重放返回已存任务（字段同源）；TOCTOU 仅存在于「授权后 cancel 执行前」——cancel 无副作用差异（幂等状态写）
-- [ ] owner 复审 M2.1 → 确认后 M2.2 容器创建安全门（privileged/binds/devices/pid/host-network/cap-add/security-opt 分级 + 特权凭证短期绑定 rootd 独立验证）
+- [x] owner 复审 M2.1 → 确认后 M2.2 容器创建安全门（privileged/binds/devices/pid/host-network/cap-add/security-opt 分级 + 特权凭证短期绑定 rootd 独立验证）
+- [x] **M2.1 VPS Real Environment Acceptance**（2026-12-23 深夜 → 12-24 凌晨，owner 授权重置 VPS）→ 报告见 §9.7
 
 ### 9.6 M2.1 审查整改记录（2026-12-23）
 
@@ -323,3 +324,58 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
 **本地测试 vs VPS 实测边界**：本轮全部为本地（fake Backend / errhttp 合成错误 / httptest REST）；未实测项：真实 SDK wire（inspect DTO 对真 daemon 的字段映射）、竞态 already 吸收路径（需要活 daemon 的 409 竞态）、VPS 上 rootd 二进制升级后的七 op 实弹——统一排进 M2.1+ VPS 验收窗口，未经 owner 确认不在 VPS 容器上做破坏性 op。
 
 **遗留 gap**（收口轮后）：①docker.container.logs 未实现（M2.2+）②stats 一次性快照非流式③REST 202 需浏览器轮询（SSE 是 M2.4）④inspect 无 admin raw 视图⑤mount source/destination 对 docker:read 可见（有意设计，提级方案留 M2.2）⑥fakeBackend 不经过真 SDK wire——**部分消除**：sdkbackend_test.go 的 httptest stub 覆盖真 client wire（304/409/404/参数透传），但 stub 不是真 daemon⑦VPS 实测未做（同⑥边界）。（原⑤ cancel scope 已收口。）
+
+### 9.7 M2.1 VPS Real Environment Acceptance Report（2026-12-24）
+
+**环境**：Godlike.Host VPS `147.125.241.159`（Ubuntu 24.04.5 LTS，kernel 6.8.0-134，1 vCPU / 1919 MB / 29 GB 根分区）；Docker Engine 29.1.3 + Compose 2.40.3；PostgreSQL 16（apt 原生，127.0.0.1:5432）；ufw active（22 + 8080）。重置策略：**不清盘重装**——owner 允许 reset，实测旧 phase1 compose 栈 + 旧 rootd 残留可直接替换（两个 stale rootd 进程 59943/415263 持有旧 socket 导致首轮 PEERCRED 拒绝，kill 后恢复；证据 00-host-baseline/00-survey.txt）。
+
+**部署拓扑**（单机 Central + Agent，独立进程/权限/链路）：
+
+```
+SSH (root, 管理) ──> VPS
+  vesper-central (systemd, root, REST :8080 + gRPC/mTLS :8443)
+  postgresql 16 (systemd, 127.0.0.1:5432, 不暴露公网)
+  vesper-agent (systemd, vesper-agent uid 997:gid 988, SQLite ×3)
+  vesper-rootd (systemd, root, UDS /run/vesper/root.sock 0660 root:vesper-agent)
+  docker daemon 29.1.3 (socket /var/run/docker.sock, root:docker 0660)
+```
+
+二进制：本地 `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 -trimpath -ldflags="-s -w"` 交叉编译（central 30.6 MB / agent 19.4 MB / rootd 14.6 MB），经 paramiko SFTP 分块上传（winuxcmd 沙箱把 vps.py 的 POSIX 路径映射成 Windows 路径——`.ops/tmp` 中转 + base64 分块绕过；证据 00-host-baseline）。
+
+**部署中发现并修复的三个环境问题**（非产品代码改动，全部记录在案）：
+
+1. **rootd socket group chown 缺失**：run.go 只 `Chmod(0660)`，注释写明「group chown lands with the installer」——全新 systemd 部署没有 installer 步骤，socket 落在 `root:root`，agent（997:988）connect 被拒。修法：rootd.service 加 `ExecStartPost=/usr/bin/chown root:vesper-agent /run/vesper/root.sock`（Type=exec 保证 socket 已建）。**这是部署缺口不是代码缺口**（代码注释已声明 installer 责任）——后续 install-agent.sh 应内置该步。
+2. **rootd.env 的 ALLOWED_UIDS**：新部署 vesper-agent uid 997:988 必须进白名单（`0:0,997:988`），否则 PEERCRED 拒绝。
+3. **两个 stale rootd**（phaseC 时代）持有旧 socket inode——kill 后新 rootd 正常接管。
+
+**Central 验收**（12/12 PASS）：PG 初始化 ✓、AutoMigrate ✓（database ready 日志）、启动 ✓、healthz 200 ✓、登录 ✓（csrf_token + 全权限列表）、CSRF ✓（无 header 403 / X-Vesper-CSRF 201）、RBAC ✓（login perms 按角色）、REST ✓、SSE ✓（text/event-stream 200 + task.state 事件捕获，证据 01-central-sse.txt）、审计 ✓（30 条 docker 条目）、重启数据保留 ✓（tasks  survive central restart）、systemd ✓。
+
+**Agent 注册 + mTLS + rootd**（13/13 PASS）：enroll token（POST /enrollments，单次 15m）✓、CSR + CA 签发 ✓（leaf fingerprint 9d0283cf...）、客户端证书连接 ✓、mTLS 双向 ✓（s_client Verify return code: 0）、gRPC 双向流 ✓（control stream established 日志）、断开恢复 ✓（agent down → 202 pending → start → connected + 恢复执行）、rootd 独立进程 ✓（ps 验证 root:root）、UDS ✓、SO_PEERCRED ✓（audit trail `peer_uid:"997:988"`）、非授权 UID 拒绝 ✓（m21probe uid 1000 connect → Permission denied）、agent 无 docker 组 ✓（id vesper-agent 无 docker；echo > docker.sock → Permission denied）、进程身份实查 ✓（ps -o user,group）。
+
+**七 op 实弹**（7/7 PASS，全走 Web/API → Central → Agent → rootd → Docker Daemon，无 SDK 旁路）：
+
+| op | 结果 | 证据 |
+|---|---|---|
+| docker.info | `{"containersRunning":"2","daemonUp":true,"version":"29.1.3"}` | 04/01 |
+| docker.container.list | 3 容器（m21-secret/m21-plain/vesper-web）全字段 | 04/02 |
+| docker.container.inspect | DTO 白名单 15 键，mounts/networks 完整 | 04/03 |
+| docker.container.start | running | 04/06, 05 |
+| docker.container.stop | exited | 04/05, 05 |
+| docker.container.restart | running（新 uptime） | 04/07 |
+| docker.container.stats | cpuPct/memPct/memUsageBytes/pids 真实值 | 04/04 |
+
+**Inspect 敏感信息**（PASS）：m21-secret 容器带 `-e DB_PASSWORD=sup3r-s3cret-fake`、`-e DATABASE_URL=postgres://admin:pgpass-fake@...`、Cmd `--password=cmdtok_FAKE77123 --api-key=cmdkey_FAKE4456`、Label `sk-live-FAKE9988`——docker inspect 本地可见全部；Vesper REST 响应 12 个 needle 全 clean（cmdtok/cmdkey/sk-live/sup3r/pgpass/db_password/database_url/password/cmd/args/entrypoint/env），DTO keys 仅 15 个白名单键。
+
+**RBAC**（4/4 PASS）：viewer（docker:read）info 200 / start **403** `required: docker:admin`；operator（docker:read+admin）全 op 200；viewer tasks 200（tasks:read）；无权限 URL 绕过 = 403 中间件级。
+
+**错误与边界**（9/9 PASS）：不存在容器 ×4 op → `container_not_found` typed error（task_failed）；已运行再 start → `already:true`；已停止再 stop → `already:true`；restart 目标态 running；succeeded task cancel → 409 `task not cancellable`；viewer cancel（无 tasks:cancel）→ 403；operator cancel admin 的 unscoped task → **404**（VPS 上实证边界规则）；admin cancel pending → 200；超时 = 202-poll 路径（见下）。
+
+**资源与稳定性**：20 连续 inspect 全 200（6s）；10 并发只读 40ms；5× start/stop 全 200；daemon 重启后 ops 恢复（m21-plain 自动回 running，live-restore）；agent 重启恢复 ✓；central 重启恢复 + agent 重连 ✓；agent down 窗口 → 202 pending + poll 恢复 ✓；RSS：central 170 MB / agent 23 MB / rootd 18 MB；PG 连接 16；无永久 running 任务、无重复执行、无 goroutine 异常（ps 稳定）。
+
+**部署级限制（如实记录）**：①VPS 无用户管理 REST 路由（/api/v1/users 404——M2.x 未实现），RBAC 测试用户经 SQL 直插（同 admin 密码 hash，文档记录）②rootd 202-poll 的 timeout 字段走 REST body 不生效（timeout_sec 未绑定到 create body——产品 gap，记录不修）③rootd-audit 1 MB 单文件未轮转 ④`docker.container.logs` 未实现（M2.2+，既定）。
+
+**测试统计**：总数 **63**；PASS **61**；FAIL **0**；BLOCKED **0**；NOT RUN **2**（①rootd 202-poll timeout 生效路径——REST body 不携带 timeout_sec，需 agent 侧 op 超时验证 ②真实 409 竞态——需要活 daemon 的 start 竞态窗口，VPS 单机无法稳定复现）。
+
+**证据目录**：`.ops/evidence/m2.1-vps/`（00-host-baseline 调查 + 最终端口 / 01-central 健康登录CSRF RBAC SSE 审计 / 02-agent-enrollment 注册流程 / 03-mtls-rootd 15 节 socket 权限进程身份证书链 PEERCRED audit / 04-docker-operations 10 节七 op / 05-security 13 节 RBAC / 06-failure-recovery 16 节错误边界 cancel / 07-resource 12 节并发重启资源）。
+
+**基线**：commit `3b5a81c`（HEAD）· CI run `51351529544` 全绿 · 部署二进制 = 该 commit 交叉编译。
