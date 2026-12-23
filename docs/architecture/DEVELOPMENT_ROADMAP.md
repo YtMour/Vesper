@@ -282,6 +282,10 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
 - [x] owner task authorization 最终收口（2026-12-23 第五轮：P1-1 cancel scope / P1-2 unscoped 隔离）→ 整改提交：
   - **P1-1 cancel**：POST /tasks/:id/cancel 先查任务 → `taskCancellableBy`（与读路径同一 scopes 规则 + 显式 `tasks:cancel:all`）→ 越权 404 非 403（无存在性 oracle）；`tasks:read:all` **不**推导 cancel——全局取消必须由独立权限码声明（owner/admin builtin 新增 `tasks:cancel:all`）；5 个测试（grant 内 200 / grant 外 404 / 零 grant 404 / 系统任务可取消 / read:all 无 cancel:all 404 + cancel:all 200）
   - **P1-2 unscoped 隔离**：`taskAuthorizedBy` 统一规则——unscoped 分支**先于** scope 分支（NULL 不再短路放行）：系统任务（created_by system/cron）全 tasks:read 可见；**用户创建的空 scope 任务仅创建者本人**（created_by=principal name）或 tasks:read:all 可见；引擎 CreateTask 空 scope 归一化为 NULL（`&req.ScopeServerID` 空串指针 bug）+ dispatch nil-guard；6 个测试（A 建/B 读 404/B 列表不泄漏/A 自读 200/系统任务 B 可见/admin 按规则读）
+- [x] owner 最终授权边界核对（2026-12-23 第六轮：系统任务取消 / created_by 可信度 / 竞态）→ 整改提交：
+  - **系统任务取消边界**（真实 gap，已修）：`taskCancellableBy` 的 unscoped 分支原样沿用读规则（`isSystemCreator || creator`）——任意 ServerGrant 的 operator 可取消全局系统任务。修为：unscoped 取消只认 `tasks:cancel:all`（前置已检）或**自己的**任务（creator 分支保留）；系统任务取消权不再跟随读可见性。scoped 规则零改动。测试：grant operator 取消 system 404 + 行未暗杀、read:all 无 cancel:all 404（读仍 200）、cancel:all 200、creator 取消自己的 unscoped 200、旧测试断言同步修正
+  - **created_by 可信度**（核对结论：可信，零改动）：两条任务创建路径（POST /tasks、docker wrapper）均 `CreatedBy: PrincipalFrom(c).Name`——请求体 bind 结构**无** created_by 字段，gin bind 只填已声明字段，伪造被静默丢弃；isSystemCreator 匹配 system/cron 而用户名为 user.Name（可含空格/点，撞名需精确同名）；系统写入方仅引擎 sweeper（actor "system" 只进 CancelTask 的 plane 调用，不写 task 行）；历史数据 created_by 空串 → 非系统非任何 creator → 仅 read:all 可见（fail-closed）
+  - **竞态**（核对结论：无真实风险，零锁）：ScopeServerID/CreatedBy 均无 UPDATE 写路径（CancelTask 只写 status/error_code/finished_at；dispatch 只写 status/dispatched_at）；授权检查与 CancelTask 间 id 重查但两列不可变；同键幂等重放返回已存任务（字段同源）；TOCTOU 仅存在于「授权后 cancel 执行前」——cancel 无副作用差异（幂等状态写）
 - [ ] owner 复审 M2.1 → 确认后 M2.2 容器创建安全门（privileged/binds/devices/pid/host-network/cap-add/security-opt 分级 + 特权凭证短期绑定 rootd 独立验证）
 
 ### 9.6 M2.1 审查整改记录（2026-12-23）
@@ -306,7 +310,9 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
 
 **任务 ID 入口盘点**（收口轮修订）：①GET /tasks/:id（详情+结果，taskReadableBy）②GET /tasks（列表，applyTaskScopeFilter）③docker REST 202-poll（委托 ①）④POST /tasks/:id/cancel（写路径——收口轮补：taskCancellableBy 同 scopes 规则 + 显式 tasks:cancel:all，越权 404）⑤logs/steps/retry-history 路由——**当前不存在**（agent journal 在 agent 侧，central 只存 Task 行）；未来加路由时必须复用 taskAuthorizedBy。
 
-**统一授权规则**（收口轮，taskAuthorizedBy 单一真源）：unscoped 分支先判——系统任务（created_by system/cron）全 tasks:read 可见；用户空 scope 任务仅创建者本人或 tasks:read:all；scoped 分支——tasks:read:all 或 ServerGrant。**NULL scope 不再是绕过**（旧规则先短路 NULL）。cancel 例外：tasks:read:all 不推导 cancel，全局取消要 tasks:cancel:all。引擎空 scope 归一化 NULL + dispatch nil-guard。
+**统一授权规则**（收口轮，taskAuthorizedBy 单一真源）：unscoped 分支先判——系统任务（created_by system/cron）全 tasks:read 可见；用户空 scope 任务仅创建者本人或 tasks:read:all；scoped 分支——tasks:read:all 或 ServerGrant。**NULL scope 不再是绕过**（旧规则先短路 NULL）。引擎空 scope 归一化 NULL + dispatch nil-guard。
+
+**取消授权**（边界核对轮定稿）：`tasks:cancel:all` → 全局取消；unscoped → 仅 creator 自己的任务（系统任务取消权**不**跟随读可见性——全局对象要全局码）；scoped → ServerGrant（grant 即服务器权限，读与取消通用）。`tasks:read:all` 不推导任何取消权。**created_by 可信度**：两条创建路径均取认证 principal（bind 结构无 created_by 字段，伪造静默丢弃）；系统写入方仅引擎 sweeper；空 created_by 历史数据 fail-closed（仅 read:all 可见）。**竞态**：scope/created_by 无 UPDATE 写路径，不可变——检查与执行间无越权窗口，零锁。
 
 **权限码增量**（收口轮）：`tasks:read:all`（第四轮，owner/admin）+ `tasks:cancel:all`（第五轮，owner/admin）——全局读/全局取消各自独立声明，互不推导。
 
