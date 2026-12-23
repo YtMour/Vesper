@@ -301,6 +301,16 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 				Timeout        int             `json:"timeout"`
 			}
 			_ = c.ShouldBindJSON(&body)
+			// M2.1.1 §四: `timeout` binds the engine deadline (seconds). 0
+			// (default) leaves the task without a deadline; a positive value
+			// sets tasks.deadline and the sweeper expires late tasks. Guard
+			// the range at the door: a negative value would silently mean
+			// "no deadline" (engine only sets a deadline when > 0) and an
+			// absurd one would pin a deadline for years.
+			if body.Timeout < 0 || body.Timeout > 86400 {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "timeout out of range (0 = none, max 86400s)"})
+				return
+			}
 			task, replayed, err := tasks.CreateTask(c.Request.Context(), taskengine.CreateRequest{
 				ScopeServerID:  body.ScopeServerID,
 				Op:             body.Op,

@@ -1,0 +1,65 @@
+=== ss -lntp ===
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                                  
+LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=14763,fd=15))             
+LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=14763,fd=17))             
+LISTEN 0      200        127.0.0.1:5432       0.0.0.0:*    users:(("postgres",pid=745927,fd=6))                    
+LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=28042,fd=3),("systemd",pid=1,fd=136))
+LISTEN 0      4096       127.0.0.1:42005      0.0.0.0:*    users:(("containerd",pid=29034,fd=14))                  
+LISTEN 0      4096               *:8080             *:*    users:(("vesper-central",pid=753980,fd=8))              
+LISTEN 0      4096               *:8443             *:*    users:(("vesper-central",pid=753980,fd=7))              
+LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=28042,fd=4),("systemd",pid=1,fd=137))
+
+=== ufw status numbered ===
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     ALLOW IN    Anywhere                  
+[ 2] 8080/tcp                   ALLOW IN    Anywhere                  
+[ 3] 22/tcp (v6)                ALLOW IN    Anywhere (v6)             
+[ 4] 8080/tcp (v6)              ALLOW IN    Anywhere (v6)             
+
+
+=== pid->unit===
+pid 753980 unit=vesper-central.service
+pid 754286 unit=vesper-agent.service
+pid 748679 unit=vesper-rootd.service
+pid 745927 unit=postgresql@16-main.service
+pid 29034 unit=containerd.service
+pid 28042 unit=ssh.service
+
+=== vesper-web ===
+NetworkMode=vesper_default Ports={"8081/tcp":[{"HostIp":"","HostPort":"8081"}]} Restart=unless-stopped State=restarting
+2026/12/23 17:53:08 [emerg] 1#1: host not found in upstream "vesper-central-1" in /etc/nginx/conf.d/default.conf:12
+nginx: [emerg] host not found in upstream "vesper-central-1" in /etc/nginx/conf.d/default.conf:12
+
+=== web-nginx.conf ===
+# vesper-web — SPA static server + API reverse proxy (nginx:alpine container).
+# Serves frontend/dist at :8081, proxies /api/* and /healthz to vesper-central-1
+# on the compose network (vesper_default). SSE-safe (buffering off, long read).
+server {
+    listen 8081;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location /api/ {
+        proxy_pass http://vesper-central-1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
+
+    location = /healthz {
+        proxy_pass http://vesper-central-1:8080/healthz;
+    }
+
+    # SPA history fallback
+    location / {
+        try_files $uri /index.html;
+    }
+}

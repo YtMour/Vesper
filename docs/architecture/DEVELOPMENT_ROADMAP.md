@@ -372,10 +372,47 @@ SSH (root, 管理) ──> VPS
 
 **资源与稳定性**：20 连续 inspect 全 200（6s）；10 并发只读 40ms；5× start/stop 全 200；daemon 重启后 ops 恢复（m21-plain 自动回 running，live-restore）；agent 重启恢复 ✓；central 重启恢复 + agent 重连 ✓；agent down 窗口 → 202 pending + poll 恢复 ✓；RSS：central 170 MB / agent 23 MB / rootd 18 MB；PG 连接 16；无永久 running 任务、无重复执行、无 goroutine 异常（ps 稳定）。
 
-**部署级限制（如实记录）**：①VPS 无用户管理 REST 路由（/api/v1/users 404——M2.x 未实现），RBAC 测试用户经 SQL 直插（同 admin 密码 hash，文档记录）②rootd 202-poll 的 timeout 字段走 REST body 不生效（timeout_sec 未绑定到 create body——产品 gap，记录不修）③rootd-audit 1 MB 单文件未轮转 ④`docker.container.logs` 未实现（M2.2+，既定）。
+**部署级限制（如实记录；M2.1.1 复核修正 ②③）**：①VPS 无用户管理 REST 路由（/api/v1/users 404——M2.x 未实现），RBAC 测试用户经 SQL 直插（同 admin 密码 hash，文档记录）②~~timeout 未绑定~~ **修正**：REST 字段名是 `timeout`（json tag），验收测试误发 `timeout_sec` 导致未生效——引擎绑定本身完整（M2.1.1 §四补了范围校验 + 测试）③~~rootd-audit 1 MB 未轮转~~ **修正**：轮转阈值是 32 MB（DefaultRotationBytes），1.1 MB 远未达标——正常，非缺陷（M2.1.1 §五容量核查确认）④`docker.container.logs` 未实现（M2.2+，既定）。
 
-**测试统计**：总数 **63**；PASS **61**；FAIL **0**；BLOCKED **0**；NOT RUN **2**（①rootd 202-poll timeout 生效路径——REST body 不携带 timeout_sec，需 agent 侧 op 超时验证 ②真实 409 竞态——需要活 daemon 的 start 竞态窗口，VPS 单机无法稳定复现）。
+**测试统计**：总数 **63**；PASS **61**；FAIL **0**；BLOCKED **0**；NOT RUN **2**（①~~rootd 202-poll timeout 路径~~ M2.1.1 已补验：`timeout` 字段绑定 + 范围校验 + deadline 落库实测 ②真实 409 竞态——需要活 daemon 的 start 竞态窗口，VPS 单机无法稳定复现）。
 
 **证据目录**：`.ops/evidence/m2.1-vps/`（00-host-baseline 调查 + 最终端口 / 01-central 健康登录CSRF RBAC SSE 审计 / 02-agent-enrollment 注册流程 / 03-mtls-rootd 15 节 socket 权限进程身份证书链 PEERCRED audit / 04-docker-operations 10 节七 op / 05-security 13 节 RBAC / 06-failure-recovery 16 节错误边界 cancel / 07-resource 12 节并发重启资源）。
 
 **基线**：commit `3b5a81c`（HEAD）· CI run `51351529544` 全绿 · 部署二进制 = 该 commit 交叉编译。
+
+### 9.8 M2.1.1 Deployment Hardening & Installation Reliability（2026-12-24）
+
+**范围**：M2.1 验收后的部署硬化——Central 非 root、rootd socket 权限安装自动化、安装脚本幂等、timeout API gap、rootd audit 容量核查、端口与网络方案。**不是** Docker 功能轮（无 Create/Image/Network/Volume/Compose/Terminal/Nginx-SSL 管理模块）。
+
+**端口审计先行**（只读，报告 `.ops/evidence/m2.1-vps/08-port-audit/`）：审计发现 ①8081 无监听者——vesper-web 容器 upstream `vesper-central-1`（compose DNS）随旧 compose central 被移除而 `[emerg] host not found in upstream` 崩溃重启循环（unless-stopped 无限重试）②8080/8443 双栈通配绑定、ufw 只放行 22+8080 ③8443 公网被 ufw 挡（回环 agent 不受影响）④前端构建产物只有相对 `/api/v1`（13 处），同源走 vesper-web 反代 ⑤SSE 代理配置本身 SSE-safe（buffering off + HTTP/1.1 + 3600s），坏在 upstream DNS。
+
+**最终端口拓扑**（实测 ss + ufw）：
+
+```
+浏览器 ──443/TLS──▶ vesper-web (nginx:alpine, host network)
+                     ├─ /        → /srv/vesper-web 静态 + SPA fallback
+                     ├─ /api/    → 127.0.0.1:8080（SSE-safe）
+                     └─ /healthz → 127.0.0.1:8080/healthz
+                    :8081 同配置纯 HTTP 直连（ufw 仅回环可达）
+Agent ──回环 8443──▶ vesper-central gRPC mTLS（独立 listener，fd 6/7）
+postgres 127.0.0.1:5432 · containerd 127.0.0.1:42005 · sshd :22
+ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
+```
+
+**§一 Central 非 root**：`vesper` 系统用户（994:986）；install-central.sh 创建；unit 模板 `User=vesper` + `ReadWritePaths=/var/lib/vesper-central`（独立树，避开 all-in-one 上 agent 的 /var/lib/vesper）；master.key 0600 vesper:vesper（生成一次不覆盖）；central.env 0640 root:vesper（已存在则保留）；PG 用 vesper 角色（pg_stat_activity 实测 usename=vesper，非超级用户）；重启后 ps 实测 vesper:vesper ✓；REST 8080 + gRPC 8443 均改绑 127.0.0.1（agent 走回环，CENTRAL_ADDR 不变）。
+
+**§二 rootd socket 安装自动化**：仓库 `deploy/systemd/vesper-rootd.service` 模板已含双 ExecStartPost（目录 chown + socket 等待/chgrp 循环，Type=simple + 最多 6s 等待窗口）——VPS 首装用的 /opt/vesper 旧 unit 没有这两行才需要手工 chown。install-agent.sh 现在：`id -u/-g vesper-agent` 实取 uid:gid 写 `VESPER_ROOTD_ALLOWED_UIDS=0:0,<uid>:<gid>`（不再硬编码 997:988）；安装末尾强制健康检查（双 unit active + stat socket owner/group/mode + journalctl control stream）。**实测**：rootd 重启后 socket `root:vesper-agent 660` 自动重建 ✓；agent 重启后 control stream 恢复 ✓。
+
+**§三 安装脚本可靠性**：install-central.sh（新，~180 行）+ install-agent.sh（补强）。幂等契约：用户/组 getent 守卫、目录 install -d、master.key 生成一次、central.env 存在即保留（--reconfigure-central-env 才重写）、PG role/db catalog 守卫、enrollment 以 agent.pem+agent.key 存在为标记跳过（--force-enroll 覆盖）、重复执行零重复用户/组/unit/env。**双跑实测**：两个 installer 各跑两次——第二次全绿、无重复、健康检查通过、docker.info 全链路恢复。失败时 `stage: <阶段>` 前缀退出。Token/密码只落 central.env（0640 root:vesper）+ master.key（0600）+ /root/.vesper-admin-creds（0600），脚本不回显 token，无日志泄漏。
+
+**§四 timeout_sec API gap**：真实原因是**验收测试发错键**——REST body 字段是 `timeout`（json tag），引擎绑定完整（CreateRequest.TimeoutSec → tasks.deadline → sweeper expired + cancel，dispatch 携带 deadline_ts）。最小修复：路由层范围校验 `0 < timeout ≤ 86400`（0/缺省 = 无 deadline；负数会被引擎静默当 0，极大值会钉住 deadline 数年——都在门口拒绝 400）。幂等语义不变（校验在 CreateTask 之前，replay 仍 200）。测试：TestTaskCreateTimeoutValidation（6 个范围用例 + deadline 落库 + 无 deadline 用例 + 幂等 replay）+ VPS 实测 timeout=-1 → 400、86401 → 400、30 → 201 + deadline 落库 + cancel → cancelled。**无 proto/ADR 改动**（deadline_ts 字段 tasks.proto:7 已存在）。
+
+**§五 rootd audit 容量核查**（结论：**无需改动**，§9.7 ③ 是误读）：AuditWriter 轮转阈值 **32 MB**（DefaultRotationBytes，flag `-rotation-bytes`）+ 跨天先到先转；VPS 实测 rootd-audit-1.jsonl 1.1 MB ≪ 32 MB——未轮转是**正常**。Emergency Audit Reserve：`.reserve/` 0700 root（setgid 清除，ADR §121）+ events.jsonl **ftruncate 封顶 1048576 = 1 MB 实测精确** + 仅关键事件（truncated/capacity_warning/recovered/reserve_exhausted）+ 每写 fsync。Admission quota 默认 512 MB（0 = default）。容量模型与 ADR-0011 一致：32MB 轮转 / 1MB 预留 / 512MB 准入 / 75-90-100% 分级。audit_state.json gen=1 seq=6107 连续。
+
+**§七 实机验收**（12 项 + 回归，证据 09-hardening/）：①Central 非 root 启动 ✓（ps vesper:vesper）②Central 重启 ✓ ③Agent 重启 ✓ ④rootd 重启 ✓ ⑤socket 权限重建 ✓（root:vesper-agent 660）⑥agent↔rootd 握手 ✓（canary.whoami peer_uid 997:988）⑦mTLS ✓（connected + control stream）⑧PG vesper 角色 ✓ ⑨installer 幂等 ✓（双跑）⑩timeout API ✓（400/400/201+deadline）⑪七 op 回归 ✓（全走 443 nginx：info 29.1.3 / list / inspect / stats / start / stop / restart 全 succeeded）⑫RBAC+audit+task 回归 ✓（viewer info 200 / start 403 docker:admin；67 条 docker audit；tasks 列表完整）。外部验证（Windows → VPS）：https://147.125.241.159/ 200、/healthz 200、:8080 被 ufw 拦（000）；SSE 经 443 代理捕获 `event: tasks` task.state 事件 ✓。
+
+**本轮失败与修复**（如实）：①install-central.sh 首跑 `missing vesper-central`——Windows tar 丢执行位，chmod 0755 后通过（模板无变化，部署侧问题）②install-agent.sh 首跑 enrollment 标记用了不存在的 meta.json → 误判首次注册要求 token——改为 agent.pem+agent.key 双文件标记 ③Python 补丁把两个 installer 写成 CRLF（LF guard 自己会拦）+ brace group 缺 `;`（`{ ...; exit 1 }` → `{ ...; exit 1; }`）——tr -d \r + sed 修复，bash -n 双绿 ④SSE 验证第一次 POST stats 404（stats 是 GET 路由）——改 GET 后捕获成功。
+
+**测试统计**：本轮 **12/12 PASS + 7 op 回归 7/7 + RBAC/audit 回归全绿 + 幂等双跑 2/2 + timeout 4/4**；证据 `.ops/evidence/m2.1-vps/08-port-audit/`（审计）+ `09-hardening/`（226 行全量）。
+
+**基线**：M2.1 验收 commit `2065969` · 本轮二进制从工作树交叉编译（含 timeout 修复）· CI 见交付记录。

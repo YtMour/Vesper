@@ -1,0 +1,226 @@
+== pre-state ==
+active
+    PID USER     GROUP
+ 753980 root     root
+== run install-central.sh ==
+stage: preflight — missing /opt/vesper/m211/vesper-central
+== post-state ==
+active
+    PID USER     GROUP    CMD
+ 753980 root     root     /usr/local/bin/vesper-central
+== run install-central.sh ==
+stage: user — created group vesper
+stage: user — created user vesper
+stage: master-key — kept existing /etc/vesper/master.key
+stage: postgres — role vesper exists
+stage: postgres — database vesper exists
+stage: admin — recovered password from existing central.env
+stage: env — kept existing /etc/vesper/central.env (use --reconfigure-central-env to rewrite)
+stage: health — waiting for vesper-central
+stage: health — healthz ok after 2s
+stage: health — admin login ok (200)
+installed: central user=vesper data=/var/lib/vesper-central admin=admin (password from flags/env/creds)
+== post-state ==
+active
+    PID USER     GROUP    CMD
+ 772946 vesper   vesper   /usr/local/bin/vesper-central
+uid=994(vesper) gid=986(vesper) groups=986(vesper)
+total 12
+drwxr-x---  3 vesper vesper 4096 Dec 23 16:44 .
+drwxr-xr-x 49 root   root   4096 Dec 23 16:44 ..
+drwxr-x---  2 vesper vesper 4096 Dec 23 16:44 pki
+== run install-agent.sh (idempotent, no token) ==
+stage: enrollment — --token required (first enrollment)
+== post: socket + units ==
+/run/vesper owner=root group=vesper-agent mode=750
+/run/vesper/root.sock owner=root group=vesper-agent mode=660
+VESPER_ROOTD_SOCK=/run/vesper/root.sock
+VESPER_ROOTD_AUDIT_DIR=/var/lib/vesper/rootd/audit
+VESPER_ROOTD_ALLOWED_UIDS=0:0,997:988
+active
+active
+    PID USER     GROUP
+ 754286 vesper-+ vesper-agent
+ 773207 root     root
+ 773351 root     root
+ 773395 root     root
+== re-run install-agent.sh ==
+enrollment: existing identity kept (/var/lib/vesper/agent.pem) — pass --force-enroll to re-enroll
+health: waiting for vesper-rootd + vesper-agent
+health: units active (rootd=active agent=active)
+health: socket owner=root group=vesper-agent mode=660
+health: control stream established
+installed: central=127.0.0.1:8443 name=srv-493420 allowed_uids=0:0,997:988
+verify:    systemctl status vesper-agent vesper-rootd && journalctl -u vesper-agent -n 20
+== idempotency: install-agent 2nd run ==
+enrollment: existing identity kept (/var/lib/vesper/agent.pem) — pass --force-enroll to re-enroll
+health: waiting for vesper-rootd + vesper-agent
+health: units active (rootd=active agent=active)
+health: socket owner=root group=vesper-agent mode=660
+health: control stream established
+installed: central=127.0.0.1:8443 name=srv-493420 allowed_uids=0:0,997:988
+verify:    systemctl status vesper-agent vesper-rootd && journalctl -u vesper-agent -n 20
+== idempotency: install-central 2nd run ==
+stage: postgres — role vesper exists
+stage: postgres — database vesper exists
+stage: admin — recovered password from existing central.env
+stage: env — kept existing /etc/vesper/central.env (use --reconfigure-central-env to rewrite)
+stage: health — waiting for vesper-central
+stage: health — healthz ok after 2s
+stage: health — admin login ok (200)
+installed: central user=vesper data=/var/lib/vesper-central admin=admin (password from flags/env/creds)
+== no duplicate users/groups/units ==
+vesper:x:994:986::/var/lib/vesper-central:/usr/sbin/nologin
+vesper-agent:x:997:988::/var/lib/vesper:/usr/sbin/nologin
+vesper:x:986:
+vesper-agent:x:988:
+/etc/systemd/system/vesper-agent.service
+/etc/systemd/system/vesper-central.service
+/etc/systemd/system/vesper-rootd.service
+enabled
+enabled
+enabled
+== docker op through new stack ==
+{"result":{"containersTotal":"3","daemonUp":true,"driver":"overlayfs","images":"7","version":"29.1.3"},"status":"succeeded","task_id":"01a2a43f-361b-79e9-a485-fb33556c4114"}== TLS self-signed cert ==
+subject=CN = vesper-m211
+notBefore=Dec 23 18:53:32 2026 GMT
+notAfter=Mar 27 18:53:32 2029 GMT
+== web-nginx.conf v2 ==
+== central.env loopback ==
+VESPER_REST_ADDR=127.0.0.1:8080
+VESPER_GRPC_ADDR=127.0.0.1:8443
+LISTEN 0      4096       127.0.0.1:8080       0.0.0.0:*    users:(("vesper-central",pid=775462,fd=8))              
+LISTEN 0      4096       127.0.0.1:8443       0.0.0.0:*    users:(("vesper-central",pid=775462,fd=7))              
+== vesper-web host network ==
+vesper-web Up 2 seconds
+LISTEN 0      511          0.0.0.0:8081       0.0.0.0:*    users:(("nginx",pid=775550,fd=6),("nginx",pid=775524,fd=6))
+LISTEN 0      511          0.0.0.0:443        0.0.0.0:*    users:(("nginx",pid=775550,fd=7),("nginx",pid=775524,fd=7))
+== ufw: drop 8080, add 443 ==
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     ALLOW IN    Anywhere                  
+[ 2] 443/tcp                    ALLOW IN    Anywhere                  
+[ 3] 22/tcp (v6)                ALLOW IN    Anywhere (v6)             
+[ 4] 443/tcp (v6)               ALLOW IN    Anywhere (v6)             
+
+== internal: 443 index + api + healthz ==
+443 /: 200
+443 /healthz: 200
+443 /api/v1/auth/me: 401
+{"result":{"containersRunning":"1","containersTotal":"3","daemonUp":true,"driver":"overlayfs","images":"7","version":"29.1.3"},"status":"succeeded","t
+== 8081 direct ==
+8081 /: 200
+== SSE through 443 ==
+stats via 443: 404
+== agent reconnect after central loopback restart ==
+connected
+== SSE via 443 (GET stats trigger) ==
+stats via 443: 200
+1
+event: tasks
+ask.state","topic":"tasks","server_id":"01a2a3cf-89c9-76ef-8829-296b27e1ed15","payload":{"op":"docker.container.stats","status":"succeeded","task_id":"01a2a445-0124-73b4-94fd-2c949d74d3f8"},"seq":3}
+
+===== M2.1.1 test battery =====
+== T1 central non-root (post-restart identity) ==
+    PID USER     GROUP
+ 776131 vesper   vesper
+active
+== T2/T3/T4/T5 restart cycle: agent, rootd, socket rebuild ==
+active
+active
+socket after rebuild: owner=root group=vesper-agent mode=660
+== T6/T7 handshake + mTLS after restarts ==
+agent: connected
+{"op": "canary.whoami", "peer_uid": "997:988", "result": "result"}
+{"op": "canary.whoami", "peer_uid": "997:988", "result": "result"}
+== T8 PG access (vesper role, not superuser) ==
+vesper|1
+== T10 timeout_sec API ==
+ <- timeout=-1
+{"error":"timeout out of range (0 = none, max 86400s)"}
+ <- timeout=86401
+{"error":"timeout out of range (0 = none, max 86400s)"}
+timeout=30: 201
+task row: timeout= 30 deadline= 2026-12-23T19:02:26.38912Z
+{"status":"cancelled"}
+== T11 seven docker ops regression (via 443 nginx) ==
+info: succeeded 29.1.3
+list: succeeded 1 containers
+inspect: succeeded m21-plain
+stats: succeeded pids= None
+start: succeeded {'state': 'running', 'target': 'm21-plain'}
+stop: succeeded {'state': 'exited', 'target': 'm21-plain'}
+restart: succeeded {'state': 'running', 'target': 'm21-plain'}
+== T12 RBAC / audit / tasks regression ==
+viewer info: 200
+viewer start: 403 {"error":"permission denied","required":"docker:admin"}
+viewer start: 403 {"error":"permission denied","required":"docker:admin"}
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+AttributeError: 'str' object has no attribute 'get'
+== T12b audit + tasks (fixed parse) ==
+audit: get.audit 
+audit: post.servers/:id/docker/containers/:target/start 
+audit: post.servers/:id/docker/containers/:target/start 
+audit: get.servers/:id/docker/info 
+audit: post.servers/:id/docker/containers/:target/restart 
+audit: post.servers/:id/docker/containers/:target/stop 
+task: docker.info succeeded m21-viewer
+task: docker.container.restart succeeded admin
+task: docker.container.stop succeeded admin
+task: docker.container.start succeeded admin
+task: docker.container.stats succeeded admin
+task: docker.container.inspect succeeded admin
+== final port topology ==
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                                     
+LISTEN 0      511          0.0.0.0:8081       0.0.0.0:*    users:(("nginx",pid=775550,fd=6),("nginx",pid=775524,fd=6))
+LISTEN 0      4096       127.0.0.1:8080       0.0.0.0:*    users:(("vesper-central",pid=776131,fd=7))                 
+LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=14763,fd=15))                
+LISTEN 0      511          0.0.0.0:443        0.0.0.0:*    users:(("nginx",pid=775550,fd=7),("nginx",pid=775524,fd=7))
+LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=14763,fd=17))                
+LISTEN 0      200        127.0.0.1:5432       0.0.0.0:*    users:(("postgres",pid=745927,fd=6))                       
+LISTEN 0      4096       127.0.0.1:8443       0.0.0.0:*    users:(("vesper-central",pid=776131,fd=6))                 
+LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=28042,fd=3),("systemd",pid=1,fd=141))   
+LISTEN 0      4096       127.0.0.1:42005      0.0.0.0:*    users:(("containerd",pid=29034,fd=14))                     
+LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=28042,fd=4),("systemd",pid=1,fd=142))   
+== ufw ==
+Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     ALLOW IN    Anywhere                  
+[ 2] 443/tcp                    ALLOW IN    Anywhere                  
+[ 3] 22/tcp (v6)                ALLOW IN    Anywhere (v6)             
+[ 4] 443/tcp (v6)               ALLOW IN    Anywhere (v6)             
+
+== final process identities ==
+    PID USER     GROUP    CMD
+ 776131 vesper   vesper   /usr/local/bin/vesper-central
+ 776146 vesper-+ vesper-+ /usr/local/bin/vesper-agent serve
+ 776160 root     root     /usr/local/bin/vesper-rootd
+uid=994(vesper) gid=986(vesper) groups=986(vesper)
+uid=997(vesper-agent) gid=988(vesper-agent) groups=988(vesper-agent)
+== docker ops total in audit ==
+67 docker audit entries
+== rootd audit capacity check (ADR-0011) ==
+total 1108
+drwxr-s--- 3 root vesper-agent    4096 Dec 22 18:54 .
+drwx------ 3 root root            4096 Dec 22 18:40 ..
+drwx------ 2 root vesper-agent    4096 Dec 22 18:41 .reserve
+-rw-r----- 1 root vesper-agent      20 Dec 23 19:09 audit_state.json
+-rw-r----- 1 root vesper-agent    3580 Dec 22 19:18 canary-marks.jsonl
+-rw-r----- 1 root vesper-agent      53 Dec 22 18:54 canary-marks.jsonl.bak-phaseC
+-rw-r----- 1 root vesper-agent 1102728 Dec 23 19:09 rootd-audit-1.jsonl
+total 8
+drwx------ 2 root vesper-agent    4096 Dec 22 18:41 .
+drwxr-s--- 3 root vesper-agent    4096 Dec 22 18:54 ..
+-rw------- 1 root vesper-agent 1048576 Dec 23 19:01 events.jsonl
+1.1M	/var/lib/vesper/rootd/audit/rootd-audit-1.jsonl
+--- audit_state.json ---
+{"gen":1,"seq":6107}
+--- rotation threshold in binary ---
+rotation-bytes
+--- reserve writer source check ---
+events.jsonl

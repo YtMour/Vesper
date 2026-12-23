@@ -16,7 +16,9 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/vesper
+# Central data dir (PKI + master-key envelope material): its own tree so an
+# all-in-one host does not collide with the agent's /var/lib/vesper.
+ReadWritePaths=/var/lib/vesper-central
 CapabilityBoundingSet=
 LimitNOFILE=65536
 
