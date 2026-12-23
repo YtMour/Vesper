@@ -16,9 +16,15 @@ const (
 	// review item 2): task polling authorization checks this code — not
 	// users:manage/agents:manage — so global task visibility is a declared
 	// permission, never an implicit side effect of an unrelated code.
-	PermTasksReadAll   = "tasks:read:all"
-	PermTasksCreate    = "tasks:create"
-	PermTasksCancel    = "tasks:cancel"
+	PermTasksReadAll = "tasks:read:all"
+	PermTasksCreate  = "tasks:create"
+	PermTasksCancel  = "tasks:cancel"
+	// PermTasksCancelAll is the EXPLICIT global task-cancel grant
+	// (closure round P1-1): tasks:read:all must NOT imply the ability to
+	// cancel — cancel authorization is its own declared permission.
+	// Scoped cancels ride tasks:cancel + the server scope check; only
+	// this code cancels across every server without a grant.
+	PermTasksCancelAll = "tasks:cancel:all"
 	PermEnrollRead     = "enrollments:read"
 	PermEnrollManage   = "enrollments:manage"
 	PermAuditRead      = "audit:read"
@@ -54,6 +60,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermServersUpdate, PermAgentsRead, PermAgentsManage,
 			PermTasksRead, PermTasksReadAll, PermTasksCreate, PermTasksCancel,
+			PermTasksCancelAll,
 			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
 			PermEventsRead, PermUsersRead, PermUsersManage,
 			PermRolesRead, PermRolesManage, PermSettingsRead, PermSettingsManage,
@@ -66,6 +73,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermServersUpdate, PermAgentsRead, PermAgentsManage,
 			PermTasksRead, PermTasksReadAll, PermTasksCreate, PermTasksCancel,
+			PermTasksCancelAll,
 			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
 			PermEventsRead, PermUsersRead, PermUsersManage,
 			PermRolesRead, PermSettingsRead, PermSettingsManage,

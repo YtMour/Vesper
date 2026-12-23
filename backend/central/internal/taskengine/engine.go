@@ -162,11 +162,18 @@ func (e *Engine) CreateTask(ctx context.Context, req CreateRequest) (*db.Task, b
 		idemKey = newUUID()
 	}
 	now := time.Now()
+	// Empty scope means UNSCOPED (NULL) — the isolation rule of closure
+	// round P1-2 keys off ScopeServerID == nil, so an empty-string scope
+	// must not become a non-NULL anchor.
+	var scopeID *string
+	if req.ScopeServerID != "" {
+		scopeID = &req.ScopeServerID
+	}
 	task := db.Task{
 		ID:             newUUID(),
 		Type:           req.Op,
 		Op:             req.Op,
-		ScopeServerID:  &req.ScopeServerID,
+		ScopeServerID:  scopeID,
 		IdempotencyKey: idemKey,
 		Params:         datatypes.JSON(params),
 		Status:         "pending",
@@ -204,6 +211,12 @@ func (e *Engine) CreateTask(ctx context.Context, req CreateRequest) (*db.Task, b
 
 // dispatch tries one task; failure leaves it pending for the sweeper.
 func (e *Engine) dispatch(ctx context.Context, task *db.Task) {
+	// Unscoped tasks (ScopeServerID == nil) have no server to dispatch
+	// to — closure round P1-2 made empty scope a real NULL; dispatch
+	// guards instead of dereferencing.
+	if task.ScopeServerID == nil {
+		return
+	}
 	var agent db.Agent
 	err := e.db.WithContext(ctx).
 		Where("server_id = ? AND status = ?", *task.ScopeServerID, "connected").
