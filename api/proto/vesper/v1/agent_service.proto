@@ -137,10 +137,18 @@ message RootdAuditRecord {
   string op_id = 14; // two-phase pairing id (trunc-<gen> for truncation flow)
 }
 
-// AuditAck acknowledges a forwarded batch up to max_seq.
+// AuditAck acknowledges a forwarded batch.
+//
+// The ack only ever confirms what is persisted: gen+max_seq are the trail
+// coordinates of the batch, and failed_seqs names the seqs that failed BOTH
+// the batch INSERT and the per-record fallback on central (marker #11).
+// When failed_seqs is non-empty the agent rewinds its tailer offset to the
+// batch's pre-ship value so the next poll re-ships the whole window —
+// central dedups by source_event_id, so records that did land are absorbed.
 message AuditAck {
   int64 gen = 1;
   int64 max_seq = 2;
+  repeated int64 failed_seqs = 3;
 }
 
 // AuditLossReport: after central recovery the agent reports what was lost
