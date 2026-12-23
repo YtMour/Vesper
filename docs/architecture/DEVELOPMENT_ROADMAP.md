@@ -275,6 +275,10 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
   - 12eed83 `fix(docker)` P0：ContainerInspectDTO 字段白名单（proto + dockerops.ProjectInspect + rootd 边界投影）——raw inspect JSON 不再离开 rootd，Config.Env/Labels/User、HostConfig 权限面、Mounts-raw、NetworkSettings 内部全部在可信边界丢弃；256KB cap 随 DTO 改变语义（raw blob 不再下行，无需下游截断）；TestProjectInspect_DropsSensitiveFields（敏感 needle 全灭 + 白名单存活）+ TestDockerInspect_ChainSensitiveFields（全链路 protojson 无泄漏）+ nil-guard
   - 9cc7bdd `fix(central)` P1：task polling 授权——taskServerScopes（users:manage/agents:manage = 无限制；否则 ServerGrant 过期过滤集合）+ applyTaskScopeFilter（列表）+ taskReadableBy（单任务 404 非 403，无存在性 oracle）；任务 ID 是定位符不是凭证；跨用户/跨服务器/列表过滤测试
   - 9e3baf2 `fix(docker)` P1：mapSDKError 类型优先（errhttp.ToNative 包装的 404/409/304 → containerd errdefs typed 判定；daemon-down dial 族保留文档化字符串检查——go-connections socket 层无类型）；start/stop 吸收 typed conflict 为 already（竞态败者=已处于目标态）；restart 不吸收（异常冲突 → docker_conflict）；TestMapSDKError_TypedErrdefs + TestDockerREST_DuplicateSubmission（两次 POST = 两个 task，副作用计数由 op 语义约束）
+- [x] owner 最终复审补充核对（2026-12-23 第四轮：DTO 启动参数 / polling 全路径 / 304-409 语义 / 范围纪律）→ 整改提交：
+  - 启动参数出 DTO：Config.Cmd/Args/Entrypoint 不再投影（`--password=secret`、`--token`、`--api-key=secret`、`DATABASE_URL=postgres://user:pass@host` 都是真实形态）；proto 字段 12-14 留线兼容（buf 对比 main）但**无人填充**——投影即执法点；working_dir 保留（路径非秘密）；fixture 加四形秘密 needle 全链路验证
+  - polling 全局权显式化：新权限码 `tasks:read:all`（owner/admin builtin）——taskServerScopes 只认这个码，不再经 users:manage/agents:manage 隐式扩大；任务 ID 入口盘点：详情/结果（GET /tasks/:id，scope 检查）、列表（scope 过滤）、docker 202-poll（委托 GET /tasks/:id）；logs/steps/retry-history 路由**尚不存在**（未来路由必须复用 taskReadableBy）；cancel 是写路径非读路径（gap 记录）
+  - 304/409 语义收紧：start 的 already 只来自 pre-check（409 → docker_conflict 带诊断，不吸收）；stop 的 304/409 → **re-inspect 确认目标态**才 already，未确认 → typed conflict；restart 不吸收；docker client 把 304 吞成 success（checkResponseErr status<400）→ 成功路径本就 re-inspect 取状态值；8 个 SDKBackend httptest 测试（真 client wire）
 - [ ] owner 复审 M2.1 → 确认后 M2.2 容器创建安全门（privileged/binds/devices/pid/host-network/cap-add/security-opt 分级 + 特权凭证短期绑定 rootd 独立验证）
 
 ### 9.6 M2.1 审查整改记录（2026-12-23）
@@ -285,21 +289,24 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
 |---|---|
 | id / name / image / image_id | Config.Env（DB 密码/API key/token） |
 | state / status / started_at / finished_at / exit_code | Config.Labels（任意秘密）、Config.User |
-| restart_policy / cmd / args / entrypoint / working_dir | HostConfig 全量（Binds/Devices/CapAdd/SecurityOpt/PidMode/NetworkMode/Privileged/PortBindings-raw） |
+| restart_policy / working_dir | HostConfig 全量（Binds/Devices/CapAdd/SecurityOpt/PidMode/NetworkMode/Privileged/PortBindings-raw） |
+| —（最终复审：cmd/args/entrypoint 出 DTO） | Config.Cmd/Args/Entrypoint（启动参数常带 --password=/--token/--api-key/DATABASE_URL user:pass；proto 字段 12-14 留线兼容但无人填充） |
 | ports（"host:cont/tcp" 显示形） | Mounts-raw（替换为白名单行） |
 | mounts（type/name/source/destination/mode 行） | NetworkSettings 内部（MAC/gateway/sandbox/endpoint；替换为 per-network name/id/ip 行） |
 | networks（name/network_id/ip_address 行） | created/platform 保留 |
 
-设计说明：mount source/destination **保留**——宿主机路径正是运维视图的意义所在；权限模型说明：inspect 维持 `docker:read`（viewer 可读），因为 DTO 已白名单化，无需 admin 提级；若未来加回 raw inspect 视图（admin-only debug），作为独立 op `docker.container.inspect.raw` 与 M2.2 特权门同评审。
+设计说明：mount source/destination **保留**——宿主机路径正是运维视图的意义所在。**权限含义（最终复审记录）**：`docker:read` 用户（含 viewer）经 mounts 行可见**宿主机挂载路径**（bind source 与 volume 的 _data 位置）——这是有意的设计选择：路径本身是运维信息非凭证，且 list/stats 已暴露容器身份；若 owner 认为路径应提级，做法是 mounts 行按 docker:admin 过滤（DTO 加字段级权限），留 M2.2 同评审。权限模型：inspect 维持 `docker:read`，因为 DTO 已白名单化，无需 admin 提级；未来 raw inspect 视图（admin-only debug）做独立 op `docker.container.inspect.raw` 与 M2.2 特权门同评审。
 
 **敏感字段处理规则**：脱敏在 rootd（可信边界）完成——`ProjectInspect` 只读白名单字段；task result 与 REST response 收到的是 DTO proto，不是 raw JSON；256KB cap 旧语义作废（raw blob 不再下行；超大 Env 只占 rootd 本地解码内存）。
 
-**Task polling 授权规则**：`users:manage` 或 `agents:manage` → 无限制（P1 grant-presence 模型）；否则 ServerGrant（user 级，过期过滤）集合；无 grant → 只见 unscoped 系统任务；单任务越权回 404（非 403，无存在性 oracle）；创建时的权限不替代读取时的权限——读路径独立走 scope 检查。
+**Task polling 授权规则**（最终复审修订）：`tasks:read:all`（显式权限码，owner/admin builtin）→ 无限制；否则 ServerGrant（user 级，过期过滤）集合；无 grant → 只见 unscoped 系统任务；单任务越权回 404（非 403，无存在性 oracle）；创建时的权限不替代读取时的权限——读路径独立走 scope 检查。**不再经 users:manage/agents:manage 隐式扩大**（第四轮修订：全局权必须是声明的权限码）。
+
+**任务 ID 入口盘点**（最终复审）：①GET /tasks/:id（详情+结果，taskReadableBy）②GET /tasks（列表，applyTaskScopeFilter）③docker REST 202-poll（委托 ①）④POST /tasks/:id/cancel（写路径，tasks:cancel——**gap**：未做 scope 检查，跨服务器 cancel 可能；M2.x 补）⑤logs/steps/retry-history 路由——**当前不存在**（agent journal 在 agent 侧，central 只存 Task 行）；未来加路由时必须复用 taskReadableBy。**unscoped 系统任务**：结果不携带服务器数据的前提是 op 本身机器无关——docker 七 op 全部强制 scope（REST wrapper 结构保证）；unscoped 任务只可能来自引擎/系统层或显式空 scope 的 POST /tasks（tasks:create 持有者），属既有引擎语义，不在 M2.1 扩大。
 
 **Docker 锁串行化范围**：action 类（start/stop/restart）共享粗锁键 `docker`——不同容器的 action 互相串行（marker #6 已知语义，M2.x 后续按容器 ID 细化）；读 op（info/list/inspect/stats）无锁。
 
-**already 与 conflict 的边界**：`already=true` = 容器**经验证**处于目标态（pre-check 命中，或 start/stop 吸收 304/409——这两种码在 start/stop 端点上唯一成因就是目标态）；`docker_conflict` = 动作本身冲突（restart 竞态、未来 create 名称碰撞）——调用方重读状态。restart 不吸收 already。
+**already 与 conflict 的边界**（最终复审修订）：`already=true` 只有两条来路——①pre-check 命中（start 见 running / stop 见非 running）；②stop 收到 304/409 后 **re-inspect 确认**目标态。start 的 409（already-started 竞态）**不吸收** → docker_conflict 带诊断；restart 永不吸收；未知冲突保留 typed error + 原始 cause。SDK 层事实：docker client 把 304 吞成 success（checkResponseErr status<400 → nil），所以被吞的 304 走成功路径（成功路径本就 re-inspect 取状态）；404 在 conflict 之前判定（typed IsNotFound 优先）→ container_not_found。测试：8 个 SDKBackend httptest 真 client wire 测试（stub daemon 状态翻转）。
 
 **本地测试 vs VPS 实测边界**：本轮全部为本地（fake Backend / errhttp 合成错误 / httptest REST）；未实测项：真实 SDK wire（inspect DTO 对真 daemon 的字段映射）、竞态 already 吸收路径（需要活 daemon 的 409 竞态）、VPS 上 rootd 二进制升级后的七 op 实弹——统一排进 M2.1+ VPS 验收窗口，未经 owner 确认不在 VPS 容器上做破坏性 op。
 
-**遗留 gap**：fakeBackend 不经过真 SDK wire；docker.container.logs 未实现（M2.2+）；stats 一次性快照非流式；REST 202 需浏览器轮询（SSE 是 M2.4）；inspect 无 admin raw 视图。
+**遗留 gap**（最终复审后）：①docker.container.logs 未实现（M2.2+）②stats 一次性快照非流式③REST 202 需浏览器轮询（SSE 是 M2.4）④inspect 无 admin raw 视图⑤POST /tasks/:id/cancel 未做 scope 检查（写路径，M2.x）⑥mount source/destination 对 docker:read 可见（有意设计，提级方案留 M2.2）⑦fakeBackend 不经过真 SDK wire——**部分消除**：sdkbackend_test.go 的 httptest stub 覆盖真 client wire（304/409/404/参数透传），但 stub 不是真 daemon⑧VPS 实测未做（同⑦边界）。

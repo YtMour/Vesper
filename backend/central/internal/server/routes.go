@@ -575,12 +575,11 @@ func taskServerScopes(d *gorm.DB, c *gin.Context) map[string]bool {
 	if p == nil {
 		return map[string]bool{}
 	}
-	// Unrestricted when the principal holds server-management breadth:
-	// the P1 model gates scoped routes by grant presence, and owner/admin
-	// hold users:manage (the server page itself shows all servers).
-	// operator deliberately does NOT hold users:manage — its task reads
-	// narrow to granted servers.
-	if p.Can(authsvc.PermUsersManage) || p.Can(authsvc.PermAgentsManage) {
+	// Final review item 2: the unrestricted flag is the EXPLICIT
+	// tasks:read:all permission (owner/admin builtin roles) — never an
+	// implicit widening through users:manage/agents:manage. operator and
+	// viewer lack it, so their task reads narrow to granted servers.
+	if p.Can(authsvc.PermTasksReadAll) {
 		return nil
 	}
 	allowed := map[string]bool{}

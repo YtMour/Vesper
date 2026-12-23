@@ -110,6 +110,12 @@ message ContainerInspectDTO {
   int64 exit_code = 9;
   string restart_policy = 10; // ""|always|on-failure|unless-stopped
   string restart_policy_name = 11;
+  // Fields 12-14 (cmd/args/entrypoint) are DORMANT: kept on the wire for
+  // buf-breaking compatibility (the message ships in M2.1) but populated
+  // by nothing — final-review decision: startup arguments can carry
+  // --password=, --token, DATABASE_URL user:pass secrets, and a plain
+  // docker:read user must not receive them. The projection (rootd) is the
+  // enforcement point; a future admin-only raw view may reuse the slots.
   repeated string cmd = 12;
   repeated string args = 13;
   string entrypoint = 14;

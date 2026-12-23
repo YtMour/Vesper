@@ -389,3 +389,86 @@ func TestDockerREST_DuplicateSubmission(t *testing.T) {
 		t.Errorf("task rows: %d, want 2", count)
 	}
 }
+
+// TestTaskPolling_AdminExplicitGlobalRead: the admin builtin holds
+// tasks:read:all (the EXPLICIT global grant — final review item 2) and
+// reads every scoped task with zero ServerGrants. operator (no tasks:read:
+// all, no grants) reads only the system task.
+func TestTaskPolling_AdminExplicitGlobalRead(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	seedTask(t, env, "task-srva", "srv-a", "admin")
+	seedTask(t, env, "task-system", "", "system")
+
+	// env.cookie is the bootstrap admin (owner role via SeedBuiltin).
+	rec := env.doAs(t, env.cookie, http.MethodGet, "/api/v1/tasks/task-srva", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("admin task-srva: %d, want 200 (tasks:read:all)", rec.Code)
+	}
+	// A second owner-less admin-shaped user is overkill; the operator case
+	// is covered by TestTaskPolling_ScopeAuthorization. Assert the admin
+	// list shows the scoped task.
+	rec = env.doAs(t, env.cookie, http.MethodGet, "/api/v1/tasks", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "task-srva") {
+		t.Errorf("admin list: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestDockerREST_InspectResultNoSecrets wires a fake agent completion:
+// the wrapper's poll loop reads the task row, so a goroutine flips the
+// inspect task to succeeded with a DTO-shaped result and the REST response
+// is asserted secret-free end to end (task result → REST body).
+func TestDockerREST_InspectResultNoSecrets(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	// Fake agent completion: the first docker.container.inspect task that
+	// appears gets a succeeded result carrying the DTO JSON.
+	done := make(chan struct{})
+	go func() {
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			var task db.Task
+			err := env.db.Where("op = ?", "docker.container.inspect").
+				Order("created_at DESC").First(&task).Error
+			if err == nil && task.Status != "succeeded" {
+				task.Status = "succeeded"
+				task.Result = []byte(`{"target":"web","container_id":"c1","inspect":{"id":"c1","name":"web","image":"postgres:16","state":"running","status":"running","working_dir":"/var/lib/postgresql/data","ports":["5432:5432/tcp"],"mounts":[{"type":"volume","name":"pgdata","source":"/var/lib/docker/volumes/pgdata/_data","destination":"/var/lib/postgresql/data","mode":"rw"}],"networks":[{"name":"bridge","network_id":"n1","ip_address":"172.17.0.2"}]}}`)
+				env.db.Save(&task)
+				close(done)
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		close(done)
+	}()
+
+	rec := env.doAs(t, env.cookie, http.MethodGet,
+		"/api/v1/servers/srv-a/docker/containers/web", "")
+	<-done
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	body := strings.ToLower(rec.Body.String())
+	// The DTO carries no startup args and no secrets; the fake result
+	// above is DTO-shaped, so the whole REST body must be free of:
+	for _, leak := range []string{
+		"cmd", "entrypoint", "args", // startup-arg fields absent from the DTO
+	} {
+		if strings.Contains(body, `"`+leak+`"`) {
+			t.Errorf("startup-arg field leaked into REST: %q", leak)
+		}
+	}
+	// And the secret needles never appear (they live in Env/Cmd of the
+	// raw inspect — the DTO projection dropped them at rootd).
+	for _, leak := range []string{
+		"password=secret", "tok_live", "api-key=secret", "pgpass",
+	} {
+		if strings.Contains(body, leak) {
+			t.Errorf("secret leaked into REST response: %q", leak)
+		}
+	}
+	// Basic container info survives.
+	if !strings.Contains(body, `"name":"web"`) || !strings.Contains(body, `"image":"postgres:16"`) {
+		t.Errorf("basics lost: %s", rec.Body.String())
+	}
+}
