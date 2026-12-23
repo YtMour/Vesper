@@ -74,11 +74,24 @@ func newDockerEnv(t *testing.T) (*restEnv, *taskengine.Engine) {
 		t.Fatalf("migrate: %v", err)
 	}
 	t.Cleanup(func() {
+		// Deterministic WAL removal: Close() can leave the -wal/-shm
+		// files behind on Windows (the temp-dir cleanup then races a
+		// lingering handle — CI run 51346394502 caught the flake), so
+		// retry the removals until they stick.
 		if sqlDB, err := d.DB(); err == nil {
-			sqlDB.Close()
+			_ = sqlDB.Close()
 		}
-		for _, s := range []string{"-wal", "-shm", "-journal"} {
-			_ = os.Remove(dbPath + s)
+		for attempt := 0; attempt < 5; attempt++ {
+			removed := true
+			for _, suf := range []string{"-wal", "-shm", "-journal"} {
+				if err := os.Remove(dbPath + suf); err != nil && !os.IsNotExist(err) {
+					removed = false
+				}
+			}
+			if removed {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
 		}
 	})
 	auth := authsvc.New(d, time.Hour, false)
