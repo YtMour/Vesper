@@ -211,10 +211,10 @@ ADR 全部确认 → Phase 1 开工。
 | 8 | 终端 orphan PTY 回填（P1 lanes_unsupported，PTY 是 P2 Helper 派生） | E2 |
 | 9 | ~~E3 窗口 8 条回填~~ **已执行闭合**（meta `rootd_audit_offset` 71493→54204 → 重发 99 → PG 0→8 行 + dedup 244\|244，wrap 实弹生效） | E3 22P02 |
 | 10 | ~~E4 transport error 日志捕获窗~~ **E4b 40s 分区闭合**（stream error → backoff 1s→2s → metrics retry → 0.6s 重连） | E4/E4b |
-| 11 | **ack-on-failed-insert**：e667423 把批灭缩到单条坏行，但 ship 失败 ack 照发仍静默丢——P2 做 batch-result 回传 | E3 |
-| 12 | 僵尸 `running` task（E2 round 2 i=20）——sweeper 该 expire | E2 |
-| 13 | truncateOldest 救不了单 gen 目录（小 quota 部署场景） | F2b |
-| 14 | rotation 保留窗口静默封顶 usage（F3 第一跑 32908 发才发现）——监控该盯 gens 数 | F3 |
+| 11 | ~~**ack-on-failed-insert**~~ **M2.0 闭合**（c7c7568）：AuditAck +failed_seqs（proto additive），central 记双路径失败 seq，tailer in-flight 窗口回拨重发 + 3 次 park 防钉死；红绿测试 3 个 | E3 |
+| 12 | ~~僵尸 `running` task~~ **M2.0 闭合**（cee5712）：sweep step 4 双条件收割（>24h **且** agent 无活流——非纯时间判据，活 agent 慢任务永不误杀）+ swept_stale 错误码；5 个单测 | E2 |
+| 13 | ~~truncateOldest 单 gen~~ **M2.0 闭合**（413f0ef）：100% last resort truncate 失败 + gen==1 → Rotate（seal+fsync）再 truncate；牺牲对象=已封存老 gen，live trail 续写不断；红绿测试 2 个 | F2b |
+| 14 | ~~rotation 窗口监控盲点~~ **M2.0 闭合**（f5e715d）：StateSnapshot +gens_on_disk；truncate 时 tier<75 发平衡态 warn；runbook 告警规则（truncated_gens_total 增量>5/h 且 tier<75）随 M2.6 文档批落 | F3 |
 
 ### 8.4 Phase 2 入口条件
 
@@ -258,5 +258,12 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
 
 ### 9.5 状态
 
-- [ ] owner 确认（IMPLEMENTATION_PLAN §7 五件事：计划/依赖/切片裁剪/顺序/风险接受）
-- [ ] M2.0 开工
+- [x] owner 确认（2026-12-23 实施授权：分阶段小批量提交，M2.0 先行，未经确认不进 M2.1）
+- [x] **M2.0 开工**——四 marker 逐项独立提交：
+  - c7c7568 `fix(audit)` #11：AuditAck failed_seqs + tailer 回拨重发（proto additive；红绿测试 central 1 + agent 2）
+  - 413f0ef `fix(rootd)` #13：单 gen 100% last-resort rotate 兜底（红绿测试 2 个，quota fixture 修正钉死 TryAcquire 数学）
+  - cee5712 `fix(taskengine)` #12：sweep step 4 双条件 stale 收割（>24h 且 agent 无活流；5 个单测）
+  - f5e715d `fix(rootd)` #14：gens_on_disk + tier<75 平衡态 warn（2 个单测）
+  - 0564e7d `style` gofmt 收尾（CI 51277032875 gofmt job 抓出）
+  - CI 51278774354 四流水线全绿（backend/frontend/proto/e2e）
+- [ ] owner 审查 M2.0 → 确认后 M2.1 Docker 最小闭环（daemon info/容器 list/inspect/logs/start/stop/restart，暂不含 create/特权）
