@@ -17,7 +17,11 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/network"
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/agent/internal/dockerops"
@@ -30,7 +34,7 @@ type fakeBackend struct {
 	infoErr      error
 	list         []dockerops.ContainerSummary
 	listErr      error
-	inspect      []byte
+	inspect      *dockerops.InspectDTO
 	inspectID    string
 	inspErr      error
 	startState   string
@@ -59,7 +63,7 @@ func (f *fakeBackend) List(_ context.Context, all bool) ([]dockerops.ContainerSu
 	return f.list, f.listErr
 }
 
-func (f *fakeBackend) Inspect(_ context.Context, target string) ([]byte, string, error) {
+func (f *fakeBackend) Inspect(_ context.Context, target string) (*dockerops.InspectDTO, string, error) {
 	f.calls = append(f.calls, "inspect:"+target)
 	return f.inspect, f.inspectID, f.inspErr
 }
@@ -228,7 +232,20 @@ func TestDockerInspect_NotFound(t *testing.T) {
 }
 
 func TestDockerInspect_BodyAndID(t *testing.T) {
-	fb := &fakeBackend{inspect: []byte(`{"Id":"full-id","Name":"/web"}`), inspectID: "full-id-64"}
+	fb := &fakeBackend{
+		inspect: &dockerops.InspectDTO{
+			ID: "full-id-64", Name: "web", Image: "nginx:latest", ImageID: "sha256:abc",
+			State: "running", Status: "running", RestartPolicy: "always",
+			Cmd: []string{"nginx", "-g", "daemon off;"},
+			Mounts: []dockerops.InspectMount{
+				{Type: "bind", Source: "/srv/web", Destination: "/usr/share/nginx/html", Mode: "ro"},
+			},
+			Networks: []dockerops.InspectNetwork{
+				{Name: "bridge", NetworkID: "net-1", IPAddress: "172.17.0.2"},
+			},
+		},
+		inspectID: "full-id-64",
+	}
 	srv, _, _ := dockerTestServer(t, fb)
 	resp := dockerInvoke(t, srv, "docker.container.inspect", &vespercv1.ContainerInspectRequest{Target: "web"})
 	if !resp.GetOk() {
@@ -236,9 +253,21 @@ func TestDockerInspect_BodyAndID(t *testing.T) {
 	}
 	var out vespercv1.ContainerInspectResponse
 	_ = proto.Unmarshal(resp.GetResult(), &out)
-	if out.GetTarget() != "web" || out.GetContainerId() != "full-id-64" ||
-		string(out.GetInspect()) != `{"Id":"full-id","Name":"/web"}` {
-		t.Fatalf("inspect payload: %+v", &out)
+	d := out.GetInspect()
+	if out.GetTarget() != "web" || out.GetContainerId() != "full-id-64" {
+		t.Fatalf("envelope: %+v", &out)
+	}
+	if d.GetName() != "web" || d.GetImage() != "nginx:latest" || d.GetState() != "running" {
+		t.Fatalf("dto basics: %+v", d)
+	}
+	if len(d.GetMounts()) != 1 || d.GetMounts()[0].GetSource() != "/srv/web" || d.GetMounts()[0].GetMode() != "ro" {
+		t.Fatalf("mounts: %+v", d.GetMounts())
+	}
+	if len(d.GetNetworks()) != 1 || d.GetNetworks()[0].GetName() != "bridge" {
+		t.Fatalf("networks: %+v", d.GetNetworks())
+	}
+	if d.GetRestartPolicy() != "always" || len(d.GetCmd()) != 3 {
+		t.Fatalf("policy/cmd: %+v", d)
 	}
 }
 
@@ -423,5 +452,118 @@ func TestDockerAudit_IntentsAndResults(t *testing.T) {
 	}
 	if lists < 1 {
 		t.Fatalf("list result audit missing (lists=%d)", lists)
+	}
+}
+
+// ---- P0 review: inspect chain sensitive-field coverage -------------------------
+
+// TestDockerInspect_ChainSensitiveFields walks the FULL chain shape:
+// synthetic InspectResponse (with Env/Labels/HostConfig/Mounts/NetworkSettings
+// loaded) → ProjectInspect → rootd Invoke → proto result bytes. The decoded
+// proto message must contain no sensitive value anywhere — proving the
+// projection happens at rootd, before the task result / REST.
+func TestDockerInspect_ChainSensitiveFields(t *testing.T) {
+	// A backend whose Inspect runs the real projection on a loaded
+	// synthetic response (the SDK path minus the daemon).
+	projBackend := &projectingBackend{insp: loadedInspectResponse()}
+	reg := NewRootRegistry()
+	if err := RegisterDockerOps(reg, projBackend.asFake()); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	aw, err := NewAuditWriter(dir, DefaultRotationBytes, DefaultReserveBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(aw.Close)
+	srv := NewServer(reg, aw, nil)
+
+	resp := dockerInvoke(t, srv, "docker.container.inspect",
+		&vespercv1.ContainerInspectRequest{Target: "web"})
+	if !resp.GetOk() {
+		t.Fatalf("inspect not ok: %s (%s)", resp.GetError(), resp.GetErrorCode())
+	}
+	var out vespercv1.ContainerInspectResponse
+	if err := proto.Unmarshal(resp.GetResult(), &out); err != nil {
+		t.Fatal(err)
+	}
+	// Decoded proto → JSON: every sensitive needle must be absent.
+	pj, err := protojson.Marshal(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.ToLower(string(pj))
+	for _, leak := range []string{
+		"s3cret-admin", "ak_live_", "ghp_secrets", "hunter2",
+		"db_password", "mysql_root_password",
+		"com.vesper.vault", "deploy-key-contents",
+		"/var/run/docker.sock", "/dev/sda",
+		"sys_admin", "seccomp=unconfined",
+		"02:42:ac:11:00:02", "ep-1234", "sandbox-64",
+	} {
+		if strings.Contains(s, leak) {
+			t.Errorf("sensitive leak through rootd chain: %q", leak)
+		}
+	}
+	// Basic container info survives.
+	d := out.GetInspect()
+	if d.GetName() != "web" || d.GetImage() != "nginx:latest" || d.GetState() != "running" {
+		t.Errorf("basics lost: %+v", d)
+	}
+	if len(d.GetMounts()) == 0 || d.GetMounts()[0].GetSource() != "/srv/web" {
+		t.Errorf("mount whitelist lost: %+v", d.GetMounts())
+	}
+}
+
+// projectingBackend adapts a loaded InspectResponse into the fakeBackend
+// shape by running the real ProjectInspect.
+type projectingBackend struct{ insp *container.InspectResponse }
+
+func (p *projectingBackend) asFake() *fakeBackend {
+	dto := dockerops.ProjectInspect(p.insp)
+	return &fakeBackend{inspect: dto, inspectID: p.insp.ID}
+}
+
+// loadedInspectResponse is the sensitive-laden fixture.
+func loadedInspectResponse() *container.InspectResponse {
+	return &container.InspectResponse{
+		ContainerJSONBase: &container.ContainerJSONBase{
+			ID: "c0ffee64", Name: "/web", Image: "sha256:imageid",
+			Created: "2026-12-01T00:00:00.000000000Z", Platform: "linux/amd64",
+			State: &container.State{Status: "running", Running: true, ExitCode: 0},
+			HostConfig: &container.HostConfig{
+				RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyAlways},
+				Binds:         []string{"/var/run/docker.sock:/var/run/docker.sock"},
+				CapAdd:        []string{"SYS_ADMIN"},
+				PidMode:       "host",
+				NetworkMode:   "host",
+				Privileged:    true,
+			},
+		},
+		Config: &container.Config{
+			Image: "nginx:latest",
+			Env: []string{
+				"DB_PASSWORD=s3cret-admin",
+				"API_KEY=ak_live_9f8e7d6c",
+				"TOKEN=ghp_secrets_all_the_way_down",
+				"MYSQL_ROOT_PASSWORD=hunter2",
+			},
+			Labels: map[string]string{"com.vesper.vault": "token=admin"},
+			User:   "root",
+		},
+		Mounts: []container.MountPoint{
+			{Type: "bind", Source: "/srv/web", Destination: "/usr/share/nginx/html", RW: true},
+		},
+		NetworkSettings: &container.NetworkSettings{
+			NetworkSettingsBase: container.NetworkSettingsBase{
+				Bridge: "br-1234", SandboxID: "sandbox-64",
+			},
+			Networks: map[string]*network.EndpointSettings{
+				"bridge": {
+					NetworkID: "net-bridge-64", EndpointID: "ep-1234",
+					IPAddress: "172.17.0.2", MacAddress: "02:42:ac:11:00:02",
+				},
+			},
+		},
 	}
 }

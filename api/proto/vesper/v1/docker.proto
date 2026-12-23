@@ -72,12 +72,60 @@ message ContainerInspectRequest {
   string target = 1; // docker name or id prefix (rootd-validated)
 }
 
-// ContainerInspectResponse carries the raw inspect JSON.
+// InspectMount is one whitelisted mount row.
+message InspectMount {
+  string type = 1;       // bind|volume|tmpfs
+  string name = 2;       // volume name (volume type)
+  string source = 3;     // host source (bind) — host paths ARE the design's
+  string destination = 4; // container path
+  string mode = 5;       // rw|ro
+}
+
+// InspectNetwork is one whitelisted network row.
+message InspectNetwork {
+  string name = 1;
+  string network_id = 2;
+  string ip_address = 3;
+}
+
+// ContainerInspectDTO is the Vesper field-whitelist view of the docker
+// inspect blob (P0 review: raw JSON carries Config.Env — DB passwords,
+// tokens — HostConfig privilege surface, Mounts host paths, NetworkSettings
+// internals). rootd projects the whitelist; the raw blob is dropped at the
+// trust boundary, so no redaction happens in REST or the browser.
+//
+// Deliberately EXCLUDED: Config.Env, Config.Labels (arbitrary secrets),
+// Config.User, HostConfig (Binds/Devices/CapAdd/SecurityOpt/PidMode/
+// NetworkMode/Binds propagation), Mounts (replaced by the typed rows),
+// Networks (replaced by typed rows), NetworkSettings beyond per-network IP.
+message ContainerInspectDTO {
+  string id = 1;
+  string name = 2;           // leading slash stripped
+  string image = 3;          // image name as configured
+  string image_id = 4;
+  string state = 5;          // running|exited|...
+  string status = 6;
+  int64 started_at = 7;      // unix seconds; 0 when not started
+  int64 finished_at = 8;
+  int64 exit_code = 9;
+  string restart_policy = 10; // ""|always|on-failure|unless-stopped
+  string restart_policy_name = 11;
+  repeated string cmd = 12;
+  repeated string args = 13;
+  string entrypoint = 14;
+  string working_dir = 15;
+  repeated string ports = 16;       // "host:cont/tcp" display form
+  repeated InspectMount mounts = 17;
+  repeated InspectNetwork networks = 18;
+  int64 created = 19;               // unix seconds
+  string platform = 20;             // os/arch
+}
+
+// ContainerInspectResponse carries the whitelisted DTO.
 message ContainerInspectResponse {
   string target = 1;
   string container_id = 2;
-  bytes inspect = 3;    // raw docker inspect JSON (capped)
-  bool truncated = 4;   // true when the cap clipped the body
+  ContainerInspectDTO inspect = 3;
 }
 
 // ---- container actions ------------------------------------------------------

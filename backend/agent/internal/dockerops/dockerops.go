@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
@@ -102,12 +103,61 @@ type Stats struct {
 	PIDs     int64
 }
 
+// InspectDTO is the Vesper field-whitelist projection of the docker
+// inspect blob (P0 review). The raw JSON — which carries Config.Env
+// (DB passwords, tokens), the full HostConfig privilege surface, Mounts
+// host paths and NetworkSettings internals — is projected HERE, inside
+// rootd, at the trust boundary. Nothing sensitive travels further down the
+// chain (agent → central task result → REST), so no redaction layer can be
+// forgotten downstream.
+//
+// Mounts keep source/destination (host paths are the operational point of
+// the view); Config.Env, Config.Labels, Config.User, HostConfig, Mounts
+// (raw) and NetworkSettings (raw) are deliberately dropped.
+type InspectDTO struct {
+	ID            string
+	Name          string
+	Image         string
+	ImageID       string
+	State         string
+	Status        string
+	StartedAt     int64
+	FinishedAt    int64
+	ExitCode      int64
+	RestartPolicy string
+	Cmd           []string
+	Args          []string
+	Entrypoint    string
+	WorkingDir    string
+	Ports         []string
+	Mounts        []InspectMount
+	Networks      []InspectNetwork
+	Created       int64
+	Platform      string
+}
+
+// InspectMount is one whitelisted mount row.
+type InspectMount struct {
+	Type        string // bind|volume|tmpfs
+	Name        string
+	Source      string
+	Destination string
+	Mode        string // rw|ro
+}
+
+// InspectNetwork is one whitelisted network row.
+type InspectNetwork struct {
+	Name      string
+	NetworkID string
+	IPAddress string
+}
+
 // Backend is the dockerops surface rootd handlers drive. The SDK client is
 // one implementation; tests inject fakes.
 type Backend interface {
 	Info(ctx context.Context) (DockerInfo, error)
 	List(ctx context.Context, all bool) ([]ContainerSummary, error)
-	Inspect(ctx context.Context, target string) (jsonBody []byte, containerID string, err error)
+	Inspect(ctx context.Context, target string) (dto *InspectDTO, containerID string, err error)
 	Start(ctx context.Context, target string) (state string, already bool, err error)
 	Stop(ctx context.Context, target string, timeoutSec int64) (state string, already bool, err error)
 	Restart(ctx context.Context, target string, timeoutSec int64) (state string, err error)
@@ -205,16 +255,84 @@ func (b *SDKBackend) List(ctx context.Context, all bool) ([]ContainerSummary, er
 	return out, nil
 }
 
-func (b *SDKBackend) Inspect(ctx context.Context, target string) ([]byte, string, error) {
+func (b *SDKBackend) Inspect(ctx context.Context, target string) (*InspectDTO, string, error) {
 	insp, err := b.cli.ContainerInspect(ctx, target)
 	if err != nil {
 		return nil, "", mapSDKError("inspect", err)
 	}
-	body, err := json.Marshal(insp)
-	if err != nil {
-		return nil, "", &CodeError{Code: CodeInternal, Msg: "inspect marshal", Err: err}
+	return ProjectInspect(&insp), insp.ID, nil
+}
+
+// ProjectInspect is the whitelist projection, exported so the tests drive
+// it with a synthetic InspectResponse (unit-testable without a daemon).
+//
+// The 256KB-cap story changed with the DTO: the raw blob never leaves
+// rootd anymore, so there is nothing to cap downstream — an oversized
+// Config.Env or HostConfig inflates only rootd-local memory during decode.
+// The projection reads whitelisted fields only; everything sensitive is
+// dropped AT the trust boundary.
+func ProjectInspect(insp *container.InspectResponse) *InspectDTO {
+	dto := &InspectDTO{
+		ID:       insp.ID,
+		Name:     strings.TrimPrefix(insp.Name, "/"),
+		Platform: insp.Platform,
+		ImageID:  insp.Image,
 	}
-	return body, insp.ID, nil
+	if ts, err := time.Parse(time.RFC3339Nano, insp.Created); err == nil {
+		dto.Created = ts.Unix()
+	}
+	if insp.Config != nil {
+		dto.Image = insp.Config.Image
+		dto.Cmd = insp.Config.Cmd
+		dto.Entrypoint = strings.Join(insp.Config.Entrypoint, " ")
+		dto.WorkingDir = insp.Config.WorkingDir
+	}
+	if insp.State != nil {
+		dto.State = insp.State.Status
+		dto.Status = insp.State.Status
+		dto.ExitCode = int64(insp.State.ExitCode)
+		if insp.State.StartedAt != "" && !strings.HasPrefix(insp.State.StartedAt, "0001-01-01") {
+			if ts, err := time.Parse(time.RFC3339Nano, insp.State.StartedAt); err == nil {
+				dto.StartedAt = ts.Unix()
+			}
+		}
+		// Docker writes the zero time for never-finished; keep 0.
+		if insp.State.FinishedAt != "" && !strings.HasPrefix(insp.State.FinishedAt, "0001-01-01") {
+			if ts, err := time.Parse(time.RFC3339Nano, insp.State.FinishedAt); err == nil {
+				dto.FinishedAt = ts.Unix()
+			}
+		}
+	}
+	if insp.HostConfig != nil {
+		dto.RestartPolicy = string(insp.HostConfig.RestartPolicy.Name)
+		for port, bindings := range insp.HostConfig.PortBindings {
+			for _, b2 := range bindings {
+				host := b2.HostPort
+				if host == "" {
+					host = " "
+				}
+				dto.Ports = append(dto.Ports, host+":"+string(port))
+			}
+		}
+	}
+	for _, m := range insp.Mounts {
+		mode := "rw"
+		if !m.RW {
+			mode = "ro"
+		}
+		dto.Mounts = append(dto.Mounts, InspectMount{
+			Type: string(m.Type), Name: m.Name, Source: m.Source,
+			Destination: m.Destination, Mode: mode,
+		})
+	}
+	if insp.NetworkSettings != nil {
+		for name, nw := range insp.NetworkSettings.Networks {
+			dto.Networks = append(dto.Networks, InspectNetwork{
+				Name: name, NetworkID: nw.NetworkID, IPAddress: nw.IPAddress,
+			})
+		}
+	}
+	return dto
 }
 
 func (b *SDKBackend) Start(ctx context.Context, target string) (string, bool, error) {
