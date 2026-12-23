@@ -690,8 +690,15 @@ func taskCancellableBy(d *gorm.DB, c *gin.Context, task *db.Task) bool {
 	}
 	scopes := taskServerScopes(d, c)
 	if task.ScopeServerID == nil {
-		// Unscoped: system tasks + own user tasks (the read rule).
-		return isSystemCreator(task.CreatedBy) || task.CreatedBy == p.Name
+		// Unscoped (boundary-check round): a system/cron task is a GLOBAL
+		// object — cancelling one requires the explicit tasks:cancel:all
+		// (checked above), NOT a server grant and NOT creatorship of some
+		// other user's task. Read visibility stays the loose system-task
+		// policy; cancel authority does not follow it. A user's OWN
+		// unscoped task stays cancellable by its creator (the creator
+		// branch — cancel authority over one's own task, same as the
+		// read rule).
+		return task.CreatedBy == p.Name
 	}
 	// Scoped: a server grant is server authority for cancel too.
 	// tasks:read:all alone does NOT cancel — scopes==nil means no grant

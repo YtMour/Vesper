@@ -530,12 +530,14 @@ func TestTaskCancel_ScopeAuthorization(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("no-grant operator cancel: %d, want 404", rec.Code)
 	}
-	// ...but a SYSTEM task (unscoped) stays cancellable by any
-	// tasks:cancel holder (the system-task visibility policy).
+	// Boundary-check round: a SYSTEM task is a GLOBAL object — the
+	// no-grant operator gets 404 here too (the pre-boundary behaviour
+	// leaked a 200 via the read rule). cancel:all is the only grant-free
+	// path; the positive case lives in TestTaskCancel_SystemTaskBoundary.
 	seedTaskStatus(t, env, "cancel-system", "", "system", "running")
 	rec = env.doAsCSRF(t, op2Cookie, op2Csrf, http.MethodPost, "/api/v1/tasks/cancel-system/cancel", "")
-	if rec.Code != http.StatusOK {
-		t.Errorf("no-grant operator cancel system task: %d, want 200", rec.Code)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("no-grant operator cancel system task: %d, want 404 (grant is not global cancel)", rec.Code)
 	}
 }
 
@@ -659,5 +661,156 @@ func TestUnscopedTask_Isolation(t *testing.T) {
 	rec = env.doAs(t, adminCookie, http.MethodGet, "/api/v1/tasks/"+taskID, "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("admin reads A's unscoped task: %d, want 200", rec.Code)
+	}
+}
+
+// ---- Boundary-check round: system-task cancel + created_by trust -----------------
+
+// TestTaskCancel_SystemTaskBoundary: a system/cron task is a GLOBAL object
+// — a server grant does not confer cancel authority over it, only the
+// explicit tasks:cancel:all does (or creatorship of one's own unscoped
+// task). read:all never implies cancel.
+func TestTaskCancel_SystemTaskBoundary(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	// Operator WITH a srv-a grant: scoped cancel works, but the SYSTEM
+	// task must now 404 (the pre-fix behaviour leaked a 200).
+	opCookie, opCsrf := addUserWithRole(t, env, "bnd-op", "operator")
+	opUID := userIDOf(t, env, "bnd-op")
+	env.db.Create(&db.ServerGrant{
+		ID: newUUID(), UserID: &opUID, ServerID: strPtrS("srv-a"), Role: "operator",
+	})
+	seedTaskStatus(t, env, "bnd-srva", "srv-a", "admin", "running")
+	seedTaskStatus(t, env, "bnd-system", "", "system", "running")
+
+	rec := env.doAsCSRF(t, opCookie, opCsrf, http.MethodPost, "/api/v1/tasks/bnd-srva/cancel", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("granted operator scoped cancel: %d, want 200", rec.Code)
+	}
+	rec = env.doAsCSRF(t, opCookie, opCsrf, http.MethodPost, "/api/v1/tasks/bnd-system/cancel", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("granted operator cancel system task: %d, want 404 (grant is not global cancel)", rec.Code)
+	}
+	var sysTask db.Task
+	env.db.First(&sysTask, "id = ?", "bnd-system")
+	if sysTask.Status == "cancelled" {
+		t.Error("system task was cancelled despite 404")
+	}
+
+	// tasks:read:all WITHOUT cancel:all: still cannot cancel the system
+	// task (custom role: tasks:read + tasks:read:all + tasks:cancel).
+	env.db.Create(&db.Role{ID: newUUID(), Name: "bnd-readall", Builtin: false})
+	var role db.Role
+	env.db.Where("name = ?", "bnd-readall").First(&role)
+	for _, code := range []string{"tasks:read", "tasks:read:all", "tasks:cancel"} {
+		var perm db.Permission
+		env.db.Where("code = ?", code).First(&perm)
+		env.db.Create(&db.RolePermission{RoleID: role.ID, PermissionID: perm.ID})
+	}
+	hash, _ := authsvc.HashPassword("bnd-pw")
+	u := db.User{ID: newUUID(), Name: "bnd-reader", DisplayName: "BND", PasswordHash: hash, Status: "active"}
+	env.db.Create(&u)
+	env.db.Create(&db.UserRole{UserID: u.ID, RoleID: role.ID})
+	raCookie, raCsrf := loginAs(t, env.eng, "bnd-reader", "bnd-pw")
+
+	rec = env.doAsCSRF(t, raCookie, raCsrf, http.MethodPost, "/api/v1/tasks/bnd-system/cancel", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("read:all cancel system task: %d, want 404", rec.Code)
+	}
+	// Read visibility is unaffected (the system task read policy).
+	rec = env.doAs(t, raCookie, http.MethodGet, "/api/v1/tasks/bnd-system", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("read:all system task read: %d, want 200", rec.Code)
+	}
+
+	// tasks:cancel:all holder cancels the system task.
+	var cancelAll db.Permission
+	env.db.Where("code = ?", "tasks:cancel:all").First(&cancelAll)
+	env.db.Create(&db.RolePermission{RoleID: role.ID, PermissionID: cancelAll.ID})
+	rec = env.doAsCSRF(t, raCookie, raCsrf, http.MethodPost, "/api/v1/tasks/bnd-system/cancel", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("cancel:all holder system cancel: %d, want 200 (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+// TestTaskCancel_CreatorOwnUnscoped: a user's OWN unscoped task stays
+// cancellable by its creator (no cancel:all needed) — cancel authority over
+// one's own task follows the creator branch.
+func TestTaskCancel_CreatorOwnUnscoped(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	// User A (operator) creates an unscoped task via REST.
+	aCookie, aCsrf := addUserWithRole(t, env, "own-a", "operator")
+	rec := env.doAsCSRF(t, aCookie, aCsrf, http.MethodPost, "/api/v1/tasks",
+		`{"op":"sys.info","params":{}}`)
+	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+		t.Fatalf("A create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &created)
+	taskID, _ := created["id"].(string)
+
+	// The task is pending (no agent) — A cancels their own: 200.
+	rec = env.doAsCSRF(t, aCookie, aCsrf, http.MethodPost, "/api/v1/tasks/"+taskID+"/cancel", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("A cancels own unscoped: %d %s, want 200", rec.Code, rec.Body.String())
+	}
+
+	// User B (operator, no grants): another user's unscoped task → 404.
+	bCookie, bCsrf := addUserWithRole(t, env, "own-b", "operator")
+	seedTaskStatus(t, env, "own-b-sys", "", "system", "running")
+	rec = env.doAsCSRF(t, bCookie, bCsrf, http.MethodPost, "/api/v1/tasks/own-b-sys/cancel", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("B cancels system task: %d, want 404", rec.Code)
+	}
+}
+
+// TestTaskCreate_CreatedByNotForgeable: the create route takes created_by
+// from the authenticated principal only — a request-body "created_by" or
+// "scope_server_id" trick cannot smuggle system/cron origin or ownership.
+func TestTaskCreate_CreatedByNotForgeable(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	// Operator A forges created_by=system + created_by=cron in the body.
+	aCookie, aCsrf := addUserWithRole(t, env, "forge-a", "operator")
+	for _, forged := range []string{`{"op":"sys.info","params":{},"created_by":"system"}`,
+		`{"op":"sys.info","params":{},"created_by":"cron"}`} {
+		rec := env.doAsCSRF(t, aCookie, aCsrf, http.MethodPost, "/api/v1/tasks", forged)
+		if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+			t.Fatalf("forge create: %d %s", rec.Code, rec.Body.String())
+		}
+		var created map[string]any
+		json.Unmarshal(rec.Body.Bytes(), &created)
+		id, _ := created["id"].(string)
+		var task db.Task
+		env.db.First(&task, "id = ?", id)
+		if task.CreatedBy != "forge-a" {
+			t.Errorf("forged created_by=%q stuck, want forge-a", task.CreatedBy)
+		}
+		if isSystemCreator(task.CreatedBy) {
+			t.Errorf("task identified as system: %q", task.CreatedBy)
+		}
+	}
+
+	// The forged tasks are creator-only for OTHER users: B cannot read
+	// A's forged tasks (they are not system tasks).
+	bCookie, _ := addUserWithRole(t, env, "forge-b", "operator")
+	var tasks []db.Task
+	env.db.Where("created_by = ?", "forge-a").Find(&tasks)
+	if len(tasks) != 2 {
+		t.Fatalf("seed: %d", len(tasks))
+	}
+	for _, task := range tasks {
+		rec := env.doAs(t, bCookie, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("B reads forged task %s: %d, want 404", task.ID, rec.Code)
+		}
+	}
+	// A reads their own.
+	for _, task := range tasks {
+		rec := env.doAs(t, aCookie, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
+		if rec.Code != http.StatusOK {
+			t.Errorf("A reads own forged task: %d, want 200", rec.Code)
+		}
 	}
 }
