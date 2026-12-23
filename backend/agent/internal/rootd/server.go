@@ -124,6 +124,7 @@ func (s *Server) Snapshot() StateSnapshot {
 		snap.DroppedEvents += rs.Dropped
 	}
 	snap.TruncatedGensTotal = s.truncatedGens
+	snap.GensOnDisk = s.audit.GensOnDisk()
 	return snap
 }
 
@@ -203,6 +204,16 @@ func (s *Server) truncateOldestLocked() bool {
 	})
 	s.truncatedGens++
 	slog.Info("rootd audit truncated", "gen", oldestGen, "reason", "capacity")
+	// Marker #14: a truncation while the capacity tier sits below the 75%
+	// warning line is the F3 equilibrium signature — usage stays under
+	// quota while generations keep being sacrificed. Surface it (journal +
+	// snapshot consumers watch truncated_gens_total deltas).
+	if s.admission != nil {
+		if tier := s.admission.Tier(); tier < 75 {
+			slog.Warn("rootd audit truncated below warning tier",
+				"gen", oldestGen, "tier", tier, "truncated_gens_total", s.truncatedGens)
+		}
+	}
 	return true
 }
 
