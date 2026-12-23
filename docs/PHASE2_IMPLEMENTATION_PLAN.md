@@ -1,0 +1,194 @@
+# PHASE2_IMPLEMENTATION_PLAN.md — Phase 2 实施总计划
+
+> Phase 2 规划轮交付物 ①（主文档）。依据：LINUX_ACCEPTANCE_REPORT.md §11 签核、DEVELOPMENT_ROADMAP.md §8.4 入口条件、CHARTER.md 自主开发授权、owner 2026-12-23 指令（冻结基线 → 遗留整理 → 实施计划，**本轮不开始大规模业务编码**）。
+> 姊妹文档：PHASE2_OPEN_ISSUES.md（#11-14）、PHASE2_DOCKER_DESIGN.md（2-A/2-B）、PHASE2_TERMINAL_DESIGN.md（2-C）、PHASE2_TEST_PLAN.md（2-D）。
+
+---
+
+## §1 Phase 1 Baseline Freeze（基线冻结记录）
+
+### 1.1 冻结点
+
+| 项 | 值 |
+|---|---|
+| **验收提交** | `4042c88` docs(acceptance): G five-state table + final §13 sign-off（签核本体） |
+| **基线头** | `644a8c5` test(central): remove sqlite sidecars before TempDir RemoveAll（flake 修复，签核后最后一笔） |
+| 产品修复链 | b85b4dc（setgid）→ f0d6467 → cde3503 → 1c731ea → ae8a7f5 → 9291462 → f2ed8e9 → 726dd41（revoke REST+session_id）→ ef8bfb3（rootd quota）→ **e667423**（jsonb wrap，最后一个产品修复） |
+| ops 工具修复链 | 051bb52（audit dir）→ 5ef11ce（pct_cpu/pg_conns）→ 7e3b8c9 内 CSRF re-login patch |
+| CI | **runs 7→25**：窗口内 5 个 failure 全部闭环——4 个早期首跑失败（51134898402/51137055075/51137571761/51140183216，被 f0d6467/cde3503/1c731ea 链修复）+ 1 个 TempDir flake（51152157575，被 644a8c5 修复）；头部 644a8c5/4042c88 双绿 |
+| VPS 终态 binary | rootd `ef8bfb3` · agent `726dd41` · peerprobe `726dd41` · central image `e667423`（VPS 147.125.241.159 存活，状态保留） |
+
+### 1.2 验收材料追溯清单（全部可从仓库历史 trace）
+
+| 材料 | 路径 | 追溯 commit |
+|---|---|---|
+| 总验收报告（§11 签核） | `docs/LINUX_ACCEPTANCE_REPORT.md` | 942372f 起，4042c88 终态 |
+| 部署指南 | `docs/LINUX_DEPLOYMENT_GUIDE.md` | a1cee51 起，3afc868 回填 |
+| 安全测试报告（38+1 格） | `docs/LINUX_SECURITY_TEST_REPORT.md` | 942372f 起，3afc868/93d6816 回填 |
+| 故障注入报告（E/F 全实弹） | `docs/LINUX_FAILURE_INJECTION_REPORT.md` | 942372f 起，7b75bed/93d6816 回填 |
+| roadmap §8.2/8.3/8.4 | `docs/architecture/DEVELOPMENT_ROADMAP.md` | 66652f9 → 51500aa → 4042c88 |
+| E+F+G 原始证据 | `.ops/evidence/phaseE.md` `phaseF.md` `phaseG.md` + 17 份 raw captures | **7e3b8c9**（20 files 969 lines） |
+| E3 回填证据 | `.ops/evidence/e3-backfill.txt`（meta offset 71493→54204，PG 0→8，dedup 244\|244） | 93d6816 |
+| F2/F3 证据 | `.ops/evidence/f2-gradient.txt` `f2b-f3-v2.txt` `f2-setup.txt` | 7b75bed/93d6816 |
+| E4/E4b 证据 | `.ops/evidence/e4-netcut.txt` `e4b-netcut-40s.txt` | 7b75bed |
+| C4b/R3/E0b 证据 | `.ops/evidence/c4b-revoke.txt` `e0b-session-raw.txt` | 3afc868 |
+| E2 双轮证据 | `.ops/evidence/e2-crash2.txt` `e2-crash2b.txt` | 59a93f5 |
+| **5ef11ce 勘误** | LINUX_ACCEPTANCE_REPORT.md §7 采样器修复史段——`od -c` 逐字节复核 051bb52 blob 证明原文件单份反斜杠，「双份」是读取工具显示转义伪影；真修复 = pct_cpu 100× + pg_conns 引号 | **4042c88**（勘误落盘） |
+| **644a8c5 sidecar 修复** | `backend/central/internal/server/rest_test.go`（close 后清 -wal/-shm/-journal）；CI run 51153371743 绿 | 644a8c5 |
+| 测试代码 | rootd 五件套（admission/audit/canary_mark/reserve/server _test.go）+ central controlplane service_test.go + rest_test.go flake 修复 | f2ed8e9/e667423/644a8c5 |
+| 设计审查 | `docs/reviews/`（agent-2 24-finding review f26615c） | f26615c |
+| MIDNIGHT 规范 + @theme | `docs/design/VESPER_MIDNIGHT.md` + `frontend/src/styles/globals.css` | 0e71eac 链 |
+
+### 1.3 Roadmap markers #1–14 冻结态
+
+| # | 态 | # | 态 |
+|---|---|---|---|
+| 1 任务路由 newest-agent | open（P2 承接） | 8 终端 orphan PTY 回填 | open → **T4.11 闭合**（rootd 启动清扫） |
+| 2 re-enroll 不 evict 活流 | open | 9 E3 窗口 8 条回填 | **closed**（93d6816） |
+| 3 leaf 90d 无 knob | open | 10 E4b transport 捕获窗 | **closed**（7b75bed） |
+| 4 audit REST 无 cursor | open | 11 ack-on-failed-insert | open → **M2.0**（OPEN_ISSUES #11） |
+| 5 reserve channel 转发未实现 | open | 12 僵尸 running task | open → **M2.0**（OPEN_ISSUES #12） |
+| 6 s.mu 全局锁跨执行 | open（F3 钉死） | 13 truncateOldest 单 gen | open → **M2.0**（OPEN_ISSUES #13） |
+| 7 E4 netns/veth 变体 | open（跨机批） | 14 rotation 窗口监控 | open → **M2.0**（OPEN_ISSUES #14） |
+
+**冻结纪律**（owner §8 约束映射）：不重写已有历史提交（勘误走 4042c88 追加段，不改 5ef11ce message）；不删除原始证据（`.ops/evidence/` 全量保留）；markers #1-10 只许「闭合/承接」不许改写语义。
+
+---
+
+## §2 Phase 2 范围
+
+**进**：2-A Docker/Container（22 op）+ 2-B Compose（10 op）+ 2-C Terminal D5（独立会话模型全链）+ 2-D 单机集成验收 + M2.0 quick-win 批（#11-14）+ execx/safepath 基座。
+
+**不进**（owner §8 约束）：Phase 3 网站部署/nginx（M5）；已签署 ADR 改动（terminal 契约全部映射 ADR-0005 原文 + additive proto）；Helper 权限架构变更（rootd 模型原样，docker op 只是新 RootSpec 注册）；Terminal 任务化（独立会话实体）；第二台 VPS 必要前提（T8 边界表标注）；vendor GPL 复制（设计思路 cite，行为规格重实现）。
+
+---
+
+## §3 里程碑与顺序
+
+### M2.0 — Quick-win 批 + 基座（先行）
+
+| 项 | 内容 | 文档 |
+|---|---|---|
+| #12 sweeper | sweep step 3b stale 收割（24h knob）——**长任务进场前必须** | OPEN_ISSUES #12 |
+| #11 AuditAck | proto additive failed_seqs + tailer 回拨重发 | OPEN_ISSUES #11 |
+| #13 单 gen 兜底 | truncate 失败 + gen==1 → Rotate 再 truncate | OPEN_ISSUES #13 |
+| #14 监控补齐 | snapshot +gens_on_disk + tier<75 warn + runbook | OPEN_ISSUES #14 |
+| **execx 包** | argv-only Run + 元字符拒 + 截断 + 进程组超时（compose/cron/deploy 共用基座） | DOCKER_DESIGN B.1 |
+| **safepath 包** | Clean + jail 前缀 + symlink 解析重判 + 原子写（binds/compose 文件共用） | DOCKER_DESIGN B.5 |
+| CI 卡点 | `scripts/lint-no-shell.sh`（grep `sh -c`/`bash -c` 白名单审批制） | SECURITY_DESIGN §7.1 |
+
+**验收门**：T6.5-T6.8 四回归 + CI 绿 + lint 卡点进流水线。
+
+### M2.1 — Docker ops（2-A 后端）
+
+proto docker.proto（22 op）→ gen-proto → rootd dockerops 子包（SDK 单例 + validator + 错误码映射）→ agent opregistry 镜像注册 → central REST 组 + RBAC 权限码种子 + compose DB 迁移（两表先行，M2.2 用）。
+
+**验收门**：T1.1-T1.8 + T2.1-T2.5（权限边界与 ops 同批采样——lsof 采样窗口就是测试窗口）。
+
+### M2.2 — Compose（2-B）
+
+compose.proto（10 op）→ rootd compose 执行器（execx argv）→ 项目注册表/版本表服务 → validate 三层检查（goccy/go-yaml 提 direct）→ 回滚流 → REST。
+
+**验收门**：T3.1-T3.8。
+
+### M2.3 — Terminal（2-C，TERMINAL_DESIGN T.12 内部序）
+
+T-a models/迁移/lease 服务 → T-b rootd terminals.go（pty/帧桥/pid 清扫，独立可测）→ T-c proto TerminalControl/Frames/Status + 双端桥（**最小环里程碑**：lease→WS→pty→echo）→ T-d 收割/五路关闭/denied 审计/kill API → T-e WS 加固。
+
+**验收门**：T4.1-T4.14（T4.15 前端随 M2.4）。
+
+### M2.4 — 前端
+
+DockerPage（容器表格/操作/日志抽屉/镜像网络卷 tab/create 对话框/daemon banner）→ ComposePage（项目列表/YAML 编辑/版本回滚/validate 预览）→ 终端 dock（xterm.js + Zustand + App 层挂载）。Monaco 编辑器 M2.4 内可选（textarea 降级先行）。
+
+**验收门**：T4.15 + T7.3 E2E 新旅程。
+
+### M2.5 — 集成验收（2-D）
+
+TEST_PLAN 全矩阵执行（T0 整备 → T1-T7）→ P2_ACCEPTANCE_REPORT.md + `.ops/evidence/p2/`。
+
+**验收门**：T8 三态标注全矩阵 + Phase 1 回归（T7.1-T7.3）不碎。
+
+### M2.6 — 收尾
+
+roadmap §9 完结段 + markers 更新（#8 闭合、新 marker 入账：down orphans knob / TaskChunk 流式契约 / reconcile 收割增强 / 终端规模压测 / 跨机批清单）+ README Phase 2 状态 + 签核。
+
+**顺序依据**：M2.0 先行（#12 是长任务前置；execx/safepath 是 compose 依赖）；docker 先于 terminal（复用任务管线成熟路径 + rootd 装配同进程一次成型；terminal 是最高危按钮，在硬化后的 rootd 上进场）；M2.3 内部 T-b 独立可测降低集成风险。
+
+---
+
+## §4 依赖
+
+### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
+
+| 依赖 | 模块 | license | TECH_STACK 出处 | 用途 |
+|---|---|---|---|---|
+| docker/docker SDK v28 | agent（rootd 编译进） | Apache-2.0 | §40/§96 | 容器/镜像/网络/卷 |
+| compose CLI v2 | **二进制**（apt 安装，非 Go 依赖） | Apache-2.0 | §40 | `docker compose` argv exec |
+| creack/pty | agent | MIT | §97 | rootd pty 派生 |
+| coder/websocket | central | MIT（BSD-3 双授权核对） | §45/§101 | WS 桥 |
+| goccy/go-yaml | central（indirect→direct） | MIT | 已在 go.mod | compose validate |
+| @xterm/xterm ^6 + addon-fit | frontend | MIT | §19/§102 | 终端 UI |
+| Monaco（可选） | frontend | MIT | — | YAML 编辑器（可降级 textarea） |
+
+**纪律**：AGENTS.md「新依赖需讨论」——本表即讨论记录（TECH_STACK 预批 + license 核对），owner 确认计划 = 批准。**compose CLI 是 exec 的二进制**，rootd 侧 LookPath 校验 + diag 上报缺失检测。
+
+### 4.2 里程碑依赖图
+
+```text
+M2.0 (#11-14 + execx + safepath + lint 卡点)
+  ├─→ M2.1 (docker ops)  ──→ M2.2 (compose: execx+safepath+M2.1 SDK 基座)
+  └─→ M2.3 (terminal: rootd 装配同进程, 与 M2.1/M2.2 无代码耦合但同 rootd 进程)
+M2.1+M2.2+M2.3 ──→ M2.4 (前端三面)
+M2.0-T7 回归门 ──→ M2.5 (验收: T6.5-6.8 依赖 M2.0 合入)
+M2.4+M2.5 ──→ M2.6 (收尾)
+```
+
+### 4.3 外部/环境依赖
+
+- VPS：docker.io + compose plugin 安装（T0）；1C/1.9G 资源预算（T0 轻镜像纪律）；
+- Central：RBAC 权限码种子扩展（docker:read/admin/privileged、compose:read/admin、terminal:exec——**不进默认角色**）；
+- Installer（M2.6 顺带）：compose CLI 存在性检测进 diag（不强制——无 compose 的节点 docker ops 照常）。
+
+---
+
+## §5 风险清单
+
+| # | 风险 | 概率/影响 | 缓解 |
+|---|---|---|---|
+| R1 | **docker root 等价残留**——rootd 持 socket 即 root 等价（§2 原文，不可根除） | 已知/高 | 边界在节点防火墙：2375/2376 不暴露 + diag 自查（T2.5）；特权码门；binds jail；审计全参数。**接受并记录**（1Panel/mini-panel 同处境） |
+| R2 | **单 VPS 资源竞争**——dockerd+PG+central+agent 同驻 1.9G，OOM 或延迟失真 | 中/中 | T0 轻镜像纪律（busybox/alpine）；峰值标注「同驻条件」不当生产基线（T8）；回滚路径（旧 binary 留存） |
+| R3 | **WS↔gRPC 桥复杂度**——双工帧批量/背压/半关是 M2.3 最大新面积 | 中/高 | T.12 内部序（T-b rootd 独立可测先打通）；T-c 最小环里程碑；帧批量 16KB/50ms 阈值有推导依据；T4.14 帧压测 |
+| R4 | **proto 契约面膨胀**——docker/compose/terminal 三块新消息，未来 breaking 压力 | 低/中 | 全 additive 纪律；buf breaking CI 已就位；docker.proto/compose.proto 独立文件隔离演进 |
+| R5 | **scope creep**——docker 能力面（exec/build/commit/prune…）诱人扩 | 中/中 | A.2「刻意不做」清单钉死 22+10 op；新 op 必须 owner 点头进注册表 |
+| R6 | **terminal 高危面**——授权 shell，WS 劫持/CSRF/越权开壳 | 低/极高 | ADR-0005+§6 全套：独立权限码不进默认角色、Origin+CSRF、帧限、速率桶、denied 全审计、五路关闭、PTY 清扫——T4 矩阵 15 格逐项实弹 |
+| R7 | **compose down orphans 语义**——裸 down 不杀 orphan，用户预期差 | 中/低 | 文档注明 + knob marker（B.7 记录） |
+| R8 | **审计写放大**——32 op 全审计 + terminal 全事件，audit 容量压力上升 | 中/低 | M2.0 #13/#14 修复先行（last-resort 兜底 + 监控可见）；F 矩阵机制已验证 |
+| R9 | **M2.0 与主链同 PR 冲突**——rootd server.go 相邻改动（#13 truncate + docker 装配） | 中/低 | M2.0 先合入（顺序纪律）；docker 子包独立目录减少冲突面 |
+| R10 | **VPS 升级回滚**——binary 升级破坏 Phase 1 形态 | 低/中 | T0 快照纪律：旧 binary .ops/bin/phase1/ + vesper.db 备份 + compose 镜像 tag 固定 |
+
+---
+
+## §6 验收门总表
+
+| 里程碑 | 门 |
+|---|---|
+| M2.0 | T6.5-T6.8 回归 + CI 绿 + lint-no-shell 进流水线 |
+| M2.1 | T1.1-T1.8 + T2.1-T2.5 |
+| M2.2 | T3.1-T3.8 |
+| M2.3 | T4.1-T4.14 |
+| M2.4 | T4.15 + E2E 新旅程 ×3 |
+| M2.5 | TEST_PLAN 全矩阵三态标注 + T7.1-T7.3 回归 |
+| M2.6 | roadmap §9 + markers 更新 + 签核 |
+
+---
+
+## §7 Owner 确认清单（本文档交付后等待的事项）
+
+1. **计划确认**：五份文档 + roadmap §9——开工指令；
+2. **依赖批准**：§4.1 表（TECH_STACK 预批记录的正式确认）；
+3. **切片裁剪认可**：logs/stats 有界切片（A.9，流式契约留 M12 P4）；compose down 裸语义（B.7）；Monaco 可降级 textarea；
+4. **顺序认可**：M2.0 先行 + docker 先于 terminal（§3 顺序依据）；
+5. **风险接受**：R1 docker root 等价（节点防火墙边界）+ R2 单 VPS 竞争标注纪律。
+
+确认后进入 M2.0 编码。
