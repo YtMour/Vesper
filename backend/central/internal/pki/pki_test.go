@@ -99,7 +99,11 @@ func TestIssueAgentSANAndChain(t *testing.T) {
 	if bundle.Fingerprint != Fingerprint(bundle.CertDER) {
 		t.Error("fingerprint mismatch")
 	}
-	if len(bundle.Serial) != 32 {
+	// Serial is 16 random bytes with the sign bit cleared — 32 hex chars
+	// UNLESS the leading byte collapses to a value whose hex is shorter
+	// (first nibble < 8 after masking → 31 chars). Assert the bound, not
+	// the exact width: CI run 51302726872 caught the 31-char shape.
+	if len(bundle.Serial) == 0 || len(bundle.Serial) > 32 {
 		t.Errorf("serial: %q", bundle.Serial)
 	}
 }
