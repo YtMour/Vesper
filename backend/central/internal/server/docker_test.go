@@ -239,3 +239,115 @@ func TestDockerREST_CrossServerScope(t *testing.T) {
 		t.Fatalf("scope: %v, want srv-b", task.ScopeServerID)
 	}
 }
+
+// ---- P1 review: task polling authorization ---------------------------------------
+
+// seedTask plants a task scoped to a server (bypassing the engine).
+func seedTask(t *testing.T, env *restEnv, id, scopeServerID, createdBy string) {
+	t.Helper()
+	var scope *string
+	if scopeServerID != "" {
+		scope = &scopeServerID
+	}
+	task := db.Task{
+		ID: id, Op: "sys.info", Status: "succeeded", ScopeServerID: scope,
+		IdempotencyKey: "seed-" + id, CreatedBy: createdBy,
+		Result: []byte(`{"hostname":"x"}`),
+	}
+	if err := env.db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// addUserWithRole creates a user bound to a named builtin role and returns
+// (cookie, csrf).
+func addUserWithRole(t *testing.T, env *restEnv, name, role string) (string, string) {
+	t.Helper()
+	var r db.Role
+	env.db.Where("name = ?", role).First(&r)
+	hash, err := authsvc.HashPassword(name + "-pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := db.User{ID: newUUID(), Name: name, DisplayName: name, PasswordHash: hash, Status: "active"}
+	env.db.Create(&u)
+	env.db.Create(&db.UserRole{UserID: u.ID, RoleID: r.ID})
+	cookie, csrf := loginAs(t, env.eng, name, name+"-pw")
+	return cookie, csrf
+}
+
+func TestTaskPolling_ScopeAuthorization(t *testing.T) {
+	env, _ := newDockerEnv(t)
+	dockerReadBudgetSec = 30
+	dockerActionBudgetSec = 60
+
+	// Seed two scoped tasks.
+	seedTask(t, env, "task-srva", "srv-a", "admin")
+	seedTask(t, env, "task-srvb", "srv-b", "admin")
+	seedTask(t, env, "task-system", "", "system")
+
+	// Viewer (no grants): only the unscoped system task.
+	vCookie, vCsrf := addUserWithRole(t, env, "poll-viewer", "viewer")
+	rec := env.doAs(t, vCookie, http.MethodGet, "/api/v1/tasks/task-srva", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("viewer task-srva: %d, want 404 (task id must not be a credential)", rec.Code)
+	}
+	_ = vCsrf
+	rec = env.doAs(t, vCookie, http.MethodGet, "/api/v1/tasks/task-system", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("viewer task-system: %d, want 200", rec.Code)
+	}
+
+	// Viewer WITH a grant on srv-a: task-srva readable, task-srvb not.
+	viewerUID := userIDOf(t, env, "poll-viewer")
+	env.db.Create(&db.ServerGrant{
+		ID: newUUID(), UserID: &viewerUID,
+		ServerID: strPtrS("srv-a"), Role: "viewer",
+	})
+	rec = env.doAs(t, vCookie, http.MethodGet, "/api/v1/tasks/task-srva", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("granted viewer task-srva: %d, want 200", rec.Code)
+	}
+	rec = env.doAs(t, vCookie, http.MethodGet, "/api/v1/tasks/task-srvb", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("granted viewer task-srvb: %d, want 404", rec.Code)
+	}
+
+	// Second user (operator, no grants): nothing scoped.
+	oCookie, _ := addUserWithRole(t, env, "poll-op", "operator")
+	rec = env.doAs(t, oCookie, http.MethodGet, "/api/v1/tasks/task-srva", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("operator no-grant task-srva: %d, want 404", rec.Code)
+	}
+	rec = env.doAs(t, oCookie, http.MethodGet, "/api/v1/tasks/task-srvb", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("operator no-grant task-srvb: %d, want 404", rec.Code)
+	}
+	// Grant operator on srv-b.
+	opUID := userIDOf(t, env, "poll-op")
+	env.db.Create(&db.ServerGrant{
+		ID: newUUID(), UserID: &opUID,
+		ServerID: strPtrS("srv-b"), Role: "operator",
+	})
+	rec = env.doAs(t, oCookie, http.MethodGet, "/api/v1/tasks/task-srvb", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("granted operator task-srvb: %d, want 200", rec.Code)
+	}
+	// ...and the list route honours the same filter.
+	rec = env.doAs(t, oCookie, http.MethodGet, "/api/v1/tasks?server_id=srv-a", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "task-srva") {
+		t.Errorf("list leaked srv-a task to srv-b-granted operator: %s", rec.Body.String())
+	}
+}
+
+func userIDOf(t *testing.T, env *restEnv, name string) string {
+	t.Helper()
+	var u db.User
+	env.db.Where("name = ?", name).First(&u)
+	return u.ID
+}
+
+func strPtrS(s string) *string { return &s }
