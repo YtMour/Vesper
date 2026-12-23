@@ -283,6 +283,48 @@ func (e *Engine) sweep(ctx context.Context) {
 		}
 		slog.Info("task expired", "task_id", expired[i].ID)
 	}
+	// 4. Stale running (marker #12): no deadline AND no completion — the
+	// agent died mid-execution (E2 i=20 zombie). Not a pure time condition:
+	// a task is only swept when BOTH (a) it has been running for longer
+	// than maxStaleAge AND (b) its agent has no live stream. A healthy
+	// agent's still-executing task is never touched even past the age;
+	// only the orphaned ones get reclaimed.
+	e.sweepStale(ctx)
+}
+
+// maxStaleAge is how long a no-deadline task may run before the stale
+// sweeper considers reclaiming it (condition (a) above). 24h bounds every
+// P2 op (all carry explicit execution timeouts; this only catches tasks
+// whose result never came home).
+const maxStaleAge = 24 * time.Hour
+
+// sweepStale reclaims zombie running/dispatched tasks (marker #12).
+func (e *Engine) sweepStale(ctx context.Context) {
+	cutoff := time.Now().Add(-maxStaleAge)
+	var zombies []db.Task
+	e.db.WithContext(ctx).
+		Where("status IN ? AND deadline IS NULL AND COALESCE(started_at, dispatched_at) < ?",
+			[]string{"dispatched", "running"}, cutoff).
+		Find(&zombies)
+	for i := range zombies {
+		t := zombies[i]
+		agent, err := e.agentFor(ctx, *t.ScopeServerID)
+		if err == nil && e.plane.Has(agent.ID) {
+			// Live stream: the agent may still be executing (or the ack
+			// was lost mid-window). Leave it; the deadline path or the
+			// agent's own result will settle it.
+			continue
+		}
+		e.db.WithContext(ctx).Model(&db.Task{}).Where("id = ?", t.ID).Updates(map[string]any{
+			"status": "expired", "error_code": "swept_stale",
+			"error_message": "no completion and agent offline past stale age",
+			"finished_at":   time.Now(),
+		})
+		if err == nil {
+			_ = e.plane.CancelTask(agent.ID, t.ID, "system", time.Now().Unix())
+		}
+		slog.Info("task swept stale", "task_id", t.ID, "status", t.Status)
+	}
 }
 
 func (e *Engine) agentFor(ctx context.Context, serverID string) (db.Agent, error) {
