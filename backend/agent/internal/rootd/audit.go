@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -249,6 +250,28 @@ func (w *AuditWriter) Usage() int64 {
 	return total
 }
 
+// GensOnDisk counts the generation files currently on disk (marker #14).
+func (w *AuditWriter) GensOnDisk() int64 {
+	entries, err := os.ReadDir(w.dir)
+	if err != nil {
+		return 0
+	}
+	var n int64
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, "rootd-audit-") || !strings.HasSuffix(name, ".jsonl") {
+			continue
+		}
+		if _, err := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(name, "rootd-audit-"), ".jsonl"), 10, 64); err == nil {
+			n++
+		}
+	}
+	return n
+}
+
 // StateSnapshot is the full observability state persisted beside the trail
 // (audit_state.json) for the agent heartbeat to report.
 type StateSnapshot struct {
@@ -263,6 +286,12 @@ type StateSnapshot struct {
 	WriteFailures      int64 `json:"write_failures"`
 	DroppedEvents      int64 `json:"dropped_events"`
 	TruncatedGensTotal int64 `json:"truncated_gens_total"`
+	// GensOnDisk: generation files currently on disk. Usage() caps below
+	// quota while truncate keeps freeing space (the F3 equilibrium: 32908
+	// shots flowed while usage stayed < quota and no tier warning fired).
+	// A falling gens_on_disk with a rising truncated_gens_total is the
+	// observable signal for that silent ceiling (marker #14).
+	GensOnDisk int64 `json:"gens_on_disk"`
 }
 
 // SaveSnapshot persists the observability snapshot (gen/seq filled in here).
