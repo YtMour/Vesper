@@ -271,4 +271,35 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
   - 0f6b019 `feat(docker)`：docker.proto 7 op（additive，buf 过）+ agent dockerops 包（Backend 接口 + SDKBackend 懒连接 + *CodeError typed 契约 + ValidateTarget/Timeout + CLI 公式 stats）+ rootd RegisterDockerOps（start/stop/restart Destructive→intent-first 审计）+ Invoke coded-error 透传 + RunConfig.DockerSocket（双入口 flag/env）+ agent opregistry 七镜像（action 粗锁 docker）+ central 注册表七条 + docker:read/docker:admin 权限码（viewer 只读）+ REST /servers/:id/docker/* 任务包装（服务器存在性=归属锚，30s/60s 有界等待，200 带结果或 202 带 task id）
   - ccba061 `test(docker)`：rootd fake-Backend 全矩阵（daemon up/down、not found、状态转换+幂等 already、非法 target 6 形先验后打、timeout 界、审计完整性）+ dockerops 表驱动（mapSDKError 14 形、validator、stats 数学）+ executor（root 路由、helper_unavailable、错误码进 task message）+ REST（202 形状、404 锚、RBAC viewer 403、跨服务器 scope）+ engine（七 op 镜像、幂等键重放、坏参数拒绝）
   - 依赖：docker/docker v28.3.3+incompatible + go-connections pin v0.5.0（workspace MVS 经 central testcontainers 拉 v0.8.2 砍掉 sockets.DialPipe；testcontainers 只用 nat.Port）
-- [ ] owner 审查 M2.1 → M2.2 容器创建安全门（privileged/binds/devices/pid/host-network/cap-add/security-opt 分级 + 特权凭证短期绑定 rootd 独立验证）
+- [x] owner 独立审查 M2.1（2026-12-23 第三轮授权：P0 inspect 敏感信息 / P1 task polling 授权 / P1 错误与幂等语义 / P2 文档）→ 整改提交：
+  - 12eed83 `fix(docker)` P0：ContainerInspectDTO 字段白名单（proto + dockerops.ProjectInspect + rootd 边界投影）——raw inspect JSON 不再离开 rootd，Config.Env/Labels/User、HostConfig 权限面、Mounts-raw、NetworkSettings 内部全部在可信边界丢弃；256KB cap 随 DTO 改变语义（raw blob 不再下行，无需下游截断）；TestProjectInspect_DropsSensitiveFields（敏感 needle 全灭 + 白名单存活）+ TestDockerInspect_ChainSensitiveFields（全链路 protojson 无泄漏）+ nil-guard
+  - 9cc7bdd `fix(central)` P1：task polling 授权——taskServerScopes（users:manage/agents:manage = 无限制；否则 ServerGrant 过期过滤集合）+ applyTaskScopeFilter（列表）+ taskReadableBy（单任务 404 非 403，无存在性 oracle）；任务 ID 是定位符不是凭证；跨用户/跨服务器/列表过滤测试
+  - 9e3baf2 `fix(docker)` P1：mapSDKError 类型优先（errhttp.ToNative 包装的 404/409/304 → containerd errdefs typed 判定；daemon-down dial 族保留文档化字符串检查——go-connections socket 层无类型）；start/stop 吸收 typed conflict 为 already（竞态败者=已处于目标态）；restart 不吸收（异常冲突 → docker_conflict）；TestMapSDKError_TypedErrdefs + TestDockerREST_DuplicateSubmission（两次 POST = 两个 task，副作用计数由 op 语义约束）
+- [ ] owner 复审 M2.1 → 确认后 M2.2 容器创建安全门（privileged/binds/devices/pid/host-network/cap-add/security-opt 分级 + 特权凭证短期绑定 rootd 独立验证）
+
+### 9.6 M2.1 审查整改记录（2026-12-23）
+
+**Inspect DTO 字段白名单**（rootd 投影，边界外不再敏感）：
+
+| 保留 | 丢弃 |
+|---|---|
+| id / name / image / image_id | Config.Env（DB 密码/API key/token） |
+| state / status / started_at / finished_at / exit_code | Config.Labels（任意秘密）、Config.User |
+| restart_policy / cmd / args / entrypoint / working_dir | HostConfig 全量（Binds/Devices/CapAdd/SecurityOpt/PidMode/NetworkMode/Privileged/PortBindings-raw） |
+| ports（"host:cont/tcp" 显示形） | Mounts-raw（替换为白名单行） |
+| mounts（type/name/source/destination/mode 行） | NetworkSettings 内部（MAC/gateway/sandbox/endpoint；替换为 per-network name/id/ip 行） |
+| networks（name/network_id/ip_address 行） | created/platform 保留 |
+
+设计说明：mount source/destination **保留**——宿主机路径正是运维视图的意义所在；权限模型说明：inspect 维持 `docker:read`（viewer 可读），因为 DTO 已白名单化，无需 admin 提级；若未来加回 raw inspect 视图（admin-only debug），作为独立 op `docker.container.inspect.raw` 与 M2.2 特权门同评审。
+
+**敏感字段处理规则**：脱敏在 rootd（可信边界）完成——`ProjectInspect` 只读白名单字段；task result 与 REST response 收到的是 DTO proto，不是 raw JSON；256KB cap 旧语义作废（raw blob 不再下行；超大 Env 只占 rootd 本地解码内存）。
+
+**Task polling 授权规则**：`users:manage` 或 `agents:manage` → 无限制（P1 grant-presence 模型）；否则 ServerGrant（user 级，过期过滤）集合；无 grant → 只见 unscoped 系统任务；单任务越权回 404（非 403，无存在性 oracle）；创建时的权限不替代读取时的权限——读路径独立走 scope 检查。
+
+**Docker 锁串行化范围**：action 类（start/stop/restart）共享粗锁键 `docker`——不同容器的 action 互相串行（marker #6 已知语义，M2.x 后续按容器 ID 细化）；读 op（info/list/inspect/stats）无锁。
+
+**already 与 conflict 的边界**：`already=true` = 容器**经验证**处于目标态（pre-check 命中，或 start/stop 吸收 304/409——这两种码在 start/stop 端点上唯一成因就是目标态）；`docker_conflict` = 动作本身冲突（restart 竞态、未来 create 名称碰撞）——调用方重读状态。restart 不吸收 already。
+
+**本地测试 vs VPS 实测边界**：本轮全部为本地（fake Backend / errhttp 合成错误 / httptest REST）；未实测项：真实 SDK wire（inspect DTO 对真 daemon 的字段映射）、竞态 already 吸收路径（需要活 daemon 的 409 竞态）、VPS 上 rootd 二进制升级后的七 op 实弹——统一排进 M2.1+ VPS 验收窗口，未经 owner 确认不在 VPS 容器上做破坏性 op。
+
+**遗留 gap**：fakeBackend 不经过真 SDK wire；docker.container.logs 未实现（M2.2+）；stats 一次性快照非流式；REST 202 需浏览器轮询（SSE 是 M2.4）；inspect 无 admin raw 视图。
