@@ -496,6 +496,8 @@ func TestDockerInspect_ChainSensitiveFields(t *testing.T) {
 	for _, leak := range []string{
 		"s3cret-admin", "ak_live_", "ghp_secrets", "hunter2",
 		"db_password", "mysql_root_password",
+		"--password=secret", "tok_live_abc123", "--api-key=secret",
+		"pgpass", "postgres://admin",
 		"com.vesper.vault", "deploy-key-contents",
 		"/var/run/docker.sock", "/dev/sda",
 		"sys_admin", "seccomp=unconfined",
@@ -530,6 +532,7 @@ func loadedInspectResponse() *container.InspectResponse {
 		ContainerJSONBase: &container.ContainerJSONBase{
 			ID: "c0ffee64", Name: "/web", Image: "sha256:imageid",
 			Created: "2026-12-01T00:00:00.000000000Z", Platform: "linux/amd64",
+			Args:  []string{"--token", "tok_live_abc123"},
 			State: &container.State{Status: "running", Running: true, ExitCode: 0},
 			HostConfig: &container.HostConfig{
 				RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyAlways},
@@ -541,12 +544,15 @@ func loadedInspectResponse() *container.InspectResponse {
 			},
 		},
 		Config: &container.Config{
-			Image: "nginx:latest",
+			Image:      "nginx:latest",
+			Cmd:        []string{"nginx", "--password=secret", "-g", "daemon off;"},
+			Entrypoint: []string{"/docker-entrypoint.sh", "--api-key=secret"},
 			Env: []string{
 				"DB_PASSWORD=s3cret-admin",
 				"API_KEY=ak_live_9f8e7d6c",
 				"TOKEN=ghp_secrets_all_the_way_down",
 				"MYSQL_ROOT_PASSWORD=hunter2",
+				"DATABASE_URL=postgres://admin:pgpass@db.host:5432/prod",
 			},
 			Labels: map[string]string{"com.vesper.vault": "token=admin"},
 			User:   "root",

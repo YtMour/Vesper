@@ -532,17 +532,23 @@ type ContainerInspectDTO struct {
 	ExitCode          int64                  `protobuf:"varint,9,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
 	RestartPolicy     string                 `protobuf:"bytes,10,opt,name=restart_policy,json=restartPolicy,proto3" json:"restart_policy,omitempty"` // ""|always|on-failure|unless-stopped
 	RestartPolicyName string                 `protobuf:"bytes,11,opt,name=restart_policy_name,json=restartPolicyName,proto3" json:"restart_policy_name,omitempty"`
-	Cmd               []string               `protobuf:"bytes,12,rep,name=cmd,proto3" json:"cmd,omitempty"`
-	Args              []string               `protobuf:"bytes,13,rep,name=args,proto3" json:"args,omitempty"`
-	Entrypoint        string                 `protobuf:"bytes,14,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
-	WorkingDir        string                 `protobuf:"bytes,15,opt,name=working_dir,json=workingDir,proto3" json:"working_dir,omitempty"`
-	Ports             []string               `protobuf:"bytes,16,rep,name=ports,proto3" json:"ports,omitempty"` // "host:cont/tcp" display form
-	Mounts            []*InspectMount        `protobuf:"bytes,17,rep,name=mounts,proto3" json:"mounts,omitempty"`
-	Networks          []*InspectNetwork      `protobuf:"bytes,18,rep,name=networks,proto3" json:"networks,omitempty"`
-	Created           int64                  `protobuf:"varint,19,opt,name=created,proto3" json:"created,omitempty"`  // unix seconds
-	Platform          string                 `protobuf:"bytes,20,opt,name=platform,proto3" json:"platform,omitempty"` // os/arch
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Fields 12-14 (cmd/args/entrypoint) are DORMANT: kept on the wire for
+	// buf-breaking compatibility (the message ships in M2.1) but populated
+	// by nothing — final-review decision: startup arguments can carry
+	// --password=, --token, DATABASE_URL user:pass secrets, and a plain
+	// docker:read user must not receive them. The projection (rootd) is the
+	// enforcement point; a future admin-only raw view may reuse the slots.
+	Cmd           []string          `protobuf:"bytes,12,rep,name=cmd,proto3" json:"cmd,omitempty"`
+	Args          []string          `protobuf:"bytes,13,rep,name=args,proto3" json:"args,omitempty"`
+	Entrypoint    string            `protobuf:"bytes,14,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	WorkingDir    string            `protobuf:"bytes,15,opt,name=working_dir,json=workingDir,proto3" json:"working_dir,omitempty"`
+	Ports         []string          `protobuf:"bytes,16,rep,name=ports,proto3" json:"ports,omitempty"` // "host:cont/tcp" display form
+	Mounts        []*InspectMount   `protobuf:"bytes,17,rep,name=mounts,proto3" json:"mounts,omitempty"`
+	Networks      []*InspectNetwork `protobuf:"bytes,18,rep,name=networks,proto3" json:"networks,omitempty"`
+	Created       int64             `protobuf:"varint,19,opt,name=created,proto3" json:"created,omitempty"`  // unix seconds
+	Platform      string            `protobuf:"bytes,20,opt,name=platform,proto3" json:"platform,omitempty"` // os/arch
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ContainerInspectDTO) Reset() {

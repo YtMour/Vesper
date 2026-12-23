@@ -283,9 +283,12 @@ func ProjectInspect(insp *container.InspectResponse) *InspectDTO {
 		dto.Created = ts.Unix()
 	}
 	if insp.Config != nil {
+		// Final review: Config.Cmd/Args/Entrypoint are NOT projected —
+		// startup arguments routinely carry --password=secret, --token,
+		// --api-key and DATABASE_URL postgres://user:pass@host values,
+		// and the DTO is readable by plain docker:read users. WorkingDir
+		// is a path, not a secret, and stays.
 		dto.Image = insp.Config.Image
-		dto.Cmd = insp.Config.Cmd
-		dto.Entrypoint = strings.Join(insp.Config.Entrypoint, " ")
 		dto.WorkingDir = insp.Config.WorkingDir
 	}
 	if insp.State != nil {
@@ -337,17 +340,15 @@ func ProjectInspect(insp *container.InspectResponse) *InspectDTO {
 }
 
 func (b *SDKBackend) Start(ctx context.Context, target string) (string, bool, error) {
-	// Pre-check the idempotent shape; a racing 409 is absorbed the same way.
+	// Final review: already=true comes from the PRE-CHECK only. A 409 on
+	// start ("already started" race) surfaces as docker_conflict with its
+	// diagnostic — the caller re-reads state. Only stop absorbs no-ops,
+	// and even there only after a confirming re-inspect.
 	if state, running, err := b.currentState(ctx, target); err == nil && running {
 		return state, true, nil
 	}
 	if err := b.cli.ContainerStart(ctx, target, container.StartOptions{}); err != nil {
-		mapped := mapSDKError("start", err)
-		if dockeropsCode(mapped) == CodeConflict || strings.Contains(err.Error(), "already started") {
-			state, _, _ := b.currentState(ctx, target)
-			return state, true, nil
-		}
-		return "", false, mapped
+		return "", false, mapSDKError("start", err)
 	}
 	state, _, _ := b.currentState(ctx, target)
 	return state, false, nil
@@ -363,12 +364,22 @@ func (b *SDKBackend) Stop(ctx context.Context, target string, timeoutSec int64) 
 		opts.Timeout = &t
 	}
 	if err := b.cli.ContainerStop(ctx, target, opts); err != nil {
-		msg := strings.ToLower(err.Error())
-		if strings.Contains(msg, "already stopped") || strings.Contains(msg, "not modified") {
-			state, _, _ := b.currentState(ctx, target)
-			return state, true, nil
+		mapped := mapSDKError("stop", err)
+		if dockeropsCode(mapped) == CodeConflict {
+			// 304 Not Modified / 409 already-stopped: the daemon claims
+			// the container is not running. FINAL REVIEW rule: that claim
+			// is not proof — re-inspect and confirm the target state
+			// before returning already. Unconfirmed → the typed conflict
+			// with its diagnostic survives (unknown conflicts stay
+			// diagnosable). Note: the docker client swallows 304 into
+			// success (checkResponseErr: status < 400 → nil), so a
+			// swallowed 304 lands on the success path below, which
+			// re-inspects for the state value anyway.
+			if state, running, cerr := b.currentState(ctx, target); cerr == nil && !running {
+				return state, true, nil
+			}
 		}
-		return "", false, mapSDKError("stop", err)
+		return "", false, mapped
 	}
 	state, _, _ := b.currentState(ctx, target)
 	return state, false, nil

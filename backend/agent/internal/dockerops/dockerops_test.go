@@ -174,6 +174,7 @@ func TestProjectInspect_DropsSensitiveFields(t *testing.T) {
 			Image:    "sha256:imageid",
 			Created:  "2026-12-01T00:00:00.000000000Z",
 			Platform: "linux/amd64",
+			Args:     []string{"--token", "tok_live_abc123"},
 			State: &container.State{
 				Status:     "running",
 				Running:    true,
@@ -199,8 +200,8 @@ func TestProjectInspect_DropsSensitiveFields(t *testing.T) {
 		},
 		Config: &container.Config{
 			Image:      "nginx:latest",
-			Cmd:        []string{"nginx", "-g", "daemon off;"},
-			Entrypoint: []string{"/docker-entrypoint.sh"},
+			Cmd:        []string{"nginx", "--password=secret", "-g", "daemon off;"},
+			Entrypoint: []string{"/docker-entrypoint.sh", "--api-key=secret"},
 			WorkingDir: "/srv",
 			User:       "root",
 			Env: []string{
@@ -208,6 +209,7 @@ func TestProjectInspect_DropsSensitiveFields(t *testing.T) {
 				"API_KEY=ak_live_9f8e7d6c",
 				"TOKEN=ghp_secrets_all_the_way_down",
 				"MYSQL_ROOT_PASSWORD=hunter2",
+				"DATABASE_URL=postgres://admin:pgpass@db.host:5432/prod",
 			},
 			Labels: map[string]string{
 				"com.vesper.vault": "token=admin",
@@ -253,6 +255,9 @@ func TestProjectInspect_DropsSensitiveFields(t *testing.T) {
 	if len(dto.Ports) != 1 || dto.Ports[0] != "8080:80/tcp" {
 		t.Errorf("ports: %v", dto.Ports)
 	}
+	if dto.WorkingDir != "/srv" {
+		t.Errorf("working_dir lost: %q", dto.WorkingDir)
+	}
 	if len(dto.Mounts) != 2 || dto.Mounts[0].Source != "/srv/web" || dto.Mounts[1].Mode != "ro" {
 		t.Errorf("mounts: %+v", dto.Mounts)
 	}
@@ -270,6 +275,8 @@ func TestProjectInspect_DropsSensitiveFields(t *testing.T) {
 	for _, leak := range []string{
 		"s3cret-admin", "ak_live_9f8e7d6c", "ghp_secrets", "hunter2", // Config.Env
 		"DB_PASSWORD", "MYSQL_ROOT_PASSWORD",
+		"--password=secret", "--token", "tok_live_abc123", // startup args
+		"--api-key=secret", "pgpass", "postgres://admin", // env url + argv
 		"com.vesper.vault", "deploy-key-contents", // Labels
 		"\"User\":\"root\"", "USER=root", // Config.User
 		"/var/run/docker.sock", "/dev/sda", // HostConfig.Binds/Devices

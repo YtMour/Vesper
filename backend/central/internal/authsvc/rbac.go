@@ -7,11 +7,16 @@ package authsvc
 // Permission codes. Constants + DB seed (models.Permission), never
 // runtime-registered (AGENTS.md §3).
 const (
-	PermServersRead    = "servers:read"
-	PermServersUpdate  = "servers:update"
-	PermAgentsRead     = "agents:read"
-	PermAgentsManage   = "agents:manage" // certificate revocation + lifecycle actions
-	PermTasksRead      = "tasks:read"
+	PermServersRead   = "servers:read"
+	PermServersUpdate = "servers:update"
+	PermAgentsRead    = "agents:read"
+	PermAgentsManage  = "agents:manage" // certificate revocation + lifecycle actions
+	PermTasksRead     = "tasks:read"
+	// PermTasksReadAll is the EXPLICIT global task-read grant (final
+	// review item 2): task polling authorization checks this code — not
+	// users:manage/agents:manage — so global task visibility is a declared
+	// permission, never an implicit side effect of an unrelated code.
+	PermTasksReadAll   = "tasks:read:all"
 	PermTasksCreate    = "tasks:create"
 	PermTasksCancel    = "tasks:cancel"
 	PermEnrollRead     = "enrollments:read"
@@ -48,7 +53,7 @@ var BuiltinRoles = []BuiltinRole{
 		Name: "owner", Description: "Full control including user and role management.",
 		Perms: []string{
 			PermServersRead, PermServersUpdate, PermAgentsRead, PermAgentsManage,
-			PermTasksRead, PermTasksCreate, PermTasksCancel,
+			PermTasksRead, PermTasksReadAll, PermTasksCreate, PermTasksCancel,
 			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
 			PermEventsRead, PermUsersRead, PermUsersManage,
 			PermRolesRead, PermRolesManage, PermSettingsRead, PermSettingsManage,
@@ -60,7 +65,7 @@ var BuiltinRoles = []BuiltinRole{
 		Name: "admin", Description: "Operate everything; manage users and roles.",
 		Perms: []string{
 			PermServersRead, PermServersUpdate, PermAgentsRead, PermAgentsManage,
-			PermTasksRead, PermTasksCreate, PermTasksCancel,
+			PermTasksRead, PermTasksReadAll, PermTasksCreate, PermTasksCancel,
 			PermEnrollRead, PermEnrollManage, PermAuditRead, PermMetricsRead,
 			PermEventsRead, PermUsersRead, PermUsersManage,
 			PermRolesRead, PermSettingsRead, PermSettingsManage,
