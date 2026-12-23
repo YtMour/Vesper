@@ -265,8 +265,21 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 				// 100% last resort: emergency truncation of the oldest
 				// generation (reserve intent/result pair), retry once.
 				s.mu.Lock()
-				s.truncateOldestLocked()
+				freed := s.truncateOldestLocked()
+				if !freed && s.audit.Gen() == 1 {
+					// Marker #13: single-generation directory (quota below
+					// the rotation threshold). Nothing is strictly older, so
+					// rotate first — the writer seals and fsyncs the current
+					// gen, then gen 1 becomes an older generation that
+					// truncateOldestLocked can delete. The rotated-out content
+					// is exactly what the 100% last resort may sacrifice; the
+					// intent/result pair still audits the sacrifice, and the
+					// live trail (new gen) keeps accepting appends.
+					_ = s.audit.Rotate()
+					freed = s.truncateOldestLocked()
+				}
 				s.mu.Unlock()
+				_ = freed
 				release, ok = s.admission.TryAcquire(DefaultOpEstimate)
 			}
 			if !ok {
