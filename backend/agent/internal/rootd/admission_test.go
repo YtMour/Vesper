@@ -2,6 +2,7 @@ package rootd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -570,4 +571,169 @@ func countAuditLines(dir, needle string) int {
 		}
 	}
 	return total
+}
+
+// --- marker #13: single-generation capacity last resort ---------------------
+
+// TestServer_SingleGenCapacityRescue pins the marker #13 fix: with only one
+// generation on disk (quota < rotation threshold), truncateOldestLocked has
+// nothing strictly older to delete and the 100% last resort used to die —
+// every destructive op refused forever. The fix rotates first (the current
+// gen becomes an older generation, sealed + fsynced by the writer) and then
+// truncates it. The rotated-out content is exactly what the 100% last resort
+// is allowed to sacrifice; the truncation intent/result pair still audits the
+// sacrifice, and the intent record lands BEFORE the delete (ADR-0011).
+//
+// The pre-fix behavior (red): refuse with audit_capacity, write_failures++,
+// no rescue possible. Post-fix (green): the op executes.
+func TestServer_SingleGenCapacityRescue(t *testing.T) {
+	dir := t.TempDir()
+	aw, err := NewAuditWriter(dir, DefaultRotationBytes, DefaultReserveBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer aw.Close()
+
+	// Single generation only: gen 1 is the current trail file.
+	aw.mu.Lock()
+	genBefore := aw.gen
+	aw.mu.Unlock()
+	if genBefore != 1 {
+		t.Fatalf("fixture: want single gen 1, got %d", genBefore)
+	}
+
+	reg := NewRootRegistry()
+	var executed int64
+	reg.Register(&RootSpec{
+		Name:   "test.destructive",
+		Params: &vespercv1.CanaryWhoamiRequest{}, Result: &vespercv1.CanaryWhoamiResponse{},
+		Destructive: true,
+		Handler: func(ctx context.Context, req proto.Message, peerUID string) (proto.Message, error) {
+			atomic.AddInt64(&executed, 1)
+			return &vespercv1.CanaryWhoamiResponse{}, nil
+		},
+	})
+
+	srv := NewServer(reg, aw, nil)
+	r, err := NewReserveWriter(dir, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	srv.SetReserve(r)
+
+	// Quota 100_000 with the real usage stub. Plant gen-1 at ~96KB (96% of
+	// quota, above the 90% hard gate AND above the 4KB estimate so the
+	// first TryAcquire fails) — quota must exceed the estimate or the gate
+	// could never pass even at usage 0.
+	os.WriteFile(filepath.Join(dir, "rootd-audit-1.jsonl"),
+		[]byte(strings.Repeat("x", 96*1024)), 0o640)
+	aw.mu.Lock()
+	aw.path = filepath.Join(dir, "rootd-audit-1.jsonl")
+	aw.size = 96 * 1024
+	aw.mu.Unlock()
+	srv.SetAdmission(NewAdmission(100_000, func() int64 { return aw.Usage() }))
+
+	resp, err := srv.Invoke(context.Background(), &vespercv1.PrivilegedRequest{Op: "test.destructive"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Ok {
+		t.Fatalf("single-gen rescue: op should succeed after rotate+truncate, got error=%q code=%q",
+			resp.Error, resp.ErrorCode)
+	}
+	if atomic.LoadInt64(&executed) != 1 {
+		t.Error("handler did not execute after rescue")
+	}
+	if srv.truncatedGens != 1 {
+		t.Errorf("truncatedGens = %d, want 1", srv.truncatedGens)
+	}
+	aw.mu.Lock()
+	genAfter := aw.gen
+	aw.mu.Unlock()
+	if genAfter != 2 {
+		t.Errorf("gen after rescue = %d, want 2 (rotate happened)", genAfter)
+	}
+	// The rotated-out gen-1 file was deleted.
+	if _, err := os.Stat(filepath.Join(dir, "rootd-audit-1.jsonl")); !os.IsNotExist(err) {
+		t.Error("rotated-out gen-1 file should be gone after truncate")
+	}
+	// Intent/result pair on the reserve audited the sacrifice.
+	b, err := os.ReadFile(filepath.Join(dir, ".reserve", "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"op_id":"trunc-1"`) {
+		t.Errorf("reserve missing trunc-1 pair:\n%s", b)
+	}
+	// Ordering: truncation intent fsynced BEFORE the gen-1 delete.
+	ii := strings.Index(string(b), `"kind":"intent"`)
+	ri := strings.Index(string(b), `"kind":"result"`)
+	if ii < 0 || ri < 0 || ii > ri {
+		t.Errorf("intent/result order: intent@%d result@%d", ii, ri)
+	}
+}
+
+// TestServer_SingleGenRescueKeepsLiveTrail pins the "must not destroy the
+// last VALID audit data" guard: after the rescue, the CURRENT generation's
+// trail file exists and the audit writer can still append to it. The
+// sacrifice is the sealed rotated-out generation only.
+func TestServer_SingleGenRescueKeepsLiveTrail(t *testing.T) {
+	dir := t.TempDir()
+	aw, err := NewAuditWriter(dir, DefaultRotationBytes, DefaultReserveBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer aw.Close()
+
+	reg := NewRootRegistry()
+	reg.Register(&RootSpec{
+		Name:   "test.destructive",
+		Params: &vespercv1.CanaryWhoamiRequest{}, Result: &vespercv1.CanaryWhoamiResponse{},
+		Destructive: true,
+		Handler: func(ctx context.Context, req proto.Message, peerUID string) (proto.Message, error) {
+			return &vespercv1.CanaryWhoamiResponse{}, nil
+		},
+	})
+	srv := NewServer(reg, aw, nil)
+	r, err := NewReserveWriter(dir, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	srv.SetReserve(r)
+	os.WriteFile(filepath.Join(dir, "rootd-audit-1.jsonl"),
+		[]byte(strings.Repeat("x", 96*1024)), 0o640)
+	aw.mu.Lock()
+	aw.path = filepath.Join(dir, "rootd-audit-1.jsonl")
+	aw.size = 96 * 1024
+	aw.mu.Unlock()
+	srv.SetAdmission(NewAdmission(100_000, func() int64 { return aw.Usage() }))
+
+	resp, err := srv.Invoke(context.Background(), &vespercv1.PrivilegedRequest{Op: "test.destructive"})
+	if err != nil || !resp.Ok {
+		t.Fatalf("rescue op: ok=%v err=%v code=%q", resp.GetOk(), err, resp.GetErrorCode())
+	}
+
+	// Live trail: gen-2 file exists on disk and the writer appends into it.
+	live := filepath.Join(dir, fmt.Sprintf("rootd-audit-%d.jsonl", 2))
+	if _, err := os.Stat(live); err != nil {
+		t.Fatalf("live gen-2 trail missing after rescue: %v", err)
+	}
+	rec, err := aw.Append(&vespercv1.RootdAuditRecord{Op: "test.after_rescue", Gen: 0, Seq: 0})
+	if err != nil {
+		t.Fatalf("append after rescue: %v", err)
+	}
+	if rec.Gen != 2 {
+		t.Errorf("post-rescue record gen = %d, want 2", rec.Gen)
+	}
+	// CurrentPath() takes w.mu internally — read it before the manual lock.
+	cur := aw.CurrentPath()
+	aw.mu.Lock()
+	size := aw.size
+	aw.mu.Unlock()
+	f, err := os.Stat(cur)
+	if err != nil || size == 0 || f.Size() == 0 {
+		t.Errorf("current trail empty/missing after append: path=%s size=%d stat=%v err=%v", cur, size, f.Size(), err)
+	}
 }
