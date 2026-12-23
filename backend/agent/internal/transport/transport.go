@@ -84,6 +84,9 @@ type Transport struct {
 	OnCancel func(task *vespercv1.CancelTask)
 	// OnMetricsAck routes a MetricsAck to the metrics flusher (nil = ignore).
 	OnMetricsAck func(batchSeq int64, accepted bool, errMsg string)
+	// OnAuditAck routes an AuditAck to the rootd audit tailer (nil = ignore;
+	// marker #11: failed_seqs rewinds the tailer offset for re-ship).
+	OnAuditAck func(ack *vespercv1.AuditAck)
 	// Inventory feeds heartbeat fields (nil = zeros; metrics commit fills).
 	Inventory func() (load1, memUsedPct, diskUsedPct float64, memTotal, diskTotal int64)
 	// HelperState feeds heartbeat/helper fields (nil = unhealthy/unknown).
@@ -274,7 +277,11 @@ func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64
 				t.OnMetricsAck(p.MetricsAck.GetBatchSeq(), p.MetricsAck.GetAccepted(), p.MetricsAck.GetError())
 			}
 		case *vespercv1.CentralMessage_AuditAck:
-			// Audit ack is informational in P1 (cursor advances locally).
+			// Marker #11: the ack confirms persistence — failed_seqs (if
+			// any) rewind the tailer offset so the window re-ships.
+			if t.OnAuditAck != nil {
+				t.OnAuditAck(p.AuditAck)
+			}
 		case *vespercv1.CentralMessage_HelloAck:
 			// Re-ack on a live stream: ignore.
 		}

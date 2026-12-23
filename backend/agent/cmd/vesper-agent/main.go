@@ -168,6 +168,7 @@ func main() {
 		rootdCli := rootdclient.New(cfg.RootdSock)
 		ex.SetRootd(rootdCli)
 		tailer := rootd.NewAuditTailer(cfg.RootdAuditDir, stores, sender, 5*time.Second)
+		tp.OnAuditAck = tailer.HandleAuditAck
 
 		srvCtx, srvCancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer srvCancel()

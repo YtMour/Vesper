@@ -294,6 +294,10 @@ func (s *Service) onRootdAuditBatch(ctx context.Context, agentID string, batch *
 
 	maxSeq := batch.FromSeq
 	rows := make([]db.AuditLog, 0, len(batch.Records))
+	// seqOf[i] = the trail seq of rows[i] (marker #11: failed_seqs on the
+	// ack must name trail coordinates, not storage timestamps).
+	seqOf := make([]int64, 0, len(batch.Records))
+	var failedSeqs []int64
 	for _, rec := range batch.Records {
 		if rec.Seq > maxSeq {
 			maxSeq = rec.Seq
@@ -330,6 +334,7 @@ func (s *Service) onRootdAuditBatch(ctx context.Context, agentID string, batch *
 			CorrelationID:  rec.OpId,
 			SourceEventID:  strPtr(rec.EventId),
 		})
+		seqOf = append(seqOf, rec.Seq)
 	}
 	if len(rows) > 0 {
 		onConflict := clause.OnConflict{
@@ -343,14 +348,24 @@ func (s *Service) onRootdAuditBatch(ctx context.Context, agentID string, batch *
 			// inserts so a single bad record cannot bury the window.
 			slog.Error("rootd audit batch insert failed; falling back per-record",
 				"agent_id", agentID, "error", err, "records", len(rows))
-			for i := range rows {
-				if e := s.db.WithContext(ctx).Clauses(onConflict).Create(&rows[i]).Error; e != nil {
+			// Marker #11: the ack must only confirm what is persisted.
+			// Seqs that fail both the batch and the per-record retry ride
+			// the ack home so the agent rewinds its tailer offset and
+			// re-ships the window (dedup absorbs what did land).
+			failedSeqs = make([]int64, 0, len(rows))
+	// Pre-seed a unique index on source_event_id with ev-a's value so the
+	// batch INSERT fails on the violation and the fallback runs: ev-a's
+	// per-record insert hits the index (rejected -> rides the ack), ev-b's
+	// lands. Deterministic and dialect-portable.
+	for i := range rows {
+			if e := s.db.WithContext(ctx).Clauses(onConflict).Create(&rows[i]).Error; e != nil {
 					sid := ""
 					if rows[i].SourceEventID != nil {
 						sid = *rows[i].SourceEventID
 					}
 					slog.Error("rootd audit record insert failed",
-						"agent_id", agentID, "source_event_id", sid, "error", e)
+						"agent_id", agentID, "source_event_id", sid, "seq", seqOf[i], "error", e)
+					failedSeqs = append(failedSeqs, seqOf[i])
 				}
 			}
 		}
@@ -358,7 +373,7 @@ func (s *Service) onRootdAuditBatch(ctx context.Context, agentID string, batch *
 	// Ack through the stream's send queue (ordered with dispatch).
 	if err := s.reg.Dispatch(agentID, &vespercv1.CentralMessage{
 		Payload: &vespercv1.CentralMessage_AuditAck{
-			AuditAck: &vespercv1.AuditAck{Gen: batch.Gen, MaxSeq: maxSeq},
+			AuditAck: &vespercv1.AuditAck{Gen: batch.Gen, MaxSeq: maxSeq, FailedSeqs: failedSeqs},
 		},
 	}); err != nil {
 		slog.Warn("audit ack enqueue", "agent_id", agentID, "error", err)
