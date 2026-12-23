@@ -223,3 +223,40 @@ ADR 全部确认 → Phase 1 开工。
 - [x] Linux 单机部署 + 安全验收（本报告）
 - [ ] **Phase 2 第一块：docker/container op 迁入 Helper**（D11 分阶段迁入的 P2 步）+ terminal（D5 独立会话模型）
 
+
+---
+
+## 9. Phase 2 计划（2026-12-23 规划轮，待 owner 确认开工）
+
+> 规划文档五件套：`docs/PHASE2_IMPLEMENTATION_PLAN.md`（主文档：基线冻结/里程碑/依赖/风险）· `PHASE2_OPEN_ISSUES.md`（#11-14 七要素）· `PHASE2_DOCKER_DESIGN.md`（2-A 22 op + 2-B 10 op）· `PHASE2_TERMINAL_DESIGN.md`（2-C，ADR-0005 实施蓝图）· `PHASE2_TEST_PLAN.md`（2-D 单机验收矩阵）。
+
+### 9.1 Baseline Freeze
+
+验收提交 **4042c88**（§11 签核）+ 基线头 **644a8c5**（sidecar flake 修复）。CI runs 7→25 窗口内 5 个 failure 全闭环（4 早期首跑 + 1 TempDir flake）。产品修复链 b85b4dc→e667423；ops 链 051bb52→5ef11ce→CSRF（7e3b8c9）；5ef11ce「双份反斜杠」勘误经 od -c 复核落 ACCEPTANCE §7。E+F+G 证据 7e3b8c9（phaseE/F/G.md + 17 captures）。markers #1-14 冻结：#9/#10 closed，#8 由 T4.11 闭合，#11-14 入 M2.0。
+
+### 9.2 里程碑
+
+| M | 内容 | 验收门 |
+|---|---|---|
+| M2.0 | quick-win 批（#11 AuditAck failed_seqs / #12 sweeper stale 收割 / #13 单 gen rotate 兜底 / #14 监控补齐）+ **execx/safepath 基座** + lint-no-shell CI 卡点 | T6.5-T6.8 回归 + CI 绿 |
+| M2.1 | Docker ops 22 个（proto docker.proto + rootd SDK 子包 + validator + 权限码 + REST） | T1.1-T1.8 + T2.1-T2.5 |
+| M2.2 | Compose 10 个（compose.proto + execx argv + validate 三层 + 版本回滚 + compose_projects/file_versions 表） | T3.1-T3.8 |
+| M2.3 | Terminal D5（lease/WS 桥/rootd pty/五路关闭/denied 审计/kill API——TERMINAL_DESIGN T.12 五步） | T4.1-T4.14 |
+| M2.4 | 前端：DockerPage + ComposePage + 终端 dock（xterm.js + Zustand） | T4.15 + E2E ×3 |
+| M2.5 | 单机集成验收（TEST_PLAN 全矩阵，✅/🔶/🔲 三态） | P2_ACCEPTANCE_REPORT |
+| M2.6 | 收尾：roadmap §9 完结 + markers 更新 + 签核 | — |
+
+顺序：M2.0 先行（#12 是长任务前置；execx/safepath 是 compose 依赖）→ docker 先于 terminal（rootd 装配一次成型；terminal 最高危按钮在硬化后进场）。
+
+### 9.3 范围纪律
+
+**进**：docker 22 op + compose 10 op + terminal 全链 + M2.0 + execx/safepath。**不进**：M5 网站/nginx（Phase 3）、容器 exec/build/commit/prune、exec op（terminal:exec 地盘）、TaskChunk 流式契约（留 M12 P4）、会话 resume/多路复用/录制 UI（Phase 4-5）、compose-go（CLI argv exec）、已签 ADR 改动（全 additive）、第二台 VPS 必要前提（T8 边界表）。
+
+### 9.4 新依赖（TECH_STACK 预批）
+
+docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/pty（MIT）· coder/websocket（MIT）· goccy/go-yaml（direct 化）· @xterm/xterm ^6 + addon-fit（MIT）· Monaco（可选）。
+
+### 9.5 状态
+
+- [ ] owner 确认（IMPLEMENTATION_PLAN §7 五件事：计划/依赖/切片裁剪/顺序/风险接受）
+- [ ] M2.0 开工
