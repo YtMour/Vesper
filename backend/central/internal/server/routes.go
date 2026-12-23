@@ -17,6 +17,7 @@ import (
 	"github.com/vesper/vesper/backend/central/internal/enrollment"
 	"github.com/vesper/vesper/backend/central/internal/eventbus"
 	"github.com/vesper/vesper/backend/central/internal/taskengine"
+	"gorm.io/gorm"
 )
 
 // registerREST wires the authenticated REST surface: servers, agents,
@@ -264,12 +265,27 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 			if v := c.Query("status"); v != "" {
 				q = q.Where("status = ?", v)
 			}
+			// P1 review: scope filtering — a principal without the
+			// unrestricted flag only sees tasks scoped to servers they
+			// hold a grant on (plus unscoped system tasks).
+			q = applyTaskScopeFilter(s.db, c, q)
 			q.Find(&items)
 			c.JSON(http.StatusOK, gin.H{"items": items})
 		})
 		tasksG.GET("/:id", func(c *gin.Context) {
 			var task db.Task
 			if err := s.db.First(&task, "id = ?", c.Param("id")).Error; err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+				return
+			}
+			// P1 review: a task id is a locator, not a credential. Reading
+			// a task result requires read access to its SCOPE SERVER —
+			// the same grant rule the docker/server routes enforce.
+			// Unscoped tasks (no server) stay readable by tasks:read
+			// holders (system tasks); scoped tasks require the server
+			// grant or the unrestricted flag (owner/admin without grants
+			// see everything, matching the P1 grant-presence model).
+			if !taskReadableBy(s.db, c, &task) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
 				return
 			}
@@ -546,4 +562,64 @@ func runDockerOp(s *Server, c *gin.Context, op string, params map[string]any) {
 		"task_id": task.ID, "status": task.Status, "accepted": true,
 		"poll": "/api/v1/tasks/" + task.ID,
 	})
+}
+
+// ---- task polling authorization (P1 review) -----------------------------------
+
+// taskServerScopes returns the set of server ids the principal may read:
+// nil = unrestricted (owner/admin roles carry the broad grant model of P1
+// where grant presence is the only scoped check); otherwise the explicit
+// ServerGrant set (user-level and role-level), expiry-filtered.
+func taskServerScopes(d *gorm.DB, c *gin.Context) map[string]bool {
+	p := authsvc.PrincipalFrom(c)
+	if p == nil {
+		return map[string]bool{}
+	}
+	// Unrestricted when the principal holds server-management breadth:
+	// the P1 model gates scoped routes by grant presence, and owner/admin
+	// hold users:manage (the server page itself shows all servers).
+	// operator deliberately does NOT hold users:manage — its task reads
+	// narrow to granted servers.
+	if p.Can(authsvc.PermUsersManage) || p.Can(authsvc.PermAgentsManage) {
+		return nil
+	}
+	allowed := map[string]bool{}
+	var grants []db.ServerGrant
+	d.Where("user_id = ?", p.UserID).Find(&grants)
+	now := time.Now()
+	for _, g := range grants {
+		if g.ServerID != nil && (g.ExpiresAt == nil || g.ExpiresAt.After(now)) {
+			allowed[*g.ServerID] = true
+		}
+	}
+	return allowed
+}
+
+// applyTaskScopeFilter narrows a task list query to the principal's scope.
+func applyTaskScopeFilter(d *gorm.DB, c *gin.Context, q *gorm.DB) *gorm.DB {
+	scopes := taskServerScopes(d, c)
+	if scopes == nil {
+		return q
+	}
+	ids := make([]string, 0, len(scopes))
+	for id := range scopes {
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		// No grants: only unscoped (system) tasks.
+		return q.Where("scope_server_id IS NULL")
+	}
+	return q.Where("scope_server_id IS NULL OR scope_server_id IN ?", ids)
+}
+
+// taskReadableBy is the single-task counterpart of applyTaskScopeFilter.
+func taskReadableBy(d *gorm.DB, c *gin.Context, task *db.Task) bool {
+	if task.ScopeServerID == nil {
+		return true // unscoped system task
+	}
+	scopes := taskServerScopes(d, c)
+	if scopes == nil {
+		return true
+	}
+	return scopes[*task.ScopeServerID]
 }
