@@ -219,6 +219,7 @@ func main() {
 			AuditDir:       cfg.RootdAuditDir,
 			AllowedUIDs:    splitCSV(os.Getenv("VESPER_ROOTD_ALLOWED_UIDS")),
 			AdmissionQuota: quota,
+			DockerSocket:   os.Getenv("VESPER_ROOTD_DOCKER_SOCK"),
 			Version:        Version,
 		}); err != nil {
 			slog.Error("root-serve", "error", err)

@@ -40,6 +40,7 @@ func main() {
 		quotaEnv, _ = strconv.ParseInt(envOr("VESPER_ROOTD_ADMISSION_QUOTA", "0"), 10, 64)
 		quota       = flag.Int64("admission-quota", quotaEnv, "audit budget bytes for the admission gate (0 = 512MB default)")
 		logLevel    = flag.String("log-level", envOr("VESPER_ROOTD_LOG_LEVEL", "info"), "debug|info|warn|error")
+		dockerSock  = flag.String("docker-sock", envOr("VESPER_ROOTD_DOCKER_SOCK", ""), "docker engine socket for the docker op family (empty = /var/run/docker.sock; rootd-only, M2.1)")
 	)
 	flag.Parse()
 
@@ -59,7 +60,8 @@ func main() {
 
 	err := rootd.Run(ctx, rootd.RunConfig{
 		Sock: *sock, AuditDir: *auditDir, AllowedUIDs: splitNonEmpty(*allowed),
-		RotationBytes: *rotation, ReserveBytes: *reserve, AdmissionQuota: *quota, Version: Version,
+		RotationBytes: *rotation, ReserveBytes: *reserve, AdmissionQuota: *quota,
+		DockerSocket: *dockerSock, Version: Version,
 	})
 	if err != nil {
 		slog.Error("rootd", "error", err)

@@ -1,0 +1,130 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Docker typed-op contracts (M2.1, PHASE2_DOCKER_DESIGN Part A first slice).
+//
+// Seven ops, all privilege: root — the Docker Engine socket is opened ONLY by
+// rootd (SECURITY_DESIGN §2 / ADR-0011): the low-privilege agent process
+// forwards frames, rootd holds the SDK client. Every op is a fixed typed
+// operation (ADR-0008): no generic shell, no free-form arguments beyond the
+// validated target field.
+//
+//   docker.info               — daemon liveness + version + counts (banner)
+//   docker.container.list     — containers (all|running) as summaries
+//   docker.container.inspect  — full inspect JSON (256KB cap)
+//   docker.container.start    — start (idempotent: already-running ack)
+//   docker.container.stop     — stop with optional timeout (idempotent)
+//   docker.container.restart  — restart with optional timeout
+//   docker.container.stats    — single resource snapshot (docker CLI math)
+//
+// Error codes (PrivilegedResponse.error_code): docker_daemon_unavailable,
+// container_not_found, validation_failed, docker_timeout, docker_error.
+// Container create / privileged fields / compose / exec are M2.2+ — their
+// own security review gates them (PHASE2_DOCKER_DESIGN A.5, owner §4).
+// ---------------------------------------------------------------------------
+
+// ---- docker.info -----------------------------------------------------------
+
+// DockerInfoRequest is the daemon liveness probe.
+message DockerInfoRequest {}
+
+// DockerInfoResponse reports daemon reachability and inventory counts.
+message DockerInfoResponse {
+  bool daemon_up = 1;          // false only when the probe itself succeeds
+  string version = 2;          // docker server version
+  int64 containers_total = 3;
+  int64 containers_running = 4;
+  int64 images = 5;
+  string driver = 6;           // storage driver (overlay2)
+}
+
+// ---- docker.container.list -------------------------------------------------
+
+// ContainerSummary is one container's list-view row.
+message ContainerSummary {
+  string container_id = 1;     // short id (12 hex)
+  repeated string names = 2;   // docker names, leading slash stripped
+  string image = 3;            // display image (repo:tag or id)
+  string state = 4;            // running|exited|created|paused|...
+  string status = 5;           // human status ("Up 3 hours")
+  repeated string ports = 6;   // "0.0.0.0:8080->80/tcp" form
+  int64 created = 7;           // unix seconds
+}
+
+// ContainerListRequest lists containers.
+message ContainerListRequest {
+  bool all = 1; // true = every state; false = running only
+}
+
+// ContainerListResponse carries the summaries.
+message ContainerListResponse {
+  repeated ContainerSummary containers = 1;
+}
+
+// ---- docker.container.inspect ----------------------------------------------
+
+// ContainerInspectRequest inspects one container (name or id prefix).
+message ContainerInspectRequest {
+  string target = 1; // docker name or id prefix (rootd-validated)
+}
+
+// ContainerInspectResponse carries the raw inspect JSON.
+message ContainerInspectResponse {
+  string target = 1;
+  string container_id = 2;
+  bytes inspect = 3;    // raw docker inspect JSON (capped)
+  bool truncated = 4;   // true when the cap clipped the body
+}
+
+// ---- container actions ------------------------------------------------------
+
+// ContainerStartRequest starts a stopped container.
+message ContainerStartRequest {
+  string target = 1;
+}
+
+// ContainerStopRequest stops a running container.
+message ContainerStopRequest {
+  string target = 1;
+  int64 timeout = 2; // seconds for the graceful stop; 0 = daemon default
+}
+
+// ContainerRestartRequest restarts a container.
+message ContainerRestartRequest {
+  string target = 1;
+  int64 timeout = 2; // seconds for the graceful stop phase; 0 = default
+}
+
+// ContainerActionResult is the shared action reply. already=true marks the
+// idempotent shape: the container was already in the desired state (the
+// daemon answered 409/304 or a pre-check saw it) and the action is a no-op
+// success, not an error.
+message ContainerActionResult {
+  string target = 1;
+  string state = 2;   // container state after the action
+  bool already = 3;   // idempotent no-op
+}
+
+// ---- docker.container.stats --------------------------------------------------
+
+// ContainerStatsRequest samples one container's resources.
+message ContainerStatsRequest {
+  string target = 1;
+}
+
+// ContainerStatsResponse is one snapshot computed with the docker CLI
+// formulas (cpu delta over system delta; cache-corrected memory percent).
+message ContainerStatsResponse {
+  string target = 1;
+  double cpu_pct = 2;
+  int64 mem_usage_bytes = 3;
+  int64 mem_limit_bytes = 4;
+  double mem_pct = 5;
+  int64 rx_bytes = 6;
+  int64 tx_bytes = 7;
+  int64 pids = 8;
+}
