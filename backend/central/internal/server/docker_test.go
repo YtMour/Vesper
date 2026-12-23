@@ -32,6 +32,11 @@ import (
 // doAs issues a request with an explicit cookie (viewer sessions).
 func (e *restEnv) doAs(t *testing.T, cookie, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return e.doAsCSRF(t, cookie, "", method, path, body)
+}
+
+func (e *restEnv) doAsCSRF(t *testing.T, cookie, csrf, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	var rdr *strings.Reader
 	if body != "" {
 		rdr = strings.NewReader(body)
@@ -42,6 +47,9 @@ func (e *restEnv) doAs(t *testing.T, cookie, method, path, body string) *httptes
 	req.Header.Set("Cookie", cookie)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if csrf != "" {
+		req.Header.Set(authsvc.CSRFHeader, csrf)
 	}
 	rec := httptest.NewRecorder()
 	e.eng.ServeHTTP(rec, req)
@@ -278,8 +286,6 @@ func addUserWithRole(t *testing.T, env *restEnv, name, role string) (string, str
 
 func TestTaskPolling_ScopeAuthorization(t *testing.T) {
 	env, _ := newDockerEnv(t)
-	dockerReadBudgetSec = 30
-	dockerActionBudgetSec = 60
 
 	// Seed two scoped tasks.
 	seedTask(t, env, "task-srva", "srv-a", "admin")
@@ -351,3 +357,35 @@ func userIDOf(t *testing.T, env *restEnv, name string) string {
 }
 
 func strPtrS(s string) *string { return &s }
+
+// TestDockerREST_DuplicateSubmission: two identical POSTs create two tasks
+// (each REST request is a deliberate action — dedupe happens at the engine
+// idempotency-key layer for RETRIES, not across user requests). The docker
+// side-effect count is bounded by the op semantics: the second task's rootd
+// run reports already=true (pre-check) or absorbs a typed conflict, so the
+// daemon sees at most one real transition.
+func TestDockerREST_DuplicateSubmission(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	var ids []string
+	for i := 0; i < 2; i++ {
+		rec := env.doAsCSRF(t, env.cookie, env.csrf, http.MethodPost,
+			"/api/v1/servers/srv-a/docker/containers/web/start", `{"x":1}`)
+		if rec.Code != http.StatusAccepted && rec.Code != http.StatusOK {
+			t.Fatalf("start %d: %d %s", i, rec.Code, rec.Body.String())
+		}
+		var body map[string]any
+		json.Unmarshal(rec.Body.Bytes(), &body)
+		id, _ := body["task_id"].(string)
+		ids = append(ids, id)
+	}
+	if ids[0] == ids[1] || ids[0] == "" || ids[1] == "" {
+		t.Fatalf("two tasks expected, distinct ids: %v", ids)
+	}
+	var count int64
+	env.db.Model(&db.Task{}).Where("op = ? AND scope_server_id = ?",
+		"docker.container.start", "srv-a").Count(&count)
+	if count != 2 {
+		t.Errorf("task rows: %d, want 2", count)
+	}
+}

@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
 )
@@ -411,17 +412,28 @@ func (b *SDKBackend) currentState(ctx context.Context, target string) (string, b
 // ---- error mapping ---------------------------------------------------------------
 
 // mapSDKError converts a raw SDK/client error into the typed contract.
-// Daemon-down shapes: unix socket dial failures, connection refused,
-// permission denied on the socket. Not-found: the engine's 404 ("No such
-// container"). Conflict: 409/304. Timeout: ctx deadlines. Everything else
-// keeps the operation name and lands as docker_error with the raw cause
-// wrapped (diagnosable, no secrets — the cause is a client/daemon message).
+//
+// Priority (P1 review: typed first, strings last):
+//  1. ctx deadline/cancel → docker_timeout;
+//  2. containerd errdefs predicates — the client wraps HTTP statuses into
+//     errdef errors (404→IsNotFound, 409→IsConflict, 304→IsNotModified),
+//     so not-found/conflict/no-op are TYPED decisions, not string matches;
+//  3. daemon-down dial shapes — go-connections dial errors carry no type
+//     (plain fmt.Errorf at the socket layer), so the socket-missing /
+//     refused / permission-denied family stays a documented string check;
+//  4. everything else → docker_error with the raw cause wrapped.
 func mapSDKError(op string, err error) error {
 	if err == nil {
 		return nil
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return &CodeError{Code: CodeTimeout, Msg: op + ": deadline exceeded", Err: err}
+	}
+	switch {
+	case cerrdefs.IsNotFound(err):
+		return &CodeError{Code: CodeNotFound, Msg: op, Err: err}
+	case cerrdefs.IsConflict(err), cerrdefs.IsNotModified(err):
+		return &CodeError{Code: CodeConflict, Msg: op, Err: err}
 	}
 	low := strings.ToLower(err.Error())
 	switch {

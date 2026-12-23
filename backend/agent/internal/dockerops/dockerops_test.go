@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	cerrdefs "github.com/containerd/errdefs"
+	"github.com/containerd/errdefs/pkg/errhttp"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/go-connections/nat"
@@ -289,5 +291,44 @@ func TestProjectInspect_NilGuards(t *testing.T) {
 	})
 	if dto == nil || dto.ID != "x" || dto.Name != "x" || dto.Created != 0 {
 		t.Fatalf("nil-guard projection: %+v", dto)
+	}
+}
+
+// ---- P1 review: typed error precedence over string matching ---------------------
+
+// TestMapSDKError_TypedErrdefs builds the errors the way the docker client
+// actually does — errhttp.ToNative wraps the daemon's status body into a
+// containerd errdef error (404→NotFound, 409→Conflict, 304→NotModified) —
+// and asserts mapSDKError decides on the TYPE, not the message text. A
+// hostile/mysterious message body ("something weird happened") still maps
+// by status.
+func TestMapSDKError_TypedErrdefs(t *testing.T) {
+	cases := []struct {
+		status int
+		want   string
+	}{
+		{404, CodeNotFound},
+		{409, CodeConflict},
+		{304, CodeConflict},
+		{400, CodeInternal}, // invalid param — not a state code
+		{500, CodeInternal},
+	}
+	for _, tc := range cases {
+		body := fmt.Errorf("something weird happened (no magic words in here)")
+		err := errhttp.ToNative(tc.status)
+		if err == nil {
+			t.Fatalf("status %d: ToNative returned nil", tc.status)
+		}
+		// Mirror the client's wrap: errhttp error over the body error.
+		wrapped := fmt.Errorf("%w: %w", err, body)
+		got := mapSDKError("op", wrapped)
+		if ErrorCode(got) != tc.want {
+			t.Errorf("status %d: got %q, want %q", tc.status, ErrorCode(got), tc.want)
+		}
+	}
+	// NotFound must survive even under a nested opaque body.
+	nf := errhttp.ToNative(404)
+	if cerrdefs.IsNotFound(nf) != true {
+		t.Error("sanity: 404 must be IsNotFound")
 	}
 }
