@@ -239,7 +239,7 @@ ADR 全部确认 → Phase 1 开工。
 | M | 内容 | 验收门 |
 |---|---|---|
 | M2.0 | quick-win 批（#11 AuditAck failed_seqs / #12 sweeper stale 收割 / #13 单 gen rotate 兜底 / #14 监控补齐）+ **execx/safepath 基座** + lint-no-shell CI 卡点 | T6.5-T6.8 回归 + CI 绿 |
-| M2.1 | Docker ops 22 个（proto docker.proto + rootd SDK 子包 + validator + 权限码 + REST） | T1.1-T1.8 + T2.1-T2.5 |
+| M2.1 | Docker 基础能力 7 op（owner 授权裁剪：info/container list/inspect/start/stop/restart/stats；proto docker.proto + rootd SDK 子包 + validator + 权限码 + REST；create/特权门留 M2.2 安全评审） | T1.1-T1.8 + T2.1-T2.5 子集 |
 | M2.2 | Compose 10 个（compose.proto + execx argv + validate 三层 + 版本回滚 + compose_projects/file_versions 表） | T3.1-T3.8 |
 | M2.3 | Terminal D5（lease/WS 桥/rootd pty/五路关闭/denied 审计/kill API——TERMINAL_DESIGN T.12 五步） | T4.1-T4.14 |
 | M2.4 | 前端：DockerPage + ComposePage + 终端 dock（xterm.js + Zustand） | T4.15 + E2E ×3 |
@@ -266,4 +266,9 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
   - f5e715d `fix(rootd)` #14：gens_on_disk + tier<75 平衡态 warn（2 个单测）
   - 0564e7d `style` gofmt 收尾（CI 51277032875 gofmt job 抓出）
   - CI 51278774354 四流水线全绿（backend/frontend/proto/e2e）
-- [ ] owner 审查 M2.0 → 确认后 M2.1 Docker 最小闭环（daemon info/容器 list/inspect/logs/start/stop/restart，暂不含 create/特权）
+- [x] owner 审查 M2.0（2026-12-23 第二轮授权：代码+CI 验收通过；VPS 实测仍按 TEST_PLAN 排期，不得记为已实测）
+- [x] **M2.1 开工**——Docker 基础能力 7 op（owner 授权 §二）：
+  - 0f6b019 `feat(docker)`：docker.proto 7 op（additive，buf 过）+ agent dockerops 包（Backend 接口 + SDKBackend 懒连接 + *CodeError typed 契约 + ValidateTarget/Timeout + CLI 公式 stats）+ rootd RegisterDockerOps（start/stop/restart Destructive→intent-first 审计）+ Invoke coded-error 透传 + RunConfig.DockerSocket（双入口 flag/env）+ agent opregistry 七镜像（action 粗锁 docker）+ central 注册表七条 + docker:read/docker:admin 权限码（viewer 只读）+ REST /servers/:id/docker/* 任务包装（服务器存在性=归属锚，30s/60s 有界等待，200 带结果或 202 带 task id）
+  - ccba061 `test(docker)`：rootd fake-Backend 全矩阵（daemon up/down、not found、状态转换+幂等 already、非法 target 6 形先验后打、timeout 界、审计完整性）+ dockerops 表驱动（mapSDKError 14 形、validator、stats 数学）+ executor（root 路由、helper_unavailable、错误码进 task message）+ REST（202 形状、404 锚、RBAC viewer 403、跨服务器 scope）+ engine（七 op 镜像、幂等键重放、坏参数拒绝）
+  - 依赖：docker/docker v28.3.3+incompatible + go-connections pin v0.5.0（workspace MVS 经 central testcontainers 拉 v0.8.2 砍掉 sockets.DialPipe；testcontainers 只用 nat.Port）
+- [ ] owner 审查 M2.1 → M2.2 容器创建安全门（privileged/binds/devices/pid/host-network/cap-add/security-opt 分级 + 特权凭证短期绑定 rootd 独立验证）
