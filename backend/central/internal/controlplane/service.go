@@ -353,12 +353,8 @@ func (s *Service) onRootdAuditBatch(ctx context.Context, agentID string, batch *
 			// the ack home so the agent rewinds its tailer offset and
 			// re-ships the window (dedup absorbs what did land).
 			failedSeqs = make([]int64, 0, len(rows))
-	// Pre-seed a unique index on source_event_id with ev-a's value so the
-	// batch INSERT fails on the violation and the fallback runs: ev-a's
-	// per-record insert hits the index (rejected -> rides the ack), ev-b's
-	// lands. Deterministic and dialect-portable.
-	for i := range rows {
-			if e := s.db.WithContext(ctx).Clauses(onConflict).Create(&rows[i]).Error; e != nil {
+			for i := range rows {
+				if e := s.db.WithContext(ctx).Clauses(onConflict).Create(&rows[i]).Error; e != nil {
 					sid := ""
 					if rows[i].SourceEventID != nil {
 						sid = *rows[i].SourceEventID
