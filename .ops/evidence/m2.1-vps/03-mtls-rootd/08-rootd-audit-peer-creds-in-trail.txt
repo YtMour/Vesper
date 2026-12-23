@@ -1,0 +1,5 @@
+== rootd audit: peer creds in trail ==
+
+audit_state.json
+canary-marks.jsonl
+canary-marks.jsonl.bak-phaseC

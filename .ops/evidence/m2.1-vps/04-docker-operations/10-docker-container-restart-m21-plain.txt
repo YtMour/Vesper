@@ -1,0 +1,5 @@
+== docker.container.restart m21-plain ==
+
+{"result":{"state":"running","target":"m21-plain"},"status":"succeeded","task_id":"01a2a3dc-1269-7ab4-b460-08a201247648"}
+m21-secret | Exited (1) 27 seconds ago
+m21-plain | Up 2 seconds

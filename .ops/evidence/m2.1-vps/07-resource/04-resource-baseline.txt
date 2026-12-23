@@ -1,0 +1,17 @@
+== resource baseline ==
+
+--- ps ---
+    PID USER       RSS %CPU CMD
+ 746274 root     173880 0.1 /usr/local/bin/vesper-central
+ 748202 vesper-+ 23952  0.0 /usr/local/bin/vesper-agent serve
+ 748679 root     18664  0.0 /usr/local/bin/vesper-rootd
+--- pg connections ---
+16
+--- mem ---
+               total        used        free      shared  buff/cache   available
+Mem:            1919         761         114          29        1265        1158
+--- docker ---
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          7         2         757.8MB   532.5MB (70%)
+Containers      3         1         135.2kB   81.92kB (60%)
+Local Volumes   4         1         89.89MB   89.89MB (100%)

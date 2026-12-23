@@ -1,0 +1,6 @@
+== cert chain ==
+
+subject=O = Vesper, CN = vesper-agent-01a2a3d1-bc60-7136-a8ae-dea7aa3a41c2
+issuer=O = Vesper, CN = Vesper Agent CA
+notBefore=Dec 23 16:47:41 2026 GMT
+notAfter=Mar 23 16:52:41 2027 GMT

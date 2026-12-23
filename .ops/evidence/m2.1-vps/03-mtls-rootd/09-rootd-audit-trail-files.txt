@@ -1,0 +1,10 @@
+== rootd audit trail files ==
+
+total 1020
+drwxr-s--- 3 root vesper-agent    4096 Dec 22 18:54 .
+drwx------ 3 root root            4096 Dec 22 18:40 ..
+drwx------ 2 root vesper-agent    4096 Dec 22 18:41 .reserve
+-rw-r----- 1 root vesper-agent      20 Dec 23 17:10 audit_state.json
+-rw-r----- 1 root vesper-agent    3580 Dec 22 19:18 canary-marks.jsonl
+-rw-r----- 1 root vesper-agent      53 Dec 22 18:54 canary-marks.jsonl.bak-phaseC
+-rw-r----- 1 root vesper-agent 1014394 Dec 23 17:10 rootd-audit-1.jsonl

@@ -1,0 +1,3 @@
+== docker.container.stats ==
+
+{"result":{"cpuPct":0.00006545933973488763,"memLimitBytes":"2013061120","memPct":0.14304026695423933,"memUsageBytes":"2879488","pids":"2","target":"m21-plain"},"status":"succeeded","task_id":"01a2a3db-d190-7053-a59a-2ecf4761dc42"}

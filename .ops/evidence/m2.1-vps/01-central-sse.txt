@@ -1,0 +1,3 @@
+event: tasks
+data: {"type":"task.state","topic":"tasks","server_id":"01a2a3cf-89c9-76ef-8829-296b27e1ed15","payload":{"op":"docker.info","status":"succeeded","task_id":"01a2a3dc-9919-72f6-a754-097517257794"},"seq":24}
+

@@ -1,0 +1,3 @@
+== operator stop m21-plain again (already stopped) ==
+
+{"result":{"already":true,"state":"exited","target":"m21-plain"},"status":"succeeded","task_id":"01a2a3de-b2c3-7d50-87f7-ad89a9e0b3cd"}

@@ -1,0 +1,6 @@
+== agent disconnect window ==
+
+agent status during down: disconnected
+op during agent down: 202
+{"accepted":true,"poll":"/api/v1/tasks/01a2a3e1-865f-79ab-9fe1-046af4e257b6","status":"pending","task_id":"01a2a3e1-865f-79ab-9fe1-046af4e257b6"}
+{"result":{"containersTotal":"3","daemonUp":true,"driver":"overlayfs","images":"7","version":"29.1.3"},"status":"succeeded","task_id":"01a2a3e2-0bcd-7

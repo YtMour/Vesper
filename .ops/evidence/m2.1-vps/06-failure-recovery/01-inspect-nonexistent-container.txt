@@ -1,0 +1,3 @@
+== inspect nonexistent container ==
+
+{"error":"container_not_found: inspect: Error response from daemon: No such container: no-such-container (container_not_found)","error_code":"task_failed","status":"failed","task_id":"01a2a3de-d8c0-7816-8b75-2633b038fda7"}

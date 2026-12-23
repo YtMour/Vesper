@@ -1,0 +1,4 @@
+== viewer start (expect 403) ==
+
+code: 403
+{"error":"permission denied","required":"docker:admin"}

@@ -1,0 +1,3 @@
+== socket perms ==
+
+srw-rw---- 1 root vesper-agent 0 Dec 23 17:02 /run/vesper/root.sock

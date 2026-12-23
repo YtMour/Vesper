@@ -1,0 +1,7 @@
+== audit items shape ==
+
+{"id": "01a2a3de-ddf8-73cb-94ca-fe3c2e185e46", "ts": "2026-12-23T17:07:01.752249Z", "actor_type": "user", "actor_id": "e6f88d77-13a7-4ff1-85d8-b34cb08faa6e", "actor_name": "m21-viewer", "actor_ip": "127.0.0.1", "source":
+{"id": "01a2a3de-ddd6-7b4f-b2f4-12f960cf9693", "ts": "2026-12-23T17:07:01.718741Z", "actor_type": "user", "actor_id": "01a2a3ca-896e-7083-b722-96196ee40eea", "actor_name": "admin", "actor_ip": "127.0.0.1", "source": "res
+{"id": "01a2a3de-ddbe-7064-beaf-7db011a71cf7", "ts": "2026-12-23T17:07:01.694026Z", "actor_type": "user", "actor_id": "01a2a3ca-896e-7083-b722-96196ee40eea", "actor_name": "admin", "actor_ip": "127.0.0.1", "source": "res
+{"id": "01a2a3de-dd9e-70f1-8cfc-4c9c1c1b46e4", "ts": "2026-12-23T17:07:01.662062Z", "actor_type": "user", "actor_id": "01a2a3ca-896e-7083-b722-96196ee40eea", "actor_name": "admin", "actor_ip": "127.0.0.1", "source": "res
+{"id": "01a2a3de-dd19-77f2-b7d1-7879883b9887", "ts": "2026-12-23T17:07:01.529521Z", "actor_type": "user", "actor_id": "01a2a3ca-896e-7083-b722-96196ee40eea", "actor_name": "admin", "actor_ip": "127.0.0.1", "source": "res

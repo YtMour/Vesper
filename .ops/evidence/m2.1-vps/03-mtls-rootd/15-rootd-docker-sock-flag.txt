@@ -1,0 +1,3 @@
+== rootd docker sock flag ==
+
+/usr/local/bin/vesper-rootd 

@@ -1,0 +1,5 @@
+== operator cancel SYSTEM (unscoped, created_by admin) — expect 404 ==
+
+sys task: 01a2a3d4-ad75-73b3-8ab6-e22356f1fb2a
+code: 404
+{"error":"task not found"}

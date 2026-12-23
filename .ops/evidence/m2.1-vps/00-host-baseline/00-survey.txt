@@ -1,0 +1,52 @@
+=== M2.1 VPS BASELINE ===
+2026-12-23T15:56:47Z
+--- os ---
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+6.8.0-134-generic
+--- cpu/mem/disk ---
+1
+               total        used        free      shared  buff/cache   available
+Mem:            1919         632         161          39        1356        1287
+/dev/vda1        29G  3.8G   25G  14% /
+--- services ---
+docker: active
+postgresql: inactive
+none
+nginx: inactive
+none
+vesper-agent: active
+vesper-rootd: active
+vesper-central: inactive
+none
+--- docker ---
+Docker version 29.1.3, build 29.1.3-0ubuntu3~24.04.2
+Docker Compose version 2.40.3+ds1-0ubuntu1~24.04.1
+vesper-web | nginx:alpine | Up 8 hours
+vesper-central-1 | vesper-central:phase1 | Up 20 hours
+vesper-postgres-1 | postgres:16-alpine | Up 21 hours (healthy)
+--- compose stack ---
+vesper-central-1 Up 20 hours 0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp, 0.0.0.0:8443->8443/tcp, [::]:8443->8443/tcp
+vesper-postgres-1 Up 21 hours (healthy) 5432/tcp
+--- users ---
+no vesper user
+no agent user
+--- partitions ---
+NAME    MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+sda       8:0    0  368K  1 disk 
+sr0      11:0    1 1024M  0 rom  
+vda     253:0    0   30G  0 disk 
+--- listening ---
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                                  
+LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*    users:(("docker-proxy",pid=419204,fd=7))                
+LISTEN 0      4096         0.0.0.0:8081       0.0.0.0:*    users:(("docker-proxy",pid=606650,fd=7))                
+LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=14763,fd=15))             
+LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=14763,fd=17))             
+LISTEN 0      4096         0.0.0.0:8443       0.0.0.0:*    users:(("docker-proxy",pid=419224,fd=7))                
+LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=28042,fd=3),("systemd",pid=1,fd=128))
+LISTEN 0      4096       127.0.0.1:42005      0.0.0.0:*    users:(("containerd",pid=29034,fd=14))                  
+LISTEN 0      4096            [::]:8080          [::]:*    users:(("docker-proxy",pid=419208,fd=7))                
+LISTEN 0      4096            [::]:8081          [::]:*    users:(("docker-proxy",pid=606654,fd=7))                
+LISTEN 0      4096            [::]:8443          [::]:*    users:(("docker-proxy",pid=419229,fd=7))                
+LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=28042,fd=4),("systemd",pid=1,fd=132))
+--- time sync ---
+System clock synchronized: yes

@@ -1,0 +1,3 @@
+== docker.container.list ==
+
+{"result":{"containers":[{"containerId":"ed3c8b1711d1","created":"1798045412","image":"postgres:16-alpine","names":["m21-secret"],"state":"exited","status":"Exited (1) 8 seconds ago"},{"containerId":"0ce9da5df3a6","created":"1798045405","image":"nginx:alpine","names":["m21-plain"],"ports":["80/tcp"],"state":"running","status":"Up 15 seconds"},{"containerId":"605d8d3d27ca","created":"1798012981","image":"nginx:alpine","names":["vesper-web"],"ports":["80/tcp","0.0.0.0:8081-\u003e8081/tcp",":::8081-\u003e8081/tcp"],"state":"running","status":"Up 9 hours"}]},"status":"succeeded","task_id":"01a2a3db-cf6d-74e5-9a20-2f67c2a8aa79"}

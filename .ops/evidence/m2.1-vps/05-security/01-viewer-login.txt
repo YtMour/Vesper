@@ -1,0 +1,4 @@
+== viewer login ==
+
+code: 200
+viewer perms: ['servers:read', 'agents:read', 'tasks:read', 'enrollments:read', 'audit:read', 'metrics:read', 'events:read', 'docker:read']

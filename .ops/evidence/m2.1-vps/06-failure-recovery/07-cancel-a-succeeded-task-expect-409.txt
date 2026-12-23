@@ -1,0 +1,3 @@
+== cancel a succeeded task (expect 409) ==
+
+{"error":"task not cancellable: status failed"}

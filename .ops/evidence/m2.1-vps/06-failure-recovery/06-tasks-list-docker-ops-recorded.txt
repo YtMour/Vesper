@@ -1,0 +1,8 @@
+== tasks list (docker ops recorded) ==
+
+01a2a3de docker.container.restart failed admin
+01a2a3de docker.container.stop failed admin
+01a2a3de docker.container.start failed admin
+01a2a3de docker.container.inspect failed admin
+01a2a3de docker.container.stop succeeded m21-operator
+01a2a3de docker.container.start succeeded m21-operator

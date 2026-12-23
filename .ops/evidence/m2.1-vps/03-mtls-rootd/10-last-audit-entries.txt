@@ -1,0 +1,10 @@
+== last audit entries ==
+
+-- /var/lib/vesper/rootd/audit/canary-marks.jsonl --
+{"ts":1797967119,"note":"e3-window-1","peer_uid":"0:0"}
+{"ts":1797967119,"note":"e3-window-2","peer_uid":"0:0"}
+
+-- /var/lib/vesper/rootd/audit/rootd-audit-1.jsonl --
+{"event_id":"01a2a3e2-0be0-7d73-9329-a7d87af16272","gen":1,"seq":5617,"ts":1798045830112,"op":"docker.info","peer_uid":"997:988","session_id":"01a2a3e2-0bcd-724f-9b4a-73d339f73069","duration_ms":15,"result":"result"}
+{"event_id":"01a2a3e2-36da-75a3-a88a-85a2cbabfb3c","gen":1,"seq":5618,"ts":1798045841114,"op":"canary.whoami","peer_uid":"997:988","session_id":"canary-probe","result":"result"}
+

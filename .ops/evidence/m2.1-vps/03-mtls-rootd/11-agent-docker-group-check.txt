@@ -1,0 +1,3 @@
+== agent docker group check ==
+
+uid=997(vesper-agent) gid=988(vesper-agent) groups=988(vesper-agent)

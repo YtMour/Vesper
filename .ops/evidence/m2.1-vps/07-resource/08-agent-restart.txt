@@ -1,0 +1,4 @@
+== agent restart ==
+
+active
+{"result":{"containersRunning":"1","containersTotal":"3","daemonUp":true,"driver":"overlayfs","images":"7","version":"29.1.3"},"status":"succeeded","task_id":"01a2a3df-d347-79a9-9722-4ba62a1b8737"}

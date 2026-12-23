@@ -1,0 +1,51 @@
+== inspect nonexistent container ==
+{"error":"container_not_found: inspect: Error response from daemon: No such container: no-such-container (container_not_found)","error_code":"task_failed","status":"failed","task_id":"01a2a3de-d8c0-7816-8b75-2633b038fda7"}
+== start nonexistent ==
+{"error":"container_not_found: start: Error response from daemon: No such container: no-such-container (container_not_found)","error_code":"task_failed","status":"failed","task_id":"01a2a3de-d9d2-7ac5-8f9a-f85b1253a348"}
+== stop nonexistent ==
+{"error":"container_not_found: stop: Error response from daemon: No such container: no-such-container (container_not_found)","error_code":"task_failed","status":"failed","task_id":"01a2a3de-dae3-7023-8542-4e83c3d8933a"}
+== restart nonexistent ==
+{"error":"container_not_found: restart: Error response from daemon: No such container: no-such-container (container_not_found)","error_code":"task_failed","status":"failed","task_id":"01a2a3de-dbf1-7e0a-a68d-a7f0c609d0ea"}
+== audit trail (docker ops) ==
+== tasks list (docker ops recorded) ==
+01a2a3de docker.container.restart failed admin
+01a2a3de docker.container.stop failed admin
+01a2a3de docker.container.start failed admin
+01a2a3de docker.container.inspect failed admin
+01a2a3de docker.container.stop succeeded m21-operator
+01a2a3de docker.container.start succeeded m21-operator
+== cancel a succeeded task (expect 409) ==
+{"error":"task not cancellable: status failed"}
+== viewer cancel system task (expect 404 — VPS boundary) ==
+code: 403
+== audit items shape ==
+{"id": "01a2a3de-ddf8-73cb-94ca-fe3c2e185e46", "ts": "2026-12-23T17:07:01.752249Z", "actor_type": "user", "actor_id": "e6f88d77-13a7-4ff1-85d8-b34cb08faa6e", "actor_name": "m21-viewer", "actor_ip": "127.0.0.1", "source":
+{"id": "01a2a3de-ddd6-7b4f-b2f4-12f960cf9693", "ts": "2026-12-23T17:07:01.718741Z", "actor_type": "user", "actor_id": "01a2a3ca-896e-7083-b722-96196ee40eea", "actor_name": "admin", "actor_ip": "127.0.0.1", "source": "res
+{"id": "01a2a3de-ddbe-7064-beaf-7db011a71cf7", "ts": "2026-12-23T17:07:01.694026Z", "actor_type": "user", "actor_id": "01a2a3ca-896e-7083-b722-96196ee40eea", "actor_name": "admin", "actor_ip": "127.0.0.1", "source": "res
+{"id": "01a2a3de-dd9e-70f1-8cfc-4c9c1c1b46e4", "ts": "2026-12-23T17:07:01.662062Z", "actor_type": "user", "actor_id": "01a2a3ca-896e-7083-b722-96196ee40eea", "actor_name": "admin", "actor_ip": "127.0.0.1", "source": "res
+{"id": "01a2a3de-dd19-77f2-b7d1-7879883b9887", "ts": "2026-12-23T17:07:01.529521Z", "actor_type": "user", "actor_id": "01a2a3ca-896e-7083-b722-96196ee40eea", "actor_name": "admin", "actor_ip": "127.0.0.1", "source": "res
+== docker ops in audit ==
+docker audit entries: 30
+post.servers/:id/docker/containers/:target/restart success
+post.servers/:id/docker/containers/:target/stop success
+post.servers/:id/docker/containers/:target/start success
+get.servers/:id/docker/containers/:target success
+== operator cancel own scoped task (expect 200) ==
+op info: 200
+{"error":"task not found"}
+== operator cancel SYSTEM (unscoped, created_by admin) — expect 404 ==
+sys task: 01a2a3d4-ad75-73b3-8ab6-e22356f1fb2a
+code: 404
+{"error":"task not found"}
+== create pending task (docker.info, no agent dispatch) ==
+create: 201
+pending task: 01a2a3df-1521-7707-b83c-f325e1fc13ec
+status: pending scope: None created_by: None
+== operator cancels admin scoped task (expect 404) ==
+code: 404
+{"error":"task not found"}
+== admin cancels the pending task (expect 200) ==
+{"status":"cancelled"}
+== timeout test (docker stats with 1s timeout) ==
+create: 201
+{"id":"01a2a3e2-5506-78e8-ba58-78c4c8a662c1","parent_id":null,"type":"docker.container.stats","op":"docker.container.stats","scope_server_id":null,"idempotency_key":"01a2a3e2-5506-78e0-afec-a54b93487ce7","params":{"target":"m21-plain"},"status":"pending","deadline":null,"timeout":0,"priority":0,"created_by":"admin","schedule_id":null,"dispatched_at":null,"started_at":null,"finished_at":null,"error

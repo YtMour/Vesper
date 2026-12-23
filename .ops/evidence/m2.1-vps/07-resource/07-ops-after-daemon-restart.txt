@@ -1,0 +1,4 @@
+== ops after daemon restart ==
+
+{"result":{"containersRunning":"1","containersTotal":"3","daemonUp":true,"driver":"overlayfs","images":"7","version":"29.1.3"},"status":"succeeded","task_id":"01a2a3df-c122-7f30-878e-4c47c06b3e9d"}
+{"result":{"containerId":"0ce9da5df3a66370049ea3d35a4e80d10f586e5e54af79bab9404a362d19da6f","inspect":{"created":"1798045405","finishedAt":"1798045673","id":"0ce9da5df3a66370049ea3d35a4e80d10f586e5e54

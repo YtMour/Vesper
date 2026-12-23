@@ -1,0 +1,3 @@
+== admin cancels the pending task (expect 200) ==
+
+{"status":"cancelled"}

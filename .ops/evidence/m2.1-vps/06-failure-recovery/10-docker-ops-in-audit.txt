@@ -1,0 +1,7 @@
+== docker ops in audit ==
+
+docker audit entries: 30
+post.servers/:id/docker/containers/:target/restart success
+post.servers/:id/docker/containers/:target/stop success
+post.servers/:id/docker/containers/:target/start success
+get.servers/:id/docker/containers/:target success

@@ -1,0 +1,4 @@
+== agent can reach docker.sock? (should be root-only via rootd) ==
+
+bash: line 1: /var/run/docker.sock: Permission denied
+rc=1

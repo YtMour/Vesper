@@ -1,0 +1,14 @@
+== enrollment flow (ADR-0002) ==
+POST /api/v1/enrollments (admin, CSRF) -> {id, token, expires_at, server_hint}
+  token TTL 15m (default), max_uses 1.
+POST /opt/vesper/install-agent.sh equivalent (manual):
+  vesper-agent enroll -central 127.0.0.1:8443 -token <TOKEN> -data-dir /var/lib/vesper
+Result (log):
+  {"level":"INFO","msg":"enrolled","agent_id":"01a2a3d1-bc60-7136-a8ae-dea7aa3a41c2",
+   "cert_not_after":"2027-03-23T16:52:41Z","renew_after_days":30,
+   "agent_pem":"/var/lib/vesper/agent.pem",
+   "leaf_fingerprint":"9d0283cf7673dec2131d19ddb13ab4951f12730d916c0c2071919e779a6711cd"}
+Files written: agent.key agent.pem ca.pem (CSR generated locally, central CA-signed).
+Meta: agent_id 01a2a3d1-bc60-7136-a8ae-dea7aa3a41c2, central 127.0.0.1:8443.
+Token redaction: the enrollment token was passed via CLI flag on the VPS shell
+(single-use, 15m TTL, consumed); not stored in git or evidence.

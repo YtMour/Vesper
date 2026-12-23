@@ -1,0 +1,4 @@
+== operator cancels admin scoped task (expect 404) ==
+
+code: 404
+{"error":"task not found"}

@@ -1,0 +1,3 @@
+== restart nonexistent ==
+
+{"error":"container_not_found: restart: Error response from daemon: No such container: no-such-container (container_not_found)","error_code":"task_failed","status":"failed","task_id":"01a2a3de-dbf1-7e0a-a68d-a7f0c609d0ea"}

@@ -1,0 +1,3 @@
+== agents ==
+
+{"items":[{"id":"01a2a3d1-bc60-7136-a8ae-dea7aa3a41c2","server_id":"01a2a3cf-89c9-76ef-8829-296b27e1ed15","agent_version":"dev","capabilities":null,"protocol_version":1,"status":"connected","started_at":"2026-12-23T16:52:41.18408Z","last_heartbeat_at":"2026-12-23T17:03:19.521242Z","journal_seq_last":272,"enrollment_id":"01a2a3cf-9985-768d-ac3d-474bef973ec1","current_cert_id":"01a2a3d1-bc61-7ded-ae7f-18d791bb0c9a"}]}== test containers ==

@@ -1,0 +1,5 @@
+== create pending task (docker.info, no agent dispatch) ==
+
+create: 201
+pending task: 01a2a3df-1521-7707-b83c-f325e1fc13ec
+status: pending scope: None created_by: None

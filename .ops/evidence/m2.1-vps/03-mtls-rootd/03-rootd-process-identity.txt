@@ -1,0 +1,4 @@
+== rootd process identity ==
+
+    PID USER     GROUP    CMD
+ 748679 root     root     /usr/local/bin/vesper-rootd

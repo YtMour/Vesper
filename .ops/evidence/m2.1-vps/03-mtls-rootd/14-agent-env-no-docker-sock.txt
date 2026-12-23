@@ -1,0 +1,12 @@
+== agent env (no docker sock) ==
+
+VESPER_AGENT_DATA_DIR=/var/lib/vesper
+VESPER_AGENT_CENTRAL_ADDR=127.0.0.1:8443
+VESPER_AGENT_CENTRAL_CA=/var/lib/vesper/ca.pem
+VESPER_AGENT_CERT=/var/lib/vesper/agent.pem
+VESPER_AGENT_KEY=/var/lib/vesper/agent.key
+VESPER_AGENT_ROOTD_SOCK=/run/vesper/root.sock
+VESPER_AGENT_ROOTD_AUDIT_DIR=/var/lib/vesper/rootd/audit
+VESPER_AGENT_HEARTBEAT_INTERVAL=15s
+VESPER_AGENT_METRICS_INTERVAL=15s
+VESPER_AGENT_METRICS_BATCH_INTERVAL=30s

@@ -1,0 +1,4 @@
+== operator cancel own scoped task (expect 200) ==
+
+op info: 200
+{"error":"task not found"}

@@ -1,0 +1,4 @@
+== operator login ==
+
+code: 200
+operator perms: ['servers:read', 'servers:update', 'agents:read', 'tasks:read', 'tasks:create', 'tasks:cancel', 'enrollments:read', 'audit:read', 'metrics:read', 'events:read', 'docker:read', 'docker:admin']

@@ -1,0 +1,3 @@
+== agent reconnect after central restart ==
+
+connected 01a2a3d1

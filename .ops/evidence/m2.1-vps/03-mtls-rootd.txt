@@ -1,0 +1,66 @@
+== socket perms ==
+srw-rw---- 1 root vesper-agent 0 Dec 23 17:02 /run/vesper/root.sock
+== agent process identity ==
+    PID USER     GROUP    CMD
+ 748202 vesper-+ vesper-+ /usr/local/bin/vesper-agent serve
+ 749884 root     root     bash -c set -e E=/root/m21-evidence; SID=$(cat /tmp/sid.txt); CSRF=$(cat /tmp/csrf.txt) echo '=== PEERCRED negative test (root dial, uid 0:0 allowed — use a non-root uid) ===' # canary.whoami via a root process is allowed (0:0); the negative test: # dial as uid 1000 (nobody) with a raw gRPC call is complex — use the # socket connect permission as the first gate (already proven: vesper-agent # needed group membership) and SO_PEERCRED via audit trail instead. echo '== socket perms ==' | tee -a $E/03-mtls-rootd.txt ls -la /run/vesper/root.sock | tee -a $E/03-mtls-rootd.txt echo '== agent process identity ==' | tee -a $E/03-mtls-rootd.txt ps -o pid,user,group,cmd -p $(pgrep -f 'vesper-agent serve') | tee -a $E/03-mtls-rootd.txt echo '== rootd process identity ==' | tee -a $E/03-mtls-rootd.txt ps -o pid,user,group,cmd -p $(pgrep -f 'vesper-rootd$') | tee -a $E/03-mtls-rootd.txt echo '== rootd audit trail (last 3) ==' | tee -a $E/03-mtls-rootd.txt tail -3 /var/lib/vesper/rootd/audit/*.jsonl 2>/dev/null | head -c 900 | tee -a $E/03-mtls-rootd.txt echo '== cert chain ==' | tee -a $E/03-mtls-rootd.txt openssl x509 -in /var/lib/vesper/agent.pem -noout -subject -issuer -dates | tee -a $E/03-mtls-rootd.txt echo '== mTLS server verify ==' | tee -a $E/03-mtls-rootd.txt echo | openssl s_client -connect 127.0.0.1:8443 -CAfile /var/lib/vesper/ca.pem 2>/dev/null | grep -E 'Verify return code|subject=|issuer=' | tee -a $E/03-mtls-rootd.txt echo '== SSE capture saved ==' cp /tmp/sse3.txt $E/01-central-sse.txt echo '== users routes check ==' curl -s -b /tmp/vesper-cookies http://127.0.0.1:8080/api/v1/users | head -c 100 echo; echo '== create users via psql fallback ==' sudo -u postgres psql -d vesper -c "\dt" | head -12
+ 749893 root     root     ps -o pid,user,group,cmd -p 748202 749884 749893
+== rootd process identity ==
+    PID USER     GROUP    CMD
+ 748679 root     root     /usr/local/bin/vesper-rootd
+== rootd audit trail (last 3) ==
+== cert chain ==
+subject=O = Vesper, CN = vesper-agent-01a2a3d1-bc60-7136-a8ae-dea7aa3a41c2
+issuer=O = Vesper, CN = Vesper Agent CA
+notBefore=Dec 23 16:47:41 2026 GMT
+notAfter=Mar 23 16:52:41 2027 GMT
+== mTLS server verify ==
+subject=O = Vesper, CN = vesper-central
+issuer=O = Vesper, CN = Vesper Agent CA
+Verify return code: 0 (ok)
+    Verify return code: 0 (ok)
+== non-root UID rootd access (uid 1000) ==
+bash: line 1: /run/vesper/root.sock: Permission denied
+rc=1
+== rootd audit: peer creds in trail ==
+audit_state.json
+canary-marks.jsonl
+canary-marks.jsonl.bak-phaseC
+== rootd audit trail files ==
+total 1020
+drwxr-s--- 3 root vesper-agent    4096 Dec 22 18:54 .
+drwx------ 3 root root            4096 Dec 22 18:40 ..
+drwx------ 2 root vesper-agent    4096 Dec 22 18:41 .reserve
+-rw-r----- 1 root vesper-agent      20 Dec 23 17:10 audit_state.json
+-rw-r----- 1 root vesper-agent    3580 Dec 22 19:18 canary-marks.jsonl
+-rw-r----- 1 root vesper-agent      53 Dec 22 18:54 canary-marks.jsonl.bak-phaseC
+-rw-r----- 1 root vesper-agent 1014394 Dec 23 17:10 rootd-audit-1.jsonl
+== last audit entries ==
+-- /var/lib/vesper/rootd/audit/canary-marks.jsonl --
+{"ts":1797967119,"note":"e3-window-1","peer_uid":"0:0"}
+{"ts":1797967119,"note":"e3-window-2","peer_uid":"0:0"}
+
+-- /var/lib/vesper/rootd/audit/rootd-audit-1.jsonl --
+{"event_id":"01a2a3e2-0be0-7d73-9329-a7d87af16272","gen":1,"seq":5617,"ts":1798045830112,"op":"docker.info","peer_uid":"997:988","session_id":"01a2a3e2-0bcd-724f-9b4a-73d339f73069","duration_ms":15,"result":"result"}
+{"event_id":"01a2a3e2-36da-75a3-a88a-85a2cbabfb3c","gen":1,"seq":5618,"ts":1798045841114,"op":"canary.whoami","peer_uid":"997:988","session_id":"canary-probe","result":"result"}
+
+== agent docker group check ==
+uid=997(vesper-agent) gid=988(vesper-agent) groups=988(vesper-agent)
+== docker.sock perms ==
+srw-rw---- 1 root docker 0 Dec 22 18:03 /var/run/docker.sock
+== agent can reach docker.sock? (should be root-only via rootd) ==
+bash: line 1: /var/run/docker.sock: Permission denied
+rc=1
+== agent env (no docker sock) ==
+VESPER_AGENT_DATA_DIR=/var/lib/vesper
+VESPER_AGENT_CENTRAL_ADDR=127.0.0.1:8443
+VESPER_AGENT_CENTRAL_CA=/var/lib/vesper/ca.pem
+VESPER_AGENT_CERT=/var/lib/vesper/agent.pem
+VESPER_AGENT_KEY=/var/lib/vesper/agent.key
+VESPER_AGENT_ROOTD_SOCK=/run/vesper/root.sock
+VESPER_AGENT_ROOTD_AUDIT_DIR=/var/lib/vesper/rootd/audit
+VESPER_AGENT_HEARTBEAT_INTERVAL=15s
+VESPER_AGENT_METRICS_INTERVAL=15s
+VESPER_AGENT_METRICS_BATCH_INTERVAL=30s
+== rootd docker sock flag ==
+/usr/local/bin/vesper-rootd 

@@ -1,0 +1,5 @@
+== data persistence (tasks survive) ==
+
+01a2a3e1 docker.info succeeded
+01a2a3df docker.info succeeded
+01a2a3df docker.container.inspect succeeded

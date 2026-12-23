@@ -1,0 +1,4 @@
+== timeout test (docker stats with 1s timeout) ==
+
+create: 201
+{"id":"01a2a3e2-5506-78e8-ba58-78c4c8a662c1","parent_id":null,"type":"docker.container.stats","op":"docker.container.stats","scope_server_id":null,"idempotency_key":"01a2a3e2-5506-78e0-afec-a54b93487ce7","params":{"target":"m21-plain"},"status":"pending","deadline":null,"timeout":0,"priority":0,"created_by":"admin","schedule_id":null,"dispatched_at":null,"started_at":null,"finished_at":null,"error

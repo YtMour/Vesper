@@ -1,0 +1,5 @@
+== docker.container.restart m21-plain ==
+
+{"error":"csrf token mismatch"}
+m21-secret | Exited (1) 15 seconds ago
+m21-plain | Up 22 seconds

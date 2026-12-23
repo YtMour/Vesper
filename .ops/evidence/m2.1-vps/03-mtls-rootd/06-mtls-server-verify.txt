@@ -1,0 +1,6 @@
+== mTLS server verify ==
+
+subject=O = Vesper, CN = vesper-central
+issuer=O = Vesper, CN = Vesper Agent CA
+Verify return code: 0 (ok)
+    Verify return code: 0 (ok)

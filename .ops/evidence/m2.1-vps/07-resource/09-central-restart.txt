@@ -1,0 +1,4 @@
+== central restart ==
+
+active
+{"result":{"containersRunning":"1","containersTotal":"3","daemonUp":true,"driver":"overlayfs","images":"7","version":"29.1.3"},"status":"succeeded","task_id":"01a2a3e1-43bf-71ad-993f-67cb6d578711"}

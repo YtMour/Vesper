@@ -1,0 +1,3 @@
+== login (csrf + perms) ==
+
+{"csrf_token":"e5634456a063660e979e233be1ea0363","permissions":["servers:read","servers:update","agents:read","agents:manage","tasks:read","tasks:read:all","tasks:create","tasks:cancel","tasks:cancel:all","enrollments:read","enrollments:manage","audit:read","metrics:read","events:read","users:read","users:manage","roles:read","roles:manage","settings:read","settings:manage","terminal:exec","docker:read","docker:admin"],"user":{"id":"01a2a3ca-896e-7083-b722-96196ee40eea","name":"admin","display_name":"admin","status":"active","last_login_at":"2026-12-23T17:03:23.676194632Z","last_login_ip":"127

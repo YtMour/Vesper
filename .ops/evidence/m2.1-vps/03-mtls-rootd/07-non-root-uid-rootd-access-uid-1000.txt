@@ -1,0 +1,4 @@
+== non-root UID rootd access (uid 1000) ==
+
+bash: line 1: /run/vesper/root.sock: Permission denied
+rc=1
