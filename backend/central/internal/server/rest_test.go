@@ -24,6 +24,11 @@ type restEnv struct {
 	eng    http.Handler
 	csrf   string
 	cookie string
+
+	// viewerCookie/viewerCsrf are optional second-session credentials
+	// (docker_test seeds a viewer).
+	viewerCookie string
+	viewerCsrf   string
 }
 
 func newRestEnv(t *testing.T) *restEnv {

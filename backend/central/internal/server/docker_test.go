@@ -1,0 +1,241 @@
+package server
+
+// docker_test.go — M2.1 docker REST surface: the task-wrapper contract,
+// server-existence ownership anchor, RBAC (docker:read vs docker:admin),
+// and the 202-pending shape when no agent settles the task. Engine-level
+// duplicate submission and sweeper reconcile live in the taskengine tests;
+// the rootd-side matrix lives in agent/internal/rootd/docker_test.go.
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
+	"github.com/vesper/vesper/backend/central/internal/authsvc"
+	"github.com/vesper/vesper/backend/central/internal/controlplane"
+	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/eventbus"
+	"github.com/vesper/vesper/backend/central/internal/taskengine"
+)
+
+// newDockerEnv wires REST + a real task engine (no sweeper, no connected
+// agent — tasks settle as pending, which is exactly the 202 path) and seeds
+// two servers for the cross-server scope test.
+// doAs issues a request with an explicit cookie (viewer sessions).
+func (e *restEnv) doAs(t *testing.T, cookie, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	var rdr *strings.Reader
+	if body != "" {
+		rdr = strings.NewReader(body)
+	} else {
+		rdr = strings.NewReader("")
+	}
+	req := httptest.NewRequest(method, path, rdr)
+	req.Header.Set("Cookie", cookie)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	e.eng.ServeHTTP(rec, req)
+	return rec
+}
+
+func newDockerEnv(t *testing.T) (*restEnv, *taskengine.Engine) {
+	t.Helper()
+	dir := t.TempDir()
+	dbPath := dir + "/docker.db"
+	d, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	err = d.AutoMigrate(
+		&db.User{}, &db.Role{}, &db.Permission{}, &db.UserRole{}, &db.RolePermission{},
+		&db.ServerGrant{}, &db.Session{}, &db.APIKey{},
+		&db.Server{}, &db.Agent{}, &db.Enrollment{}, &db.AgentCertificate{},
+		&db.AuditLog{}, &db.MetricSample{}, &db.Task{}, &db.TaskLog{},
+	)
+	if err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := d.DB(); err == nil {
+			sqlDB.Close()
+		}
+		for _, s := range []string{"-wal", "-shm", "-journal"} {
+			_ = os.Remove(dbPath + s)
+		}
+	})
+	auth := authsvc.New(d, time.Hour, false)
+	if err := auth.SeedBuiltin("admin", "s3cret"); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	// Shrink the wait budgets: with no connected agent every op must reach
+	// the 202 path fast.
+	dockerReadBudgetSec = 1
+	dockerActionBudgetSec = 1
+	t.Cleanup(func() {
+		dockerReadBudgetSec = 30
+		dockerActionBudgetSec = 60
+	})
+
+	engine := taskengine.New(d, controlplane.NewRegistry())
+	s := New(d, nil, engine, auth, eventbus.New())
+	env := &restEnv{db: d, eng: s.Handler()}
+	cookie, csrf := loginAs(t, s.Handler(), "admin", "s3cret")
+	env.cookie, env.csrf = cookie, csrf
+
+	// Two servers: docker-a (the target) and docker-b (cross-server check).
+	for _, id := range []string{"srv-a", "srv-b"} {
+		d.Create(&db.Server{ID: id, Name: id})
+	}
+
+	// Viewer user (docker:read only via the viewer builtin role).
+	var viewerRole db.Role
+	d.Where("name = ?", "viewer").First(&viewerRole)
+	hash, err := authsvc.HashPassword("viewer-pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer := db.User{ID: newUUID(), Name: "viewer", DisplayName: "Viewer", PasswordHash: hash, Status: "active"}
+	d.Create(&viewer)
+	d.Create(&db.UserRole{UserID: viewer.ID, RoleID: viewerRole.ID})
+	vCookie, vCsrf := loginAs(t, s.Handler(), "viewer", "viewer-pw")
+	env.viewerCookie, env.viewerCsrf = vCookie, vCsrf
+	return env, engine
+}
+
+// ---- tests ---------------------------------------------------------------------
+
+func TestDockerREST_ServerNotFound(t *testing.T) {
+	env, _ := newDockerEnv(t)
+	rec := env.do(t, http.MethodGet, "/api/v1/servers/ghost/docker/info", "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("code = %d, want 404 (body %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDockerREST_ReadSucceedsWrapper(t *testing.T) {
+	env, _ := newDockerEnv(t)
+	// No agent connected → the wrapper must return 202 + task id + poll URL
+	// (the no-silent-orphan contract).
+	rec := env.do(t, http.MethodGet, "/api/v1/servers/srv-a/docker/info", "")
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("code = %d, want 202 (body %s)", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		TaskID   string `json:"task_id"`
+		Status   string `json:"status"`
+		Accepted bool   `json:"accepted"`
+		Poll     string `json:"poll"`
+	}
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if out.TaskID == "" || out.Status != "pending" || !out.Accepted || out.Poll == "" {
+		t.Fatalf("202 shape: %+v", out)
+	}
+	// The task row carries the ownership anchor + root privilege.
+	var task db.Task
+	env.db.First(&task, "id = ?", out.TaskID)
+	if task.Op != "docker.info" || task.RunAs != "root" || task.Risk != "read" {
+		t.Fatalf("task row: op=%s run_as=%s risk=%s", task.Op, task.RunAs, task.Risk)
+	}
+	if task.ScopeServerID == nil || *task.ScopeServerID != "srv-a" {
+		t.Fatalf("scope: %v", task.ScopeServerID)
+	}
+}
+
+func TestDockerREST_ListAndTargetRoutes(t *testing.T) {
+	env, _ := newDockerEnv(t)
+	// list (query param path), inspect (target path), stats (sub-path).
+	for _, path := range []string{
+		"/api/v1/servers/srv-a/docker/containers?all=true",
+		"/api/v1/servers/srv-a/docker/containers/web",
+		"/api/v1/servers/srv-a/docker/containers/web/stats",
+	} {
+		rec := env.do(t, http.MethodGet, path, "")
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: code = %d, want 202 (body %s)", path, rec.Code, rec.Body.String())
+		}
+	}
+	// Op names recorded per route.
+	var tasks []db.Task
+	env.db.Where("op LIKE 'docker.%'").Find(&tasks)
+	ops := map[string]bool{}
+	for _, tk := range tasks {
+		ops[tk.Op] = true
+	}
+	for _, want := range []string{"docker.container.list", "docker.container.inspect", "docker.container.stats"} {
+		if !ops[want] {
+			t.Errorf("missing task for %s (have %v)", want, ops)
+		}
+	}
+}
+
+func TestDockerREST_AdminActions(t *testing.T) {
+	env, _ := newDockerEnv(t)
+	for _, path := range []string{
+		"/api/v1/servers/srv-a/docker/containers/web/start",
+		"/api/v1/servers/srv-a/docker/containers/web/stop",
+		"/api/v1/servers/srv-a/docker/containers/web/restart",
+	} {
+		rec := env.do(t, http.MethodPost, path, `{"timeout":10}`)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: code = %d, want 202 (body %s)", path, rec.Code, rec.Body.String())
+		}
+	}
+	var start, stop, restart db.Task
+	env.db.Where("op = ?", "docker.container.start").First(&start)
+	env.db.Where("op = ?", "docker.container.stop").First(&stop)
+	env.db.Where("op = ?", "docker.container.restart").First(&restart)
+	if start.Risk != "write" || start.RunAs != "root" {
+		t.Fatalf("start row: risk=%s run_as=%s", start.Risk, start.RunAs)
+	}
+	// The timeout param rode through protojson validation into params.
+	if string(stop.Params) == "" || restart.Params == nil {
+		t.Fatal("params missing")
+	}
+}
+
+func TestDockerREST_RBAC(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	// Viewer: docker:read → info passes RBAC (202 pending path).
+	rec := env.doAs(t, env.viewerCookie, http.MethodGet, "/api/v1/servers/srv-a/docker/info", "")
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("viewer info: code = %d, want 202 (body %s)", rec.Code, rec.Body.String())
+	}
+
+	// Viewer: POST start → docker:admin required → 403.
+	rec = env.doAs(t, env.viewerCookie, http.MethodPost,
+		"/api/v1/servers/srv-a/docker/containers/web/start", "")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer start: code = %d, want 403 (body %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDockerREST_CrossServerScope(t *testing.T) {
+	env, _ := newDockerEnv(t)
+	// The same container op against server B must scope to B — the
+	// ownership anchor. (Resource-level cross-server isolation is
+	// structural: the op executes only on the scoped server's agent.)
+	rec := env.do(t, http.MethodPost, "/api/v1/servers/srv-b/docker/containers/web/restart", `{"timeout":5}`)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("code = %d, want 202 (body %s)", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		TaskID string `json:"task_id"`
+	}
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	var task db.Task
+	env.db.First(&task, "id = ?", out.TaskID)
+	if task.ScopeServerID == nil || *task.ScopeServerID != "srv-b" {
+		t.Fatalf("scope: %v, want srv-b", task.ScopeServerID)
+	}
+}

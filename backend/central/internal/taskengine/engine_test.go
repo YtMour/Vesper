@@ -138,3 +138,81 @@ func TestSweepStale_DispatchedZombieAlsoSwept(t *testing.T) {
 		t.Fatalf("want expired/swept_stale, got %q/%q", task.Status, task.ErrorCode)
 	}
 }
+
+// --- docker op registration + duplicate submission (M2.1) ----------------------
+
+// TestDockerOpsRegistered: the central op table mirrors the agent's seven
+// docker ops with the right risk/privilege classes.
+func TestDockerOpsRegistered(t *testing.T) {
+	ops := CentralOpRegistry()
+	want := map[string]string{
+		"docker.info":              "read",
+		"docker.container.list":    "read",
+		"docker.container.inspect": "read",
+		"docker.container.stats":   "read",
+		"docker.container.start":   "write",
+		"docker.container.stop":    "write",
+		"docker.container.restart": "write",
+	}
+	for name, risk := range want {
+		spec, ok := ops[name]
+		if !ok {
+			t.Fatalf("%s missing from central registry", name)
+		}
+		if spec.Risk != risk || spec.Privilege != "root" {
+			t.Errorf("%s: risk=%s privilege=%s, want %s/root", name, spec.Risk, spec.Privilege, risk)
+		}
+	}
+}
+
+// TestCreateTask_DockerDuplicateSubmission: the same idempotency key
+// submitted twice creates ONE task (the second call replays). This is the
+// task-layer half of the owner's duplicate-submission requirement; the REST
+// wrapper delegates here.
+func TestCreateTask_DockerDuplicateSubmission(t *testing.T) {
+	e, gdb := newSweepTestEngine(t)
+	params := []byte(`{"target":"web"}`)
+	first, replayed, err := e.CreateTask(context.Background(), CreateRequest{
+		ScopeServerID: "srv-1", Op: "docker.container.start",
+		ParamsJSON: params, IdempotencyKey: "docker-idem-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayed || first.Op != "docker.container.start" || first.RunAs != "root" {
+		t.Fatalf("first: replayed=%v op=%s run_as=%s", replayed, first.Op, first.RunAs)
+	}
+	second, replayed2, err := e.CreateTask(context.Background(), CreateRequest{
+		ScopeServerID: "srv-1", Op: "docker.container.start",
+		ParamsJSON: params, IdempotencyKey: "docker-idem-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !replayed2 || second.ID != first.ID {
+		t.Fatalf("second: replayed=%v id=%s (first %s)", replayed2, second.ID, first.ID)
+	}
+	var cnt int64
+	gdb.Model(&db.Task{}).Where("op = ?", "docker.container.start").Count(&cnt)
+	if cnt != 1 {
+		t.Fatalf("task rows = %d, want 1", cnt)
+	}
+}
+
+// TestCreateTask_DockerBadParams: protojson validation rejects garbage
+// params before any task row exists.
+func TestCreateTask_DockerBadParams(t *testing.T) {
+	e, gdb := newSweepTestEngine(t)
+	_, _, err := e.CreateTask(context.Background(), CreateRequest{
+		ScopeServerID: "srv-1", Op: "docker.container.stop",
+		ParamsJSON: []byte(`{"timeout":"not-a-number"}`),
+	})
+	if err == nil {
+		t.Fatal("bad params must fail")
+	}
+	var cnt int64
+	gdb.Model(&db.Task{}).Count(&cnt)
+	if cnt != 0 {
+		t.Fatalf("task rows = %d, want 0", cnt)
+	}
+}

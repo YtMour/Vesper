@@ -1,0 +1,427 @@
+package rootd
+
+// docker_test.go — M2.1 docker op family through the real rootd Invoke path
+// (registry → admission → intent audit → handler → result audit) with a fake
+// Backend. Coverage per the owner's §5 matrix: daemon up/down, container
+// absent, state transitions, illegal ids, timeout bounds, typed error codes,
+// audit completeness (intent-first pair for destructive ops), and the
+// validate-before-socket rule.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"google.golang.org/protobuf/proto"
+
+	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
+	"github.com/vesper/vesper/backend/agent/internal/dockerops"
+)
+
+// fakeBackend is a scriptable dockerops.Backend. calls records the op
+// sequence so tests can prove validation runs before the backend.
+type fakeBackend struct {
+	info         dockerops.DockerInfo
+	infoErr      error
+	list         []dockerops.ContainerSummary
+	listErr      error
+	inspect      []byte
+	inspectID    string
+	inspErr      error
+	startState   string
+	startDone    bool // already running
+	startErr     error
+	stopState    string
+	stopDone     bool // already stopped
+	stopErr      error
+	restartState string
+	restartErr   error
+	stats        dockerops.Stats
+	statsErr     error
+
+	calls []string
+	// stopTimeoutLast records the timeout passed to the last Stop.
+	stopTimeoutLast int64
+}
+
+func (f *fakeBackend) Info(context.Context) (dockerops.DockerInfo, error) {
+	f.calls = append(f.calls, "info")
+	return f.info, f.infoErr
+}
+
+func (f *fakeBackend) List(_ context.Context, all bool) ([]dockerops.ContainerSummary, error) {
+	f.calls = append(f.calls, fmt.Sprintf("list:%v", all))
+	return f.list, f.listErr
+}
+
+func (f *fakeBackend) Inspect(_ context.Context, target string) ([]byte, string, error) {
+	f.calls = append(f.calls, "inspect:"+target)
+	return f.inspect, f.inspectID, f.inspErr
+}
+
+func (f *fakeBackend) Start(_ context.Context, target string) (string, bool, error) {
+	f.calls = append(f.calls, "start:"+target)
+	return f.startState, f.startDone, f.startErr
+}
+
+func (f *fakeBackend) Stop(_ context.Context, target string, timeout int64) (string, bool, error) {
+	f.calls = append(f.calls, fmt.Sprintf("stop:%s:%d", target, timeout))
+	f.stopTimeoutLast = timeout
+	return f.stopState, f.stopDone, f.stopErr
+}
+
+func (f *fakeBackend) Restart(_ context.Context, target string, timeout int64) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("restart:%s:%d", target, timeout))
+	return f.restartState, f.restartErr
+}
+
+func (f *fakeBackend) Stats(_ context.Context, target string) (dockerops.Stats, error) {
+	f.calls = append(f.calls, "stats:"+target)
+	return f.stats, f.statsErr
+}
+
+// ---- test harness ---------------------------------------------------------------
+
+func dockerTestServer(t *testing.T, b *fakeBackend) (*Server, *fakeBackend, string) {
+	t.Helper()
+	dir := t.TempDir()
+	aw, err := NewAuditWriter(dir, DefaultRotationBytes, DefaultReserveBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(aw.Close)
+	reg := NewRootRegistry()
+	if err := RegisterDockerOps(reg, b); err != nil {
+		t.Fatal(err)
+	}
+	srv := NewServer(reg, aw, nil) // nil whitelist = any peer
+	return srv, b, dir
+}
+
+func dockerInvoke(t *testing.T, srv *Server, op string, params proto.Message) *vespercv1.PrivilegedResponse {
+	t.Helper()
+	pb, err := proto.Marshal(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Invoke(context.Background(), &vespercv1.PrivilegedRequest{
+		Op: op, Params: pb, IdempotencyKey: "docker-" + op,
+	})
+	if err != nil {
+		t.Fatalf("invoke %s: %v", op, err)
+	}
+	return resp
+}
+
+// readTrailLines reads every rootd-audit-<gen>.jsonl line in dir.
+func readTrailLines(dir string) ([][]byte, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out [][]byte
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), "rootd-audit-") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		for _, ln := range strings.Split(string(b), "\n") {
+			if strings.TrimSpace(ln) != "" {
+				out = append(out, []byte(ln))
+			}
+		}
+	}
+	return out, nil
+}
+
+// ---- tests ---------------------------------------------------------------------
+
+func TestDockerInfo_UpAndDown(t *testing.T) {
+	// Up.
+	fb := &fakeBackend{info: dockerops.DockerInfo{
+		Version: "28.3.3", ContainersTotal: 5, ContainersRunning: 2,
+		Images: 12, Driver: "overlay2",
+	}}
+	srv, _, _ := dockerTestServer(t, fb)
+	resp := dockerInvoke(t, srv, "docker.info", &vespercv1.DockerInfoRequest{})
+	if !resp.GetOk() {
+		t.Fatalf("info not ok: %s (%s)", resp.GetError(), resp.GetErrorCode())
+	}
+	var out vespercv1.DockerInfoResponse
+	if err := proto.Unmarshal(resp.GetResult(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !out.GetDaemonUp() || out.GetVersion() != "28.3.3" ||
+		out.GetContainersTotal() != 5 || out.GetContainersRunning() != 2 ||
+		out.GetImages() != 12 || out.GetDriver() != "overlay2" {
+		t.Fatalf("info payload: %+v", &out)
+	}
+
+	// Down: daemon error propagates with the typed code.
+	fb2 := &fakeBackend{infoErr: &dockerops.CodeError{
+		Code: dockerops.CodeDaemonDown, Msg: "info",
+		Err: errors.New("dial unix /var/run/docker.sock: connect: connection refused"),
+	}}
+	srv2, _, _ := dockerTestServer(t, fb2)
+	resp2 := dockerInvoke(t, srv2, "docker.info", &vespercv1.DockerInfoRequest{})
+	if resp2.GetOk() {
+		t.Fatal("daemon-down must fail")
+	}
+	if got := resp2.GetErrorCode(); got != dockerops.CodeDaemonDown {
+		t.Fatalf("error_code = %q, want %q (msg %q)", got, dockerops.CodeDaemonDown, resp2.GetError())
+	}
+}
+
+func TestDockerContainerList(t *testing.T) {
+	fb := &fakeBackend{list: []dockerops.ContainerSummary{
+		{ID: "abc123def456", Names: []string{"web"}, Image: "nginx:latest",
+			State: "running", Status: "Up 3 hours", Ports: []string{"0.0.0.0:80->80/tcp"}, Created: 1700000000},
+		{ID: "999888777666", Names: []string{"worker"}, Image: "redis:7",
+			State: "exited", Status: "Exited (0) 2 hours ago", Created: 1699000000},
+	}}
+	srv, _, _ := dockerTestServer(t, fb)
+
+	resp := dockerInvoke(t, srv, "docker.container.list", &vespercv1.ContainerListRequest{All: true})
+	if !resp.GetOk() {
+		t.Fatalf("list not ok: %s", resp.GetError())
+	}
+	var out vespercv1.ContainerListResponse
+	_ = proto.Unmarshal(resp.GetResult(), &out)
+	if len(out.GetContainers()) != 2 {
+		t.Fatalf("containers = %d, want 2", len(out.GetContainers()))
+	}
+	c0 := out.GetContainers()[0]
+	if c0.GetContainerId() != "abc123def456" || c0.GetNames()[0] != "web" || c0.GetState() != "running" {
+		t.Fatalf("row 0: %+v", c0)
+	}
+	// all flag reaches the backend.
+	resp2 := dockerInvoke(t, srv, "docker.container.list", &vespercv1.ContainerListRequest{})
+	if !resp2.GetOk() {
+		t.Fatalf("list2 not ok: %s", resp2.GetError())
+	}
+	if fb.calls[1] != "list:false" {
+		t.Fatalf("list flag: %q", fb.calls[1])
+	}
+}
+
+func TestDockerInspect_NotFound(t *testing.T) {
+	fb := &fakeBackend{inspErr: &dockerops.CodeError{
+		Code: dockerops.CodeNotFound, Msg: "inspect",
+		Err: errors.New("Error response from daemon: No such container: ghost"),
+	}}
+	srv, _, _ := dockerTestServer(t, fb)
+	resp := dockerInvoke(t, srv, "docker.container.inspect", &vespercv1.ContainerInspectRequest{Target: "ghost"})
+	if resp.GetOk() {
+		t.Fatal("inspect must fail on missing container")
+	}
+	if got := resp.GetErrorCode(); got != dockerops.CodeNotFound {
+		t.Fatalf("error_code = %q, want container_not_found", got)
+	}
+}
+
+func TestDockerInspect_BodyAndID(t *testing.T) {
+	fb := &fakeBackend{inspect: []byte(`{"Id":"full-id","Name":"/web"}`), inspectID: "full-id-64"}
+	srv, _, _ := dockerTestServer(t, fb)
+	resp := dockerInvoke(t, srv, "docker.container.inspect", &vespercv1.ContainerInspectRequest{Target: "web"})
+	if !resp.GetOk() {
+		t.Fatalf("inspect not ok: %s", resp.GetError())
+	}
+	var out vespercv1.ContainerInspectResponse
+	_ = proto.Unmarshal(resp.GetResult(), &out)
+	if out.GetTarget() != "web" || out.GetContainerId() != "full-id-64" ||
+		string(out.GetInspect()) != `{"Id":"full-id","Name":"/web"}` {
+		t.Fatalf("inspect payload: %+v", &out)
+	}
+}
+
+func TestDockerActions_StateTransitions(t *testing.T) {
+	fb := &fakeBackend{
+		startState:   "running",
+		stopState:    "exited",
+		restartState: "running",
+	}
+	srv, fbv, _ := dockerTestServer(t, fb)
+
+	// start fresh (already=false)
+	resp := dockerInvoke(t, srv, "docker.container.start", &vespercv1.ContainerStartRequest{Target: "web"})
+	if !resp.GetOk() {
+		t.Fatalf("start not ok: %s", resp.GetError())
+	}
+	var out vespercv1.ContainerActionResult
+	_ = proto.Unmarshal(resp.GetResult(), &out)
+	if out.GetState() != "running" || out.GetAlready() {
+		t.Fatalf("start result: %+v", &out)
+	}
+
+	// start again → already idempotent
+	fbv.startDone = true
+	resp = dockerInvoke(t, srv, "docker.container.start", &vespercv1.ContainerStartRequest{Target: "web"})
+	_ = proto.Unmarshal(resp.GetResult(), &out)
+	if !out.GetAlready() || out.GetState() != "running" {
+		t.Fatalf("re-start must be already: %+v", &out)
+	}
+
+	// stop with timeout passthrough
+	resp = dockerInvoke(t, srv, "docker.container.stop", &vespercv1.ContainerStopRequest{Target: "web", Timeout: 10})
+	_ = proto.Unmarshal(resp.GetResult(), &out)
+	if !resp.GetOk() || out.GetState() != "exited" {
+		t.Fatalf("stop result: %+v err=%s", &out, resp.GetError())
+	}
+	if fbv.stopTimeoutLast != 10 {
+		t.Fatalf("stop timeout = %d, want 10", fbv.stopTimeoutLast)
+	}
+
+	// stop already-stopped → already
+	fbv.stopDone = true
+	resp = dockerInvoke(t, srv, "docker.container.stop", &vespercv1.ContainerStopRequest{Target: "web"})
+	_ = proto.Unmarshal(resp.GetResult(), &out)
+	if !out.GetAlready() || out.GetState() != "exited" {
+		t.Fatalf("re-stop must be already: %+v", &out)
+	}
+
+	// restart
+	resp = dockerInvoke(t, srv, "docker.container.restart", &vespercv1.ContainerRestartRequest{Target: "web", Timeout: 5})
+	_ = proto.Unmarshal(resp.GetResult(), &out)
+	if !resp.GetOk() || out.GetState() != "running" || out.GetTarget() != "web" {
+		t.Fatalf("restart result: %+v err=%s", &out, resp.GetError())
+	}
+	if fbv.calls[len(fbv.calls)-1] != "restart:web:5" {
+		t.Fatalf("restart call: %q", fbv.calls[len(fbv.calls)-1])
+	}
+}
+
+func TestDockerActions_DaemonDown(t *testing.T) {
+	fb := &fakeBackend{startErr: &dockerops.CodeError{
+		Code: dockerops.CodeDaemonDown, Msg: "start",
+		Err: errors.New("Cannot connect to the Docker daemon"),
+	}}
+	srv, _, _ := dockerTestServer(t, fb)
+	resp := dockerInvoke(t, srv, "docker.container.start", &vespercv1.ContainerStartRequest{Target: "web"})
+	if resp.GetOk() {
+		t.Fatal("must fail")
+	}
+	if got := resp.GetErrorCode(); got != dockerops.CodeDaemonDown {
+		t.Fatalf("error_code = %q", got)
+	}
+}
+
+func TestDockerIllegalTargets(t *testing.T) {
+	cases := []struct{ name, target string }{
+		{"empty", ""},
+		{"space", "my container"},
+		{"slash", "../etc/passwd"},
+		{"semicol", "web;rm -rf /"},
+		{"leading dot", ".hidden"},
+		{"oversize", string(make([]byte, 129))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fb := &fakeBackend{}
+			srv, fbv, _ := dockerTestServer(t, fb)
+			resp := dockerInvoke(t, srv, "docker.container.inspect", &vespercv1.ContainerInspectRequest{Target: tc.target})
+			if resp.GetOk() {
+				t.Fatal("illegal target must fail")
+			}
+			if got := resp.GetErrorCode(); got != dockerops.CodeInvalid {
+				t.Fatalf("error_code = %q, want validation_failed (msg %q)", got, resp.GetError())
+			}
+			// Validation ran BEFORE the backend: no backend call recorded.
+			if len(fbv.calls) != 0 {
+				t.Fatalf("backend touched despite invalid target: %v", fbv.calls)
+			}
+		})
+	}
+}
+
+func TestDockerStopTimeoutBounds(t *testing.T) {
+	fb := &fakeBackend{}
+	srv, fbv, _ := dockerTestServer(t, fb)
+	for _, bad := range []int64{-1, 3601} {
+		resp := dockerInvoke(t, srv, "docker.container.stop", &vespercv1.ContainerStopRequest{
+			Target: "web", Timeout: bad,
+		})
+		if resp.GetOk() {
+			t.Fatalf("timeout %d must fail", bad)
+		}
+		if got := resp.GetErrorCode(); got != dockerops.CodeInvalid {
+			t.Fatalf("timeout %d: error_code = %q", bad, got)
+		}
+	}
+	if len(fbv.calls) != 0 {
+		t.Fatalf("backend touched on bad timeout: %v", fbv.calls)
+	}
+}
+
+func TestDockerStats(t *testing.T) {
+	fb := &fakeBackend{stats: dockerops.Stats{
+		CPUPct: 12.5, MemUsage: 1 << 28, MemLimit: 1 << 30, MemPct: 25.0,
+		RXBytes: 1024, TXBytes: 2048, PIDs: 42,
+	}}
+	srv, _, _ := dockerTestServer(t, fb)
+	resp := dockerInvoke(t, srv, "docker.container.stats", &vespercv1.ContainerStatsRequest{Target: "web"})
+	if !resp.GetOk() {
+		t.Fatalf("stats not ok: %s", resp.GetError())
+	}
+	var out vespercv1.ContainerStatsResponse
+	_ = proto.Unmarshal(resp.GetResult(), &out)
+	if out.GetCpuPct() != 12.5 || out.GetMemUsageBytes() != 1<<28 ||
+		out.GetMemPct() != 25.0 || out.GetRxBytes() != 1024 || out.GetTxBytes() != 2048 || out.GetPids() != 42 {
+		t.Fatalf("stats payload: %+v", &out)
+	}
+}
+
+func TestDockerAudit_IntentsAndResults(t *testing.T) {
+	fb := &fakeBackend{startState: "running"}
+	srv, _, dir := dockerTestServer(t, fb)
+
+	// Destructive op: intent + result pair.
+	_ = dockerInvoke(t, srv, "docker.container.start", &vespercv1.ContainerStartRequest{Target: "web"})
+	// Read op: result only.
+	_ = dockerInvoke(t, srv, "docker.container.list", &vespercv1.ContainerListRequest{})
+
+	trail, err := readTrailLines(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var intents, results, starts, lists int
+	for _, ln := range trail {
+		var rec map[string]any
+		if err := json.Unmarshal(ln, &rec); err != nil {
+			continue
+		}
+		op, _ := rec["op"].(string)
+		kind, _ := rec["kind"].(string)
+		switch kind {
+		case "intent":
+			intents++
+			if op == "docker.container.start" {
+				starts++
+			}
+		default:
+			if op == "docker.container.start" {
+				results++
+			}
+			if op == "docker.container.list" {
+				lists++
+			}
+		}
+	}
+	// Destructive start → intent pair + result; read list → result only.
+	if starts == 0 {
+		t.Fatalf("intent audit missing for destructive start (intents=%d)", intents)
+	}
+	if results < 1 {
+		t.Fatalf("start result audit missing (results=%d)", results)
+	}
+	if lists < 1 {
+		t.Fatalf("list result audit missing (lists=%d)", lists)
+	}
+}
