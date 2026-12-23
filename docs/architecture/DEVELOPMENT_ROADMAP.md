@@ -279,6 +279,9 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
   - 启动参数出 DTO：Config.Cmd/Args/Entrypoint 不再投影（`--password=secret`、`--token`、`--api-key=secret`、`DATABASE_URL=postgres://user:pass@host` 都是真实形态）；proto 字段 12-14 留线兼容（buf 对比 main）但**无人填充**——投影即执法点；working_dir 保留（路径非秘密）；fixture 加四形秘密 needle 全链路验证
   - polling 全局权显式化：新权限码 `tasks:read:all`（owner/admin builtin）——taskServerScopes 只认这个码，不再经 users:manage/agents:manage 隐式扩大；任务 ID 入口盘点：详情/结果（GET /tasks/:id，scope 检查）、列表（scope 过滤）、docker 202-poll（委托 GET /tasks/:id）；logs/steps/retry-history 路由**尚不存在**（未来路由必须复用 taskReadableBy）；cancel 是写路径非读路径（gap 记录）
   - 304/409 语义收紧：start 的 already 只来自 pre-check（409 → docker_conflict 带诊断，不吸收）；stop 的 304/409 → **re-inspect 确认目标态**才 already，未确认 → typed conflict；restart 不吸收；docker client 把 304 吞成 success（checkResponseErr status<400）→ 成功路径本就 re-inspect 取状态值；8 个 SDKBackend httptest 测试（真 client wire）
+- [x] owner task authorization 最终收口（2026-12-23 第五轮：P1-1 cancel scope / P1-2 unscoped 隔离）→ 整改提交：
+  - **P1-1 cancel**：POST /tasks/:id/cancel 先查任务 → `taskCancellableBy`（与读路径同一 scopes 规则 + 显式 `tasks:cancel:all`）→ 越权 404 非 403（无存在性 oracle）；`tasks:read:all` **不**推导 cancel——全局取消必须由独立权限码声明（owner/admin builtin 新增 `tasks:cancel:all`）；5 个测试（grant 内 200 / grant 外 404 / 零 grant 404 / 系统任务可取消 / read:all 无 cancel:all 404 + cancel:all 200）
+  - **P1-2 unscoped 隔离**：`taskAuthorizedBy` 统一规则——unscoped 分支**先于** scope 分支（NULL 不再短路放行）：系统任务（created_by system/cron）全 tasks:read 可见；**用户创建的空 scope 任务仅创建者本人**（created_by=principal name）或 tasks:read:all 可见；引擎 CreateTask 空 scope 归一化为 NULL（`&req.ScopeServerID` 空串指针 bug）+ dispatch nil-guard；6 个测试（A 建/B 读 404/B 列表不泄漏/A 自读 200/系统任务 B 可见/admin 按规则读）
 - [ ] owner 复审 M2.1 → 确认后 M2.2 容器创建安全门（privileged/binds/devices/pid/host-network/cap-add/security-opt 分级 + 特权凭证短期绑定 rootd 独立验证）
 
 ### 9.6 M2.1 审查整改记录（2026-12-23）
@@ -301,7 +304,11 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
 
 **Task polling 授权规则**（最终复审修订）：`tasks:read:all`（显式权限码，owner/admin builtin）→ 无限制；否则 ServerGrant（user 级，过期过滤）集合；无 grant → 只见 unscoped 系统任务；单任务越权回 404（非 403，无存在性 oracle）；创建时的权限不替代读取时的权限——读路径独立走 scope 检查。**不再经 users:manage/agents:manage 隐式扩大**（第四轮修订：全局权必须是声明的权限码）。
 
-**任务 ID 入口盘点**（最终复审）：①GET /tasks/:id（详情+结果，taskReadableBy）②GET /tasks（列表，applyTaskScopeFilter）③docker REST 202-poll（委托 ①）④POST /tasks/:id/cancel（写路径，tasks:cancel——**gap**：未做 scope 检查，跨服务器 cancel 可能；M2.x 补）⑤logs/steps/retry-history 路由——**当前不存在**（agent journal 在 agent 侧，central 只存 Task 行）；未来加路由时必须复用 taskReadableBy。**unscoped 系统任务**：结果不携带服务器数据的前提是 op 本身机器无关——docker 七 op 全部强制 scope（REST wrapper 结构保证）；unscoped 任务只可能来自引擎/系统层或显式空 scope 的 POST /tasks（tasks:create 持有者），属既有引擎语义，不在 M2.1 扩大。
+**任务 ID 入口盘点**（收口轮修订）：①GET /tasks/:id（详情+结果，taskReadableBy）②GET /tasks（列表，applyTaskScopeFilter）③docker REST 202-poll（委托 ①）④POST /tasks/:id/cancel（写路径——收口轮补：taskCancellableBy 同 scopes 规则 + 显式 tasks:cancel:all，越权 404）⑤logs/steps/retry-history 路由——**当前不存在**（agent journal 在 agent 侧，central 只存 Task 行）；未来加路由时必须复用 taskAuthorizedBy。
+
+**统一授权规则**（收口轮，taskAuthorizedBy 单一真源）：unscoped 分支先判——系统任务（created_by system/cron）全 tasks:read 可见；用户空 scope 任务仅创建者本人或 tasks:read:all；scoped 分支——tasks:read:all 或 ServerGrant。**NULL scope 不再是绕过**（旧规则先短路 NULL）。cancel 例外：tasks:read:all 不推导 cancel，全局取消要 tasks:cancel:all。引擎空 scope 归一化 NULL + dispatch nil-guard。
+
+**权限码增量**（收口轮）：`tasks:read:all`（第四轮，owner/admin）+ `tasks:cancel:all`（第五轮，owner/admin）——全局读/全局取消各自独立声明，互不推导。
 
 **Docker 锁串行化范围**：action 类（start/stop/restart）共享粗锁键 `docker`——不同容器的 action 互相串行（marker #6 已知语义，M2.x 后续按容器 ID 细化）；读 op（info/list/inspect/stats）无锁。
 
@@ -309,4 +316,4 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
 
 **本地测试 vs VPS 实测边界**：本轮全部为本地（fake Backend / errhttp 合成错误 / httptest REST）；未实测项：真实 SDK wire（inspect DTO 对真 daemon 的字段映射）、竞态 already 吸收路径（需要活 daemon 的 409 竞态）、VPS 上 rootd 二进制升级后的七 op 实弹——统一排进 M2.1+ VPS 验收窗口，未经 owner 确认不在 VPS 容器上做破坏性 op。
 
-**遗留 gap**（最终复审后）：①docker.container.logs 未实现（M2.2+）②stats 一次性快照非流式③REST 202 需浏览器轮询（SSE 是 M2.4）④inspect 无 admin raw 视图⑤POST /tasks/:id/cancel 未做 scope 检查（写路径，M2.x）⑥mount source/destination 对 docker:read 可见（有意设计，提级方案留 M2.2）⑦fakeBackend 不经过真 SDK wire——**部分消除**：sdkbackend_test.go 的 httptest stub 覆盖真 client wire（304/409/404/参数透传），但 stub 不是真 daemon⑧VPS 实测未做（同⑦边界）。
+**遗留 gap**（收口轮后）：①docker.container.logs 未实现（M2.2+）②stats 一次性快照非流式③REST 202 需浏览器轮询（SSE 是 M2.4）④inspect 无 admin raw 视图⑤mount source/destination 对 docker:read 可见（有意设计，提级方案留 M2.2）⑥fakeBackend 不经过真 SDK wire——**部分消除**：sdkbackend_test.go 的 httptest stub 覆盖真 client wire（304/409/404/参数透传），但 stub 不是真 daemon⑦VPS 实测未做（同⑥边界）。（原⑤ cancel scope 已收口。）

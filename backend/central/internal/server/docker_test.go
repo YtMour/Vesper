@@ -250,15 +250,21 @@ func TestDockerREST_CrossServerScope(t *testing.T) {
 
 // ---- P1 review: task polling authorization ---------------------------------------
 
-// seedTask plants a task scoped to a server (bypassing the engine).
+// seedTask plants a SUCCEEDED task scoped to a server (bypassing the
+// engine). Cancel tests need a live task — they use seedLiveTask.
 func seedTask(t *testing.T, env *restEnv, id, scopeServerID, createdBy string) {
+	t.Helper()
+	seedTaskStatus(t, env, id, scopeServerID, createdBy, "succeeded")
+}
+
+func seedTaskStatus(t *testing.T, env *restEnv, id, scopeServerID, createdBy, status string) {
 	t.Helper()
 	var scope *string
 	if scopeServerID != "" {
 		scope = &scopeServerID
 	}
 	task := db.Task{
-		ID: id, Op: "sys.info", Status: "succeeded", ScopeServerID: scope,
+		ID: id, Op: "sys.info", Status: status, ScopeServerID: scope,
 		IdempotencyKey: "seed-" + id, CreatedBy: createdBy,
 		Result: []byte(`{"hostname":"x"}`),
 	}
@@ -470,5 +476,175 @@ func TestDockerREST_InspectResultNoSecrets(t *testing.T) {
 	// Basic container info survives.
 	if !strings.Contains(body, `"name":"web"`) || !strings.Contains(body, `"image":"postgres:16"`) {
 		t.Errorf("basics lost: %s", rec.Body.String())
+	}
+}
+
+// ---- Closure round P1-1: task cancel scope authorization ------------------------
+
+// TestTaskCancel_ScopeAuthorization: cancel carries the read path's scope
+// rule. operator with a srv-a grant cancels srv-a's task; the same operator
+// gets 404 on srv-b's; an operator with no grants cancels nothing scoped.
+func TestTaskCancel_ScopeAuthorization(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	seedTaskStatus(t, env, "cancel-srva", "srv-a", "admin", "running")
+	seedTaskStatus(t, env, "cancel-srvb", "srv-b", "admin", "running")
+
+	// Operator WITH a srv-a grant.
+	opCookie, opCsrf := addUserWithRole(t, env, "cancel-op", "operator")
+	opUID := userIDOf(t, env, "cancel-op")
+	env.db.Create(&db.ServerGrant{
+		ID: newUUID(), UserID: &opUID, ServerID: strPtrS("srv-a"), Role: "operator",
+	})
+	rec := env.doAsCSRF(t, opCookie, opCsrf, http.MethodPost, "/api/v1/tasks/cancel-srva/cancel", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("granted operator cancel srv-a: %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	rec = env.doAsCSRF(t, opCookie, opCsrf, http.MethodPost, "/api/v1/tasks/cancel-srvb/cancel", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("granted operator cancel srv-b: %d, want 404 (no existence leak)", rec.Code)
+	}
+	var srvb db.Task
+	env.db.First(&srvb, "id = ?", "cancel-srvb")
+	if srvb.Status == "cancelled" {
+		t.Error("srv-b task was cancelled despite 404")
+	}
+
+	// Operator with NO grants cancels nothing scoped.
+	op2Cookie, op2Csrf := addUserWithRole(t, env, "cancel-op2", "operator")
+	seedTaskStatus(t, env, "cancel-srva2", "srv-a", "admin", "running")
+	rec = env.doAsCSRF(t, op2Cookie, op2Csrf, http.MethodPost, "/api/v1/tasks/cancel-srva2/cancel", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("no-grant operator cancel: %d, want 404", rec.Code)
+	}
+	// ...but a SYSTEM task (unscoped) stays cancellable by any
+	// tasks:cancel holder (the system-task visibility policy).
+	seedTaskStatus(t, env, "cancel-system", "", "system", "running")
+	rec = env.doAsCSRF(t, op2Cookie, op2Csrf, http.MethodPost, "/api/v1/tasks/cancel-system/cancel", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("no-grant operator cancel system task: %d, want 200", rec.Code)
+	}
+}
+
+// TestTaskCancel_ReadAllDoesNotImplyCancel: a user holding
+// tasks:read:all but NOT tasks:cancel:all cannot cancel — the cancel route
+// is gated by tasks:cancel (which the custom role below holds) and the
+// scope rule; conversely a tasks:cancel:all holder cancels anywhere.
+func TestTaskCancel_ReadAllDoesNotImplyCancel(t *testing.T) {
+	env, _ := newDockerEnv(t)
+	seedTaskStatus(t, env, "ra-srva", "srv-a", "admin", "running")
+
+	// Custom role: tasks:read + tasks:read:all + tasks:cancel, NO
+	// tasks:cancel:all, NO grants.
+	env.db.Create(&db.Role{ID: newUUID(), Name: "readonly-all", Builtin: false})
+	var role db.Role
+	env.db.Where("name = ?", "readonly-all").First(&role)
+	for _, code := range []string{"tasks:read", "tasks:read:all", "tasks:cancel"} {
+		var perm db.Permission
+		env.db.Where("code = ?", code).First(&perm)
+		env.db.Create(&db.RolePermission{RoleID: role.ID, PermissionID: perm.ID})
+	}
+	hash, _ := authsvc.HashPassword("ra-pw")
+	u := db.User{ID: newUUID(), Name: "read-all-user", DisplayName: "RA", PasswordHash: hash, Status: "active"}
+	env.db.Create(&u)
+	env.db.Create(&db.UserRole{UserID: u.ID, RoleID: role.ID})
+	cookie, csrf := loginAs(t, env.eng, "read-all-user", "ra-pw")
+
+	// tasks:read:all gives global READ but the scope rule for cancel is
+	// the same grants map — no grants → scoped task needs the explicit
+	// tasks:cancel:all → 404.
+	rec := env.doAsCSRF(t, cookie, csrf, http.MethodPost, "/api/v1/tasks/ra-srva/cancel", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("read:all without cancel:all: %d, want 404", rec.Code)
+	}
+	// Read still works (the read path is unaffected).
+	rec = env.doAs(t, cookie, http.MethodGet, "/api/v1/tasks/ra-srva", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("read:all detail: %d, want 200", rec.Code)
+	}
+
+	// A second user WITH tasks:cancel:all cancels the same task.
+	env.db.Create(&db.RolePermission{RoleID: role.ID, PermissionID: func() db.Permission {
+		var perm db.Permission
+		env.db.Where("code = ?", "tasks:cancel:all").First(&perm)
+		return perm
+	}().ID})
+	// Re-login not needed (perms resolve per request).
+	rec = env.doAsCSRF(t, cookie, csrf, http.MethodPost, "/api/v1/tasks/ra-srva/cancel", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("cancel:all holder: %d, want 200 (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+// ---- Closure round P1-2: unscoped task isolation --------------------------------
+
+// TestUnscopedTask_Isolation: user-created unscoped tasks are creator-only;
+// system tasks follow the system visibility policy; tasks:read:all reads
+// everything by the explicit rule.
+func TestUnscopedTask_Isolation(t *testing.T) {
+	env, _ := newDockerEnv(t)
+
+	// User A creates an unscoped task (via the REST create route — the
+	// engine stores created_by = principal name).
+	aCookie, aCsrf := addUserWithRole(t, env, "iso-a", "operator")
+	rec := env.doAsCSRF(t, aCookie, aCsrf, http.MethodPost, "/api/v1/tasks",
+		`{"op":"sys.info","params":{}}`)
+	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+		t.Fatalf("A create: %d %s", rec.Code, rec.Body.String())
+	}
+	var created map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &created)
+	taskID, _ := created["id"].(string)
+	if taskID == "" {
+		t.Fatalf("no task id: %s", rec.Body.String())
+	}
+	// created_by must be A's name (the ownership anchor).
+	var task db.Task
+	env.db.First(&task, "id = ?", taskID)
+	if task.ScopeServerID != nil || task.CreatedBy != "iso-a" {
+		t.Fatalf("task anchors: scope=%v created_by=%q", task.ScopeServerID, task.CreatedBy)
+	}
+
+	// User B (also viewer, no grants): cannot read A's unscoped task.
+	bCookie, _ := addUserWithRole(t, env, "iso-b", "viewer")
+	rec = env.doAs(t, bCookie, http.MethodGet, "/api/v1/tasks/"+taskID, "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("B reads A's unscoped task: %d, want 404", rec.Code)
+	}
+	// B's list must not contain A's task.
+	rec = env.doAs(t, bCookie, http.MethodGet, "/api/v1/tasks", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("B list: %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), taskID) {
+		t.Error("B's list leaked A's unscoped task")
+	}
+	// A reads their own task.
+	rec = env.doAs(t, aCookie, http.MethodGet, "/api/v1/tasks/"+taskID, "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("A reads own: %d, want 200", rec.Code)
+	}
+	// A's list contains it.
+	rec = env.doAs(t, aCookie, http.MethodGet, "/api/v1/tasks", "")
+	if !strings.Contains(rec.Body.String(), taskID) {
+		t.Error("A's list lost their own task")
+	}
+
+	// System task: visible to B too (the system visibility policy).
+	seedTask(t, env, "iso-system", "", "system")
+	rec = env.doAs(t, bCookie, http.MethodGet, "/api/v1/tasks/iso-system", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("B reads system task: %d, want 200", rec.Code)
+	}
+	rec = env.doAs(t, bCookie, http.MethodGet, "/api/v1/tasks", "")
+	if !strings.Contains(rec.Body.String(), "iso-system") {
+		t.Error("B's list lost the system task")
+	}
+
+	// tasks:read:all user reads everything by the explicit rule.
+	adminCookie := env.cookie
+	rec = env.doAs(t, adminCookie, http.MethodGet, "/api/v1/tasks/"+taskID, "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("admin reads A's unscoped task: %d, want 200", rec.Code)
 	}
 }

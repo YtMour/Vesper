@@ -329,6 +329,20 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		})
 		api.POST("/tasks/:id/cancel", authsvc.Require(authsvc.PermTasksCancel), func(c *gin.Context) {
 			p := authsvc.PrincipalFrom(c)
+			// Closure round P1-1: cancel carries the SAME server-scope
+			// authorization as the read path (taskCancellableBy) — a
+			// scoped task needs a grant on its server (or the explicit
+			// tasks:cancel:all). Unauthorized → 404, not 403: the task id
+			// must not become a existence oracle for other servers' tasks.
+			var task db.Task
+			if err := s.db.First(&task, "id = ?", c.Param("id")).Error; err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+				return
+			}
+			if !taskCancellableBy(s.db, c, &task) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+				return
+			}
 			if err := tasks.CancelTask(c.Request.Context(), c.Param("id"), p.Name); err != nil {
 				c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 				return
@@ -566,19 +580,15 @@ func runDockerOp(s *Server, c *gin.Context, op string, params map[string]any) {
 
 // ---- task polling authorization (P1 review) -----------------------------------
 
-// taskServerScopes returns the set of server ids the principal may read:
-// nil = unrestricted (owner/admin roles carry the broad grant model of P1
-// where grant presence is the only scoped check); otherwise the explicit
-// ServerGrant set (user-level and role-level), expiry-filtered.
+// taskServerScopes returns the set of server ids the principal may act on:
+// nil = unrestricted (the EXPLICIT tasks:read:all permission — owner/admin
+// builtins; never an implicit widening through users:manage/agents:manage);
+// otherwise the user's ServerGrant set, expiry-filtered.
 func taskServerScopes(d *gorm.DB, c *gin.Context) map[string]bool {
 	p := authsvc.PrincipalFrom(c)
 	if p == nil {
 		return map[string]bool{}
 	}
-	// Final review item 2: the unrestricted flag is the EXPLICIT
-	// tasks:read:all permission (owner/admin builtin roles) — never an
-	// implicit widening through users:manage/agents:manage. operator and
-	// viewer lack it, so their task reads narrow to granted servers.
 	if p.Can(authsvc.PermTasksReadAll) {
 		return nil
 	}
@@ -594,8 +604,46 @@ func taskServerScopes(d *gorm.DB, c *gin.Context) map[string]bool {
 	return allowed
 }
 
-// applyTaskScopeFilter narrows a task list query to the principal's scope.
+// isSystemCreator reports whether a created_by value marks a system-origin
+// task (the engine sweeper writes "system"; cron writes "cron"; API keys
+// write the key name). User-created tasks carry the principal's user name.
+func isSystemCreator(createdBy string) bool {
+	return createdBy == "system" || createdBy == "cron"
+}
+
+// taskAuthorizedBy is the ONE authorization rule shared by the list
+// filter, the detail route and the cancel route (closure round P1-2).
+// The unscoped branch runs FIRST — an empty scope_server_id is not a
+// free pass (the old rule short-circuited on NULL scope before any
+// ownership check):
+//
+//   - unscoped task → system-origin (created_by system/cron) is visible
+//     to every tasks:read holder (the system-task visibility policy);
+//     a USER-created unscoped task is visible only to its creator
+//     (created_by = principal name) or tasks:read:all holders;
+//   - scoped task → tasks:read:all (nil scopes) or a grant on the server.
+func taskAuthorizedBy(p *authsvc.Principal, scopes map[string]bool, task *db.Task) bool {
+	if task.ScopeServerID == nil {
+		// Unscoped: system tasks visible to all; user tasks creator-only.
+		if isSystemCreator(task.CreatedBy) {
+			return true
+		}
+		if scopes == nil {
+			return true // tasks:read:all reads user unscoped tasks too
+		}
+		return p != nil && task.CreatedBy == p.Name
+	}
+	if scopes == nil {
+		return true // tasks:read:all
+	}
+	return scopes[*task.ScopeServerID]
+}
+
+// applyTaskScopeFilter narrows a task list query to the principal's scope,
+// applying the same rule as taskAuthorizedBy (unscoped system tasks + own
+// unscoped tasks + granted servers).
 func applyTaskScopeFilter(d *gorm.DB, c *gin.Context, q *gorm.DB) *gorm.DB {
+	p := authsvc.PrincipalFrom(c)
 	scopes := taskServerScopes(d, c)
 	if scopes == nil {
 		return q
@@ -604,21 +652,49 @@ func applyTaskScopeFilter(d *gorm.DB, c *gin.Context, q *gorm.DB) *gorm.DB {
 	for id := range scopes {
 		ids = append(ids, id)
 	}
+	// Unscoped side: system creators OR this principal's own name.
+	unscoped := q.Where("scope_server_id IS NULL AND (created_by IN ? OR created_by = ?)",
+		[]string{"system", "cron"}, principalName(p))
 	if len(ids) == 0 {
-		// No grants: only unscoped (system) tasks.
-		return q.Where("scope_server_id IS NULL")
+		return unscoped
 	}
-	return q.Where("scope_server_id IS NULL OR scope_server_id IN ?", ids)
+	return unscoped.Or("scope_server_id IN ?", ids)
+}
+
+// principalName extracts the name defensively (nil principal = anonymous).
+func principalName(p *authsvc.Principal) string {
+	if p == nil {
+		return ""
+	}
+	return p.Name
 }
 
 // taskReadableBy is the single-task counterpart of applyTaskScopeFilter.
 func taskReadableBy(d *gorm.DB, c *gin.Context, task *db.Task) bool {
-	if task.ScopeServerID == nil {
-		return true // unscoped system task
+	p := authsvc.PrincipalFrom(c)
+	return taskAuthorizedBy(p, taskServerScopes(d, c), task)
+}
+
+// taskCancellableBy is the cancel-route counterpart: the scoped/server rule
+// is IDENTICAL to taskAuthorizedBy (the same scopes map — a server grant is
+// server authority, read or cancel), but the unscoped/system branch keeps
+// the read rule while the GLOBAL branch requires the explicit
+// tasks:cancel:all (tasks:read:all must not imply cancel authority).
+func taskCancellableBy(d *gorm.DB, c *gin.Context, task *db.Task) bool {
+	p := authsvc.PrincipalFrom(c)
+	if p == nil {
+		return false
+	}
+	if p.Can(authsvc.PermTasksCancelAll) {
+		return true // explicit global cancel
 	}
 	scopes := taskServerScopes(d, c)
-	if scopes == nil {
-		return true
+	if task.ScopeServerID == nil {
+		// Unscoped: system tasks + own user tasks (the read rule).
+		return isSystemCreator(task.CreatedBy) || task.CreatedBy == p.Name
 	}
-	return scopes[*task.ScopeServerID]
+	// Scoped: a server grant is server authority for cancel too.
+	// tasks:read:all alone does NOT cancel — scopes==nil means no grant
+	// and no cancel:all, so the scoped task is unreachable.
+	return scopes != nil && scopes[*task.ScopeServerID]
 }
