@@ -1,0 +1,349 @@
+// TanStack Query hooks — the single data layer. Pages never fetch
+// directly (AGENTS.md §3 / productization §6). Docker ops go through
+// runDockerRequest which handles the 200/202 contract of runDockerOp:
+//   200 {status:"succeeded", result}  → result
+//   200 {status:"failed"|…, error}    → throw (typed business error)
+//   202 {accepted, poll}              → poll GET /tasks/:id until settled
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { api, ApiError } from "./api";
+import { useUi } from "../stores/ui";
+import type {
+  Agent,
+  AuditLog,
+  BusEvent,
+  DockerActionResult,
+  DockerContainer,
+  DockerInfo,
+  DockerInspect,
+  DockerOpResponse,
+  DockerStats,
+  Enrollment,
+  Me,
+  MetricSample,
+  Server,
+  Task,
+} from "./types";
+
+const ITEMS = <T,>(r: { items?: T[] } | null | undefined): T[] => r?.items ?? [];
+
+// ---- servers / agents / metrics --------------------------------------------
+
+export function useServers() {
+  return useQuery({
+    queryKey: ["servers"],
+    queryFn: async () => ITEMS<Server>(await api.get("/api/v1/servers")),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useServer(id: string | undefined) {
+  return useQuery({
+    queryKey: ["server", id],
+    queryFn: () => api.get<{ server: Server; agents: Agent[] }>(`/api/v1/servers/${id}`),
+    refetchInterval: 15_000,
+    enabled: !!id,
+  });
+}
+
+export function useAgents() {
+  return useQuery({
+    queryKey: ["agents"],
+    queryFn: async () => ITEMS<Agent>(await api.get("/api/v1/agents")),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useMetrics(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["metrics", serverId],
+    queryFn: async () =>
+      ITEMS<MetricSample>(
+        await api.get(`/api/v1/servers/${serverId}/metrics/latest`),
+      ),
+    refetchInterval: 20_000,
+    enabled: !!serverId,
+  });
+}
+
+/** Latest value of one metric (optionally matched by a label substring,
+ *  e.g. disk metrics carry path=/). null when the sample is absent. */
+export function pickMetric(
+  samples: MetricSample[] | undefined,
+  metric: string,
+  labelIncludes?: string,
+): number | null {
+  if (!samples) return null;
+  for (const s of samples) {
+    if (s.metric !== metric) continue;
+    if (labelIncludes && !s.labels.includes(labelIncludes)) continue;
+    return s.value;
+  }
+  return null;
+}
+
+// ---- tasks -------------------------------------------------------------------
+
+export interface TaskFilter {
+  serverId?: string;
+  status?: string;
+  limit?: number;
+}
+
+export function useTasks(filter: TaskFilter = {}) {
+  const { serverId, status, limit = 200 } = filter;
+  return useQuery({
+    queryKey: ["tasks", serverId ?? "", status ?? ""],
+    queryFn: async () => {
+      const q = new URLSearchParams({ limit: String(limit) });
+      if (serverId) q.set("server_id", serverId);
+      if (status) q.set("status", status);
+      return ITEMS<Task>(await api.get(`/api/v1/tasks?${q}`));
+    },
+    refetchInterval: 10_000,
+  });
+}
+
+export function useTask(id: string | undefined) {
+  return useQuery({
+    queryKey: ["task", id],
+    queryFn: () => api.get<Task>(`/api/v1/tasks/${id}`),
+    refetchInterval: (q) => {
+      const s = q.state.data?.status;
+      return s === "pending" || s === "dispatched" || s === "running" ? 2000 : false;
+    },
+    enabled: !!id,
+  });
+}
+
+export function useCreateTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: { scopeServerId: string; op: string; params?: unknown }) =>
+      api.post<Task>("/api/v1/tasks", {
+        scope_server_id: p.scopeServerId,
+        op: p.op,
+        params: p.params ?? {},
+        idempotency_key: crypto.randomUUID(),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+}
+
+export function useCancelTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<{ status: string }>(`/api/v1/tasks/${id}/cancel`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: ["task"] });
+    },
+  });
+}
+
+// ---- audit ---------------------------------------------------------------------
+
+export interface AuditFilter {
+  serverId?: string;
+  action?: string;
+  source?: string;
+  limit?: number;
+}
+
+export function useAudit(filter: AuditFilter = {}) {
+  const { serverId, action, source, limit = 200 } = filter;
+  return useQuery({
+    queryKey: ["audit", serverId ?? "", action ?? "", source ?? ""],
+    queryFn: async () => {
+      const q = new URLSearchParams({ limit: String(limit) });
+      if (serverId) q.set("server_id", serverId);
+      if (action) q.set("action", action);
+      if (source) q.set("source", source);
+      return ITEMS<AuditLog>(await api.get(`/api/v1/audit?${q}`));
+    },
+    refetchInterval: 20_000,
+  });
+}
+
+// ---- docker ----------------------------------------------------------------------
+
+export function useDockerInfo(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["docker", "info", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<DockerInfo>>(
+        `/api/v1/servers/${serverId}/docker/info`,
+      );
+      return dockerResult(r);
+    },
+    refetchInterval: 30_000,
+    enabled: !!serverId,
+  });
+}
+
+export function useDockerContainers(serverId: string | undefined, all = true) {
+  return useQuery({
+    queryKey: ["docker", "containers", serverId, all],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ containers: DockerContainer[] }>>(
+        `/api/v1/servers/${serverId}/docker/containers?all=${all}`,
+      );
+      const res = dockerResult(r);
+      return res.containers ?? [];
+    },
+    refetchInterval: 30_000,
+    enabled: !!serverId,
+  });
+}
+
+export function useDockerInspect(serverId: string | undefined, target: string | undefined) {
+  return useQuery({
+    queryKey: ["docker", "inspect", serverId, target],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ containerId: string; inspect: DockerInspect }>>(
+        `/api/v1/servers/${serverId}/docker/containers/${encodeURIComponent(target!)}`,
+      );
+      return dockerResult(r).inspect;
+    },
+    enabled: !!serverId && !!target,
+  });
+}
+
+export function useDockerStats(serverId: string | undefined, target: string | undefined) {
+  return useQuery({
+    queryKey: ["docker", "stats", serverId, target],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<DockerStats>>(
+        `/api/v1/servers/${serverId}/docker/containers/${encodeURIComponent(target!)}/stats`,
+      );
+      return dockerResult(r);
+    },
+    refetchInterval: 10_000,
+    enabled: !!serverId && !!target,
+  });
+}
+
+export type DockerAction = "start" | "stop" | "restart";
+
+/** start/stop/restart with the 202-poll fallback. */
+export function useDockerAction(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { action: DockerAction; target: string }): Promise<DockerActionResult> => {
+      if (!serverId) throw new Error("no server");
+      const r = await api.post<DockerOpResponse<DockerActionResult>>(
+        `/api/v1/servers/${serverId}/docker/containers/${encodeURIComponent(p.target)}/${p.action}`,
+      );
+      if (r.status === "succeeded" && r.result) return r.result;
+      if (r.status !== "succeeded" && (r.error || r.error_code)) {
+        throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+      }
+      // 202 or non-settled: poll the task until it settles (bounded 60s).
+      const taskId = r.task_id;
+      for (let i = 0; i < 60; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: DockerActionResult };
+          return (res.result ?? (t.result as DockerActionResult)) as DockerActionResult;
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      throw new ApiError(200, "任务未在 60s 内完成，可在任务中心查看", "");
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["docker", "containers", serverId] });
+      void qc.invalidateQueries({ queryKey: ["docker", "inspect", serverId] });
+      void qc.invalidateQueries({ queryKey: ["docker", "info", serverId] });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+/** Unwrap a docker REST envelope; throws ApiError on failed task status. */
+function dockerResult<T>(r: DockerOpResponse<T>): T {
+  if (r.status === "succeeded" && r.result !== undefined) return r.result as T;
+  if (r.status && r.status !== "succeeded" && (r.error || r.error_code)) {
+    throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+  }
+  if (r.result !== undefined) return r.result as T;
+  throw new ApiError(200, r.error || `任务状态 ${r.status}`, r.error_code);
+}
+
+// ---- enrollments (servers page: mint token) -------------------------------------
+
+export function useMintEnrollment() {
+  return useMutation({
+    mutationFn: () =>
+      api.post<Enrollment & { token: string }>("/api/v1/enrollments", { max_uses: 1 }),
+  });
+}
+
+// ---- auth -------------------------------------------------------------------------
+
+export function useMe() {
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: () => api.get<Me>("/api/v1/auth/me"),
+    staleTime: 60_000,
+  });
+}
+
+// ---- SSE ----------------------------------------------------------------------------
+
+/** Subscribe to /api/v1/events once (call inside the authenticated shell).
+ *  Bus events invalidate the matching query families; the header dot shows
+ *  the live connection state. EventSource reconnects by itself; the manual
+ *  retry covers the closed case. */
+export function useEventStream() {
+  const qc = useQueryClient();
+  const setSse = useUi((s) => s.setSseConnected);
+  const esRef = useRef<EventSource | null>(null);
+  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+
+    function connect() {
+      if (disposed) return;
+      const es = new EventSource("/api/v1/events", { withCredentials: true });
+      esRef.current = es;
+      es.onopen = () => setSse(true);
+      es.onmessage = (ev) => handle(ev.data);
+      for (const topic of ["servers", "tasks", "audit"]) {
+        es.addEventListener(topic, (ev: MessageEvent<string>) => handle(ev.data));
+      }
+      es.onerror = () => {
+        setSse(false);
+        es.close();
+        if (!disposed && esRef.current === es) {
+          retryRef.current = setTimeout(connect, 3000);
+        }
+      };
+    }
+
+    function handle(raw: string) {
+      try {
+        const ev = JSON.parse(raw) as BusEvent;
+        if (ev.topic === "tasks") void qc.invalidateQueries({ queryKey: ["tasks"] });
+        else if (ev.topic === "servers") void qc.invalidateQueries({ queryKey: ["servers"] });
+        else if (ev.topic === "audit") void qc.invalidateQueries({ queryKey: ["audit"] });
+        if (ev.type?.startsWith("task.state") && (ev as { task_id?: string }).task_id) {
+          void qc.invalidateQueries({ queryKey: ["task"] });
+        }
+      } catch {
+        // unparseable frame (comment ping etc.) — ignore
+      }
+    }
+
+    connect();
+    return () => {
+      disposed = true;
+      esRef.current?.close();
+      if (retryRef.current) clearTimeout(retryRef.current);
+    };
+  }, [qc, setSse]);
+}

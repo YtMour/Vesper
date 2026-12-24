@@ -457,3 +457,54 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 - [ ] owner 批准连接方案（A+C 演进）→ 实施 SAN 可配置 + leaf 重签 + ufw + T1–T11 实测
 - [ ] owner 批准 L2 RenewCertificate RPC（proto 提案）→ 证书自动续期
 - [ ] 未来第二网络节点 → 跨 VPS 验收清单 8 项
+
+## 10. Frontend Productization — React 运维控制台（2026-12-24 实施）
+
+> 把 M2.x 验收期的「能用页面」变成真正的多服务器运维产品。Vesper Midnight 设计系统 + 统一布局 + 9 页面 + 真实 VPS 数据验收。零新依赖（无 radix/shadcn/echarts/axios，全部手写 kit + 纯 SVG 图表）。
+
+### 10.1 实施前审计
+
+**前端存量**：Login / Servers / ServerDetail / Tasks / Audit 五页 + 手写 `ui.tsx`（无设计系统分层、无共享表格、无统一数据层——各页散落 fetch）。
+
+**VPS 端口审计**（147.125.241.159，证据 `.ops/evidence/port-audit-2026-12-24.md`）：
+
+| 端口 | 进程 | 绑定 | ufw | 结论 |
+|---|---|---|---|---|
+| 22 | sshd | 0.0.0.0 | allow | 保留 |
+| 8080 | vesper-central（systemd, uid 0） | \*:8080 | **allow** | REST + SSE 公开面（控制台经 8081 反代） |
+| 8443 | vesper-central gRPC mTLS | \*:8080→8443 | **deny**（无规则） | 同机 agent 拨 127.0.0.1；远程 agent 需 allow + SAN（M2.1.1 方案 A） |
+| 5432 | postgres 16（16-main.service, uid 109） | 127.0.0.1 | — | 回环 ✓ |
+| 8081 | vesper-web（nginx:alpine 容器） | host-network :8081 | 无规则→VPS 本机 | 静态 SPA + `/api` 反代 127.0.0.1:8080；SSE-safe（buffering off / 3600s） |
+| 42005 | containerd-shim | 127.0.0.1 | — | Docker 内部 ✓ |
+
+**8081 事故记录**：审计时 vesper-web crash-loop——`/opt/vesper/web-nginx.conf` 残留 compose DNS upstream `vesper-central-1`，`docker compose down` 删容器后 `[emerg] host not found in upstream` 无限重启；docker-proxy 发布端口绕过 ufw。M2.1.1 已改 host-network + `proxy_pass http://127.0.0.1:8080`，本轮部署确认 conf 与容器配置就位。
+
+**最终端口方案**：22（ufw）/ 8080 central REST+SSE（ufw，API 权威面）/ 8081 web 控制台（host-network nginx，公开化 = `ufw allow 8081` 一行，owner 决定）/ 8443 gRPC mTLS（远程 agent 才开）/ 5432+42005 回环。
+
+### 10.2 实施产物
+
+- **设计系统**：`styles/globals.css` Vesper Midnight `@theme` tokens（14 色板 + 双字体栈）；`components/ui.tsx` ~28 组件（Button×5 variant、Card、Table、Badge、StatusDot、Tabs、Dialog、ConfirmDialog、Menu、Toast、StatCard、ProgressBar、Empty/Error/Unavailable/Loading 态）；`components/charts.tsx` Donut + Meter（纯 SVG）；`components/tables.tsx` Container/Task/Audit 共享表格（页面与 ServerDetail tab 复用）。
+- **数据层**：`lib/hooks.ts` 全部 server state（TanStack Query 5）+ `useEventStream`（SSE 总线 → invalidate，任务详情 2s 轮询兜底，202 回退轮询）；`stores/ui.ts`（sidebar/toast/SSE 状态，Zustand）；`lib/format.ts`、`lib/types.ts`（DTO 全镜像，含 protojson camelCase + 零值省略）。
+- **布局**：`AppLayout`（可折叠侧边栏 6 项按权限过滤、header 标题 + Agent 连接 pill + SSE 点 + 用户菜单、移动端抽屉、ToastViewport、`/` → Overview 落地）。
+- **页面 ×9**：Overview（6 StatCard + 状态分布 Donut + 资源 Meter + 最近任务/审计 + Server 健康）/ Servers（搜索过滤 + enrollment token 铸造）/ ServerDetail（Overview·Docker·Tasks·Audit·System 五 tab，任务/审计走服务端 server_id 过滤）/ Docker（daemon 卡 + 容器表 + 双重确认 start/stop/restart）/ ContainerDetail（inspect 白名单 DTO + mounts/networks + stats 卡）/ Tasks（状态/服务器过滤 + 派发）/ TaskDetail（时间线 + 错误卡 + result/params）/ Audit（server/action/source 服务端过滤 + actor 页内过滤如实标注）/ Settings（用户/权限/会话/连接/路线图，无伪用户 CRUD）。
+- **交互纪律**：无 mock；loading row / empty / error+retry / 权限 denied / 离线态；确认弹窗点名 target+action；docker:admin 前端 gate 仅 UX（后端权威）；inspect 不露 Env/Labels/Cmd/Args/Entrypoint；零 proto 改动。
+
+### 10.3 API 覆盖与缺口
+
+**已覆盖**：auth（login/logout/me/CSRF）· servers CRUD+list · agents list · enrollments mint · tasks list/detail/create/cancel · audit list · metrics latest · docker info/containers/inspect/stats/start/stop/restart · SSE events。**未用**：PUT/DELETE /servers/:id（有 API，UI 暂只读——列入缺口）、revoke-cert（agents 页保留）。
+
+**缺口清单**（不伪造，记录在 Settings 路线图卡 + 本节）：① 用户/角色管理 REST（当前 SQL 直插）② server 无 address 字段 ③ audit 过滤仅 server/action/source/limit（actor/时间为页内过滤）④ 无指标历史/CPU%（load1 如实代理）⑤ 无任务 steps ⑥ 无容器日志/终端（M2.2+ 独立会话模型）⑦ 无通知持久化 ⑧ 8081 ufw 公开化待 owner 决定 ⑨ API Key 无 UI。
+
+### 10.4 验证
+
+- `tsc --noEmit` 0 error · `vite build` js 390.4 KB / css 30.7 KB（gzip 119 / 6）
+- Playwright journey **3/3**（登录页表单 / 错误密码 / 登录→Overview→服务器导航）
+- 截图 14 张（9 页 @1440×900 + 768×1024 ×2 + 375×812 ×2），真实 VPS 数据，`docs/screenshots/frontend-v1/`
+- 部署：dist → `/srv/vesper-web`（sha256 e5a6382c…，8081 index/healthz 200，asset 哈希一致）
+- 验证期修复：inspect DTO 形态漂移（state 为字符串、mounts/networks 小写数组、protojson 零值省略 → exited 容器 stats 仅 `{target}`）· server 搜索 null 字段崩溃 · 表格 loading row 补齐
+
+### 10.5 环境笔记（Windows 沙箱）
+
+- esbuild 原生进程 spawn 被沙箱 EPERM → 构建需完整权限（`pnpm build` 同理）
+- 沙箱出站 HTTP 到 VPS:8080 被截断（空响应，源 198.18.0.1）而 SSH 正常 → `.ops/vps-tunnel.py`（paramiko direct-tcpip，127.0.0.1:18080 → VPS 127.0.0.1:8080），preview/截图/Playwright 全走隧道
+- 部署脚本 `.ops/deploy-web.py`（tar+b64 单文件 SFTP → 原子换入 webroot → VPS 侧 curl 验证）

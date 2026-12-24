@@ -1,22 +1,47 @@
-import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TdHTMLAttributes,
+  type ThHTMLAttributes,
+} from "react";
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
+import { useUi } from "../stores/ui";
 
-// Minimal shadcn-style primitives over the Vesper Midnight tokens
-// (AGENTS.md: shadcn/ui components, no hard-coded colours).
+// Unified primitives over the Vesper Midnight tokens (AGENTS.md §3:
+// shadcn-style components, no hard-coded colours). Hand-rolled — the
+// frontend ships zero radix/echarts deps by design (productization §7).
+
+// ---- Button ------------------------------------------------------------------
+
+type ButtonVariant = "primary" | "ghost" | "danger" | "outline" | "subtle";
 
 export function Button({
   className = "",
   variant = "primary",
+  size = "md",
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: "sm" | "md";
+}) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-[var(--radius-button)] px-3.5 py-2 text-sm font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none";
-  const variants = {
+    "inline-flex items-center justify-center gap-2 rounded-[var(--radius-button)] text-sm font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
+  const sizes = { sm: "px-2.5 py-1.5 text-xs", md: "px-3.5 py-2" };
+  const variants: Record<ButtonVariant, string> = {
     primary: "bg-primary text-primary-foreground hover:bg-primary/85",
     ghost: "bg-transparent text-secondary-foreground hover:bg-muted",
     danger: "bg-destructive text-destructive-foreground hover:bg-destructive/85",
+    outline: "border border-border bg-transparent text-foreground hover:bg-muted",
+    subtle: "bg-elevated text-foreground hover:bg-hover-surface",
   };
-  return <button className={`${base} ${variants[variant]} ${className}`} {...rest} />;
+  return <button className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} {...rest} />;
 }
+
+// ---- Card ----------------------------------------------------------------------
 
 export function Card({ className = "", children }: { className?: string; children: ReactNode }) {
   return (
@@ -26,14 +51,16 @@ export function Card({ className = "", children }: { className?: string; childre
   );
 }
 
-export function CardHeader({ title, action }: { title: string; action?: ReactNode }) {
+export function CardHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+    <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
       <h2 className="text-sm font-semibold tracking-wide">{title}</h2>
       {action}
     </div>
   );
 }
+
+// ---- Input / Select ---------------------------------------------------------------
 
 export function Input({ className = "", ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return (
@@ -43,6 +70,23 @@ export function Input({ className = "", ...rest }: InputHTMLAttributes<HTMLInput
     />
   );
 }
+
+export function Select({
+  className = "",
+  children,
+  ...rest
+}: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select
+      className={`rounded-[var(--radius-button)] border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/60 ${className}`}
+      {...rest}
+    >
+      {children}
+    </select>
+  );
+}
+
+// ---- Table ---------------------------------------------------------------------------
 
 export function Table({ children }: { children: ReactNode }) {
   return (
@@ -54,7 +98,10 @@ export function Table({ children }: { children: ReactNode }) {
 
 export function Th({ className = "", children, ...rest }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <th className={`px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground ${className}`} {...rest}>
+    <th
+      className={`whitespace-nowrap px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground ${className}`}
+      {...rest}
+    >
       {children}
     </th>
   );
@@ -68,12 +115,28 @@ export function Td({ className = "", children, ...rest }: TdHTMLAttributes<HTMLT
   );
 }
 
+export function Tr({
+  className = "",
+  children,
+  ...rest
+}: React.HTMLAttributes<HTMLTableRowElement>) {
+  return (
+    <tr className={`border-b border-border/60 last:border-0 ${className}`} {...rest}>
+      {children}
+    </tr>
+  );
+}
+
+// ---- Badge / StatusDot / Mono -----------------------------------------------------------
+
 export function Badge({
   children,
   tone = "muted",
+  className = "",
 }: {
   children: ReactNode;
-  tone?: "muted" | "success" | "warning" | "destructive" | "accent";
+  tone?: "muted" | "success" | "warning" | "destructive" | "accent" | "info";
+  className?: string;
 }) {
   const tones = {
     muted: "bg-muted text-muted-foreground",
@@ -81,35 +144,472 @@ export function Badge({
     warning: "bg-warning/15 text-warning",
     destructive: "bg-destructive/15 text-destructive",
     accent: "bg-accent/15 text-accent",
+    info: "bg-info/15 text-info",
   };
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]} ${className}`}
+    >
       {children}
     </span>
   );
 }
 
-// StatusDot: semantic status dot. failed/failure are destructive red (they
-// used to share the grey offline branch); success/healthy join the green
-// branch so audit/agent rows can reuse this mapping directly.
+/** Semantic status dot. Green: online/connected/succeeded/success/healthy/running.
+ *  Red: failed/failure/stopped(exited). Grey: offline/disconnected/cancelled.
+ *  Amber: degraded/dispatched/pending-ish. Violet: everything else known. */
 export function StatusDot({ status }: { status: string }) {
-  const color =
-    status === "online" ||
-    status === "connected" ||
-    status === "succeeded" ||
-    status === "success" ||
-    status === "healthy"
-      ? "bg-success"
-      : status === "failed" || status === "failure"
-        ? "bg-destructive"
-        : status === "offline" || status === "disconnected"
-          ? "bg-muted-foreground"
-          : status === "degraded" || status === "running" || status === "dispatched"
-            ? "bg-warning"
-            : "bg-accent";
-  return <span className={`inline-block size-2 rounded-full ${color}`} />;
+  const s = status.toLowerCase();
+  let color = "bg-accent";
+  if (["online", "connected", "succeeded", "success", "healthy", "running"].includes(s))
+    color = "bg-success";
+  else if (["failed", "failure", "stopped", "exited", "error", "denied"].includes(s))
+    color = s === "denied" || s === "error" ? "bg-destructive" : "bg-muted-foreground";
+  else if (["offline", "disconnected", "cancelled", "revoked"].includes(s)) color = "bg-muted-foreground";
+  else if (["degraded", "dispatched", "pending", "expired", "restarting", "paused"].includes(s))
+    color = "bg-warning";
+  return <span className={`inline-block size-2 shrink-0 rounded-full ${color}`} />;
 }
 
-export function Mono({ children }: { children: ReactNode }) {
-  return <code className="font-mono text-xs text-muted-foreground">{children}</code>;
+export function statusTone(
+  status: string,
+): "muted" | "success" | "warning" | "destructive" | "accent" | "info" {
+  const s = status.toLowerCase();
+  if (["online", "connected", "succeeded", "success", "healthy", "running"].includes(s)) return "success";
+  if (["failed", "failure", "error", "denied", "revoked"].includes(s)) return "destructive";
+  if (["offline", "disconnected", "cancelled"].includes(s)) return "muted";
+  if (["degraded", "dispatched", "pending", "expired", "restarting", "paused"].includes(s))
+    return "warning";
+  return "accent";
+}
+
+export function Mono({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <code className={`font-mono text-xs text-muted-foreground ${className}`}>{children}</code>
+  );
+}
+
+// ---- States ----------------------------------------------------------------------------
+
+export function Spinner({ className = "size-4" }: { className?: string }) {
+  return (
+    <span
+      className={`inline-block animate-spin rounded-full border-2 border-border border-t-primary ${className}`}
+      aria-label="loading"
+    />
+  );
+}
+
+export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
+      <p className="text-sm text-secondary-text">{title}</p>
+      {hint && <p className="text-xs text-muted-text">{hint}</p>}
+    </div>
+  );
+}
+
+export function LoadingRow({ colSpan, label = "读取中…" }: { colSpan: number; label?: string }) {
+  return (
+    <tr>
+      <td colSpan={colSpan}>
+        <div className="flex items-center justify-center gap-2 px-6 py-12 text-sm text-muted-foreground">
+          <Spinner /> {label}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+export function ErrorState({
+  error,
+  onRetry,
+  compact,
+}: {
+  error: unknown;
+  onRetry?: () => void;
+  compact?: boolean;
+}) {
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    <div className={`flex items-center justify-center gap-3 ${compact ? "py-6" : "py-12"}`}>
+      <XCircle size={16} className="text-destructive" aria-hidden />
+      <p className="text-sm text-secondary-text">{msg}</p>
+      {onRetry && (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          重试
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function Unavailable({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-text">
+      <span className="inline-block size-1.5 rounded-full bg-muted-text/60" />
+      {label} 无数据
+    </span>
+  );
+}
+
+// ---- PageHeader / StatCard -----------------------------------------------------------------
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="text-lg font-semibold tracking-wide">{title}</h1>
+        {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function StatCard({
+  label,
+  value,
+  tone,
+  hint,
+  to,
+  onClick,
+}: {
+  label: string;
+  value: ReactNode;
+  tone?: "default" | "success" | "warning" | "destructive" | "accent";
+  hint?: ReactNode;
+  to?: string;
+  onClick?: () => void;
+}) {
+  const tones = {
+    default: "text-foreground",
+    success: "text-success",
+    warning: "text-warning",
+    destructive: "text-destructive",
+    accent: "text-accent",
+  };
+  const interactive = !!to || !!onClick;
+  const inner = (
+    <>
+      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className={`mt-2 text-2xl font-semibold tabular-nums ${tones[tone ?? "default"]}`}>{value}</p>
+      {hint && <div className="mt-1 text-xs text-muted-text">{hint}</div>}
+    </>
+  );
+  if (to) {
+    return (
+      <a
+        href={to}
+        onClick={(e) => {
+          if (onClick || !e.defaultPrevented) {
+            // client-side nav for <a href> inside the SPA shell
+            e.preventDefault();
+            onClick ? onClick() : window.location.assign(to);
+          }
+        }}
+        className="block rounded-[var(--radius-card)] border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-hover-surface/40"
+      >
+        {inner}
+      </a>
+    );
+  }
+  return (
+    <div
+      onClick={onClick}
+      className={`rounded-[var(--radius-card)] border border-border bg-card p-4 ${interactive ? "cursor-pointer transition-colors hover:border-primary/40 hover:bg-hover-surface/40" : ""}`}
+    >
+      {inner}
+    </div>
+  );
+}
+
+// ---- ProgressBar ---------------------------------------------------------------------------
+
+export function ProgressBar({
+  pct,
+  tone,
+  className = "",
+}: {
+  pct: number | null | undefined;
+  tone?: "auto" | "primary" | "success" | "warning" | "destructive";
+  className?: string;
+}) {
+  const v = pct === null || pct === undefined || !Number.isFinite(pct) ? null : Math.min(100, Math.max(0, pct));
+  const auto = v === null ? "bg-muted" : v >= 85 ? "bg-destructive" : v >= 65 ? "bg-warning" : "bg-success";
+  const fixed: Record<"primary" | "success" | "warning" | "destructive", string> = {
+    primary: "bg-primary",
+    success: "bg-success",
+    warning: "bg-warning",
+    destructive: "bg-destructive",
+  };
+  const t = tone === undefined || tone === "auto" ? auto : fixed[tone];
+  return (
+    <div className={`h-1.5 w-full overflow-hidden rounded-full bg-muted ${className}`}>
+      {v !== null && <div className={`h-full rounded-full ${t}`} style={{ width: `${v}%` }} />}
+    </div>
+  );
+}
+
+// ---- Tabs ------------------------------------------------------------------------------------
+
+export interface TabDef {
+  id: string;
+  label: string;
+  badge?: number;
+}
+
+export function Tabs({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: TabDef[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="flex gap-1 overflow-x-auto border-b border-border" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={value === t.id}
+          onClick={() => onChange(t.id)}
+          className={`relative whitespace-nowrap px-3.5 py-2.5 text-sm transition-colors ${
+            value === t.id
+              ? "font-medium text-primary"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {t.label}
+          {t.badge !== undefined && t.badge > 0 && (
+            <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums">
+              {t.badge}
+            </span>
+          )}
+          {value === t.id && (
+            <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---- Dialog / ConfirmDialog ---------------------------------------------------------------------
+
+export function Dialog({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  width = "max-w-md",
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+  width?: string;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="absolute inset-0 bg-background/70 backdrop-blur-[2px]" onClick={onClose} />
+      <div className={`relative w-full ${width} rounded-[var(--radius-card)] border border-border bg-popover shadow-2xl`}>
+        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <button
+            onClick={onClose}
+            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            aria-label="关闭"
+          >
+            <X size={14} />
+          </button>
+        </div>
+        <div className="px-5 py-4">{children}</div>
+        {footer && <div className="flex justify-end gap-2 border-t border-border px-5 py-3.5">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel,
+  tone = "danger",
+  busy,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  description: ReactNode;
+  confirmLabel: string;
+  tone?: "danger" | "primary";
+  busy?: boolean;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onClose={busy ? () => undefined : onClose}
+      title={title}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            取消
+          </Button>
+          <Button variant={tone === "danger" ? "danger" : "primary"} onClick={onConfirm} disabled={busy}>
+            {busy && <Spinner className="size-3.5" />}
+            {busy ? "执行中…" : confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="text-sm text-secondary-text">{description}</div>
+    </Dialog>
+  );
+}
+
+// ---- Menu (dropdown) ----------------------------------------------------------------------------
+
+export interface MenuItem {
+  label: string;
+  icon?: ReactNode;
+  danger?: boolean;
+  onClick: () => void;
+}
+
+export function Menu({ trigger, items, align = "right" }: { trigger: ReactNode; items: MenuItem[]; align?: "left" | "right" }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative" ref={ref}>
+      <div onClick={() => setOpen((v) => !v)}>{trigger}</div>
+      {open && (
+        <div
+          className={`absolute z-40 mt-1.5 min-w-44 rounded-[var(--radius-button)] border border-border bg-popover py-1 shadow-xl ${
+            align === "right" ? "right-0" : "left-0"
+          }`}
+        >
+          {items.map((it, i) => (
+            <button
+              key={i}
+              onClick={() => {
+                setOpen(false);
+                it.onClick();
+              }}
+              className={`flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm transition-colors hover:bg-muted ${
+                it.danger ? "text-destructive" : "text-secondary-foreground"
+              }`}
+            >
+              {it.icon}
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---- Toast -----------------------------------------------------------------------------------------
+
+const TOAST_ICON = {
+  success: <CheckCircle2 size={15} className="text-success" />,
+  error: <XCircle size={15} className="text-destructive" />,
+  info: <Info size={15} className="text-info" />,
+};
+
+export function ToastViewport() {
+  const toasts = useUi((s) => s.toasts);
+  const dismiss = useUi((s) => s.dismissToast);
+  if (toasts.length === 0) return null;
+  return (
+    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-80 flex-col gap-2">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className="pointer-events-auto flex items-start gap-2.5 rounded-[var(--radius-button)] border border-border bg-popover px-3.5 py-3 shadow-xl"
+        >
+          <span className="mt-0.5">{TOAST_ICON[t.tone]}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">{t.title}</p>
+            {t.description && <p className="mt-0.5 break-words text-xs text-muted-foreground">{t.description}</p>}
+          </div>
+          <button
+            onClick={() => dismiss(t.id)}
+            className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+            aria-label="关闭通知"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---- Misc ------------------------------------------------------------------------------------------
+
+export function KeyValue({ k, v }: { k: string; v: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-1.5 text-sm">
+      <span className="shrink-0 text-muted-foreground">{k}</span>
+      <span className="min-w-0 break-words text-right text-secondary-foreground">{v}</span>
+    </div>
+  );
+}
+
+export function WarnBox({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2 rounded-[var(--radius-button)] border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs text-warning">
+      <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />
+      <div>{children}</div>
+    </div>
+  );
 }
