@@ -473,6 +473,18 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 > 状态：Task A–F 完成，等 owner 复审（实施 commit + CI 4 管道）。遗留：C 方案域名、跨 VPS 验收、L2 RPC 批准、8081 公开化（owner）。
 
+### 9.11 M2.1.2-A.1 安全闭环审查（2026-12-24 审查轮）
+
+**性质**：M2.1.2-A 四边界只读审查 + 最小修复（零 proto/ADR/DB schema）。报告 [`M2.1.2A_SECURITY_CLOSURE_REVIEW.md`](../M2.1.2A_SECURITY_CLOSURE_REVIEW.md)。
+
+- **A 恢复能力**：八问逐条 + 完整状态机。T12 mismatch 判定 = 安全拒绝 + 身份更新不完整**两者皆是**。发现两层缺口：A-1 `opts.AgentID` 启动读一次（`AgentIDFn` 修复）；A-2 **池化 SQLite 连接钉死 WAL 读快照** → 跨进程 `agent_id` 写入永久不可见（**一次性连接读取**修复；VPS 实测 12:27/12:32 两次探测都读旧值的根因）。无新 token = 无限 5min 慢环是**设计行为**（限制显式标记）。VPS 实证：re-enroll → kick → **1.01s connected，PID 不变，零拒绝**
+- **B 并发/旧流**：六场景审查。修复 B-1（§8 select 竞态：msgCh 前置 `Kicked()`）、B-2（revoke-cert 只改 DB 不踢活流 → `SetKickAgent`）、B-3（替换 handle 不关旧 Send → `close(old.Send)` + sendDone 分支拆解滞留旧流）。验收：重连侧 cert 状态门 + 活流侧 kick/拆解/revoke-kick 三层，per-RPC DB 复查列提案
+- **C SAN 收缩**：superset 策略文档化（添加自动重签 / 不变不重签 / 删除受控强制 / 失败回滚 / CA 零触碰）；两次 rename 崩溃窗口 = 下次启动配对失败 → CA 重签自愈（已有分支 + 补测试）；`.prev` = 回滚工具非崩溃恢复
+- **D 限流**：全局单桶定性（非 per-IP）；5 个模拟测试（单 agent 风暴 / 5 并发 / 20 fleet 重连 / 200 风暴恢复 / 正常+异常并发）+ **burst-20 同机实证 20/20 OK 36ms**；per-IP 子桶提案（fleet >100 触发，不取消限流）
+- **新发现（记录不修）**：enroll 乐观写 `status=connected`（首次 Hello 收敛）；恢复失败无限慢环（设计）
+
+> 状态：审查完成 + 5 修复 + 8 新测试 + R1–R4 VPS 实证，等 owner 复审。跨 VPS 验收清单 8 项（§6 报告）。
+
 ## 10. Frontend Productization — React 运维控制台（2026-12-24 实施）
 
 > 把 M2.x 验收期的「能用页面」变成真正的多服务器运维产品。Vesper Midnight 设计系统 + 统一布局 + 9 页面 + 真实 VPS 数据验收。零新依赖（无 radix/shadcn/echarts/axios，全部手写 kit + 纯 SVG 图表）。

@@ -248,3 +248,79 @@ func TestStreamHelloCertGates(t *testing.T) {
 	}
 	close(m4.recv) // agent hangs up; stream unwinds
 }
+
+// TestStreamKickedMessageNotProcessed covers task B (M2.1.2-A.1): after Kick
+// fires, the select may still hand the msgCh branch — the kicked-check must
+// terminate the stream instead of processing another protected message.
+func TestStreamKickedMessageNotProcessed(t *testing.T) {
+	d := newStreamDB(t)
+	seedAgent(t, d, "agent-k", "cert-k", "issued")
+	s := New(d, NewRegistry())
+	s.PeerAgentID = func(ctx context.Context) (string, error) { return "agent-k", nil }
+	m := newMockStreamServer()
+	m.recvAgentID = "agent-k"
+
+	done := make(chan error, 1)
+	go func() { done <- s.Stream(m) }()
+	m.recv <- helloMsg("agent-k") // Hello accepted -> registered
+	ack := <-m.sent
+	if h := ack.GetHelloAck(); h == nil || !h.Accepted {
+		t.Fatalf("hello not accepted: %+v", ack)
+	}
+
+	// Kick, then race a message into the loop.
+	s.reg.Kick("agent-k")
+	m.recv <- &vespercv1.AgentMessage{Payload: &vespercv1.AgentMessage_Heartbeat{
+		Heartbeat: &vespercv1.Heartbeat{},
+	}}
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("stream error: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("kicked stream kept running after a raced message")
+	}
+}
+
+// TestStreamReplacedUnwinds covers task B6 (M2.1.2-A.1): a second stream for
+// the same agent replaces the handle and closes the stale send channel — the
+// stale stream must unwind instead of lingering.
+func TestStreamReplacedUnwinds(t *testing.T) {
+	d := newStreamDB(t)
+	seedAgent(t, d, "agent-r", "cert-r", "issued")
+	s := New(d, NewRegistry())
+	s.PeerAgentID = func(ctx context.Context) (string, error) { return "agent-r", nil }
+
+	m1 := newMockStreamServer()
+	m1.recvAgentID = "agent-r"
+	done1 := make(chan error, 1)
+	go func() { done1 <- s.Stream(m1) }()
+	m1.recv <- helloMsg("agent-r")
+	<-m1.sent // helloAck
+
+	m2 := newMockStreamServer()
+	m2.recvAgentID = "agent-r"
+	done2 := make(chan error, 1)
+	go func() { done2 <- s.Stream(m2) }()
+	m2.recv <- helloMsg("agent-r")
+
+	select {
+	case err := <-done1:
+		if err != nil {
+			t.Fatalf("stale stream error: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("stale stream not unwound after replacement")
+	}
+
+	select {
+	case err := <-done2:
+		t.Fatalf("new stream ended too: %v", err)
+	case <-time.After(300 * time.Millisecond):
+		// New stream stays up (blocks on Recv).
+	}
+	close(m2.recv)
+	<-done2
+}

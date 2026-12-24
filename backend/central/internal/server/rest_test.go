@@ -22,6 +22,7 @@ import (
 type restEnv struct {
 	db     *gorm.DB
 	eng    http.Handler
+	srv    *Server
 	csrf   string
 	cookie string
 
@@ -67,7 +68,7 @@ func newRestEnv(t *testing.T) *restEnv {
 		t.Fatalf("seed: %v", err)
 	}
 	s := New(d, nil, nil, auth, eventbus.New())
-	env := &restEnv{db: d, eng: s.Handler()}
+	env := &restEnv{db: d, eng: s.Handler(), srv: s}
 
 	// Login as the bootstrap admin and keep the session cookie + CSRF token.
 	cookie, csrf := loginAs(t, env.eng, "admin", "s3cret")

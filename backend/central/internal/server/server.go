@@ -24,7 +24,15 @@ type Server struct {
 	tasks  *taskengine.Engine
 	eng    *gin.Engine
 	http   *http.Server
+	// kickAgent terminates a live agent stream (M2.1.2-A.1 task B: the
+	// revoke-cert route kicks so a revoked agent cannot keep its open
+	// stream). nil = no kick (tests / health-only mode); the Hello
+	// cert-status gate remains the guarantee.
+	kickAgent func(agentID, reason string) bool
 }
+
+// SetKickAgent wires the control-plane stream kick (main.go).
+func (s *Server) SetKickAgent(fn func(agentID, reason string) bool) { s.kickAgent = fn }
 
 // New builds the HTTP server. enroll/tasks/auth/bus may be nil for
 // health-only tests (routes skip accordingly).

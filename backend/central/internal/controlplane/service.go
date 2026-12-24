@@ -175,6 +175,10 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 	h, old := s.reg.Register(agentID, 256)
 	if old != nil {
 		slog.Info("agent stream replaced", "agent_id", agentID)
+		// Task B6 (M2.1.2-A.1): close the stale handle's send channel so its
+		// send loop exits and the stale stream unwinds via the sendDone case
+		// instead of lingering with a dead send path.
+		close(old.Send)
 	}
 	defer s.reg.Remove(agentID, h)
 
@@ -247,6 +251,14 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 			// agent reconnects and is rejected at Hello by the cert check.
 			slog.Info("agent stream terminated by kick", "agent_id", agentID)
 			s.reg.Remove(agentID, h) // closes h.Send; send loop unwinds
+			<-sendDone
+			return nil
+		case <-sendDone:
+			// The send loop exited on its own: this handle was replaced by a
+			// newer stream for the same agent (M2.1.2-A.1 task B6). Remove is
+			// a no-op when already replaced; the stale stream unwinds instead
+			// of lingering with a dead send channel.
+			s.reg.Remove(agentID, h)
 			return nil
 		case m := <-msgCh:
 			if m.err != nil {
@@ -258,6 +270,17 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 				if !s.reg.Has(agentID) {
 					s.markDisconnected(agentID)
 				}
+				return nil
+			}
+			// Kicked-check before the handler (task B): select may hand this
+			// branch even after Kick fired — a kicked stream must not process
+			// another protected message (heartbeat, task ack) in the race
+			// window. The cert-status gate at Hello is the reconnect-side
+			// guarantee; this closes the live-stream window.
+			if h.Kicked() {
+				slog.Info("agent stream terminated by kick", "agent_id", agentID)
+				s.reg.Remove(agentID, h)
+				<-sendDone
 				return nil
 			}
 			s.handleMessage(ctx, st, h, agentID, m.msg)
