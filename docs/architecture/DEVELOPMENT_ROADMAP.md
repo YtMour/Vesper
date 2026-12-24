@@ -485,6 +485,8 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 > 状态：审查完成 + 5 修复 + 8 新测试 + R1–R4 VPS 实证，等 owner 复审。跨 VPS 验收清单 8 项（§6 报告）。
 
+**收尾轮（最终并发验证，报告 §7）**：Send channel 生命周期审查——修复前 `Remove` 与 §4 替换**两个关闭者** + mu 外发送 → send-on-closed / double-close / recv goroutine 泄漏三类竞态；VPS docker `golang:1.26 -race` 实证修复前 `WARNING: DATA RACE`（Remove close vs Dispatch send，0.01s 触发）。修复 = **close-free 生命周期**（Send 永不关闭；Register/Remove/Kick 三处 once 守护 kick；send loop select kick；streamDone 释放 recv goroutine）+ 修复后四包 -race 全绿（controlplane/enrollment/grpcsrv/server）+ 4 新测试 + VPS 活体 re-enroll 4s 恢复、PID 不变、central goroutines=6。装饰性记录：agent established 日志 id 字段为静态值（Hello 实携新 id，不修）。
+
 ## 10. Frontend Productization — React 运维控制台（2026-12-24 实施）
 
 > 把 M2.x 验收期的「能用页面」变成真正的多服务器运维产品。Vesper Midnight 设计系统 + 统一布局 + 9 页面 + 真实 VPS 数据验收。零新依赖（无 radix/shadcn/echarts/axios，全部手写 kit + 纯 SVG 图表）。
