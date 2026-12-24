@@ -164,8 +164,11 @@ type AgentCertificate struct {
 	Status            string     `gorm:"size:16;index" json:"status"` // issued|rotated|superseded|revoked|expired
 	RevokedAt         *time.Time `json:"revoked_at"`
 	RevokeReason      string     `gorm:"size:128" json:"revoke_reason"`
-	IssuedBy          string     `gorm:"size:128" json:"issued_by"`
-	ParentCertID      *string    `gorm:"type:uuid" json:"parent_cert_id"`
+	// SupersededAt anchors the 24h grace for the superseded sweep (M2.1.2
+	// task F4). Additive column; automigrate adds it in place.
+	SupersededAt *time.Time `json:"superseded_at"`
+	IssuedBy     string     `gorm:"size:128" json:"issued_by"`
+	ParentCertID *string    `gorm:"type:uuid" json:"parent_cert_id"`
 }
 
 // Agent is an agent instance (a server may re-enroll many times).

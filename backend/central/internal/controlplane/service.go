@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -50,6 +51,31 @@ type Service struct {
 	PeerAgentID func(ctx context.Context) (string, error)
 	// RenewAfterSeconds is advertised in HelloAck (0 = no).
 	RenewAfterSeconds int32
+
+	// caCert is the agent CA certificate used to re-verify the mTLS peer
+	// chain per-RPC (M2.1.2 task C). With ClientAuth=RequestClientCert the
+	// TLS layer does not guarantee a verified client chain, so the Stream
+	// handler re-verifies against this CA before trusting the SAN URI.
+	// nil = verification skipped (test mode / not wired yet).
+	caCert *x509.Certificate
+}
+
+// SetCA installs the agent CA for peer chain verification (task C).
+func (s *Service) SetCA(ca *pki.CA) {
+	if ca != nil {
+		s.caCert = ca.Cert
+	}
+}
+
+// KickAgent terminates the live stream of agentID (task F5: enrollment
+// supersede calls this so the old certificate's stream dies immediately
+// instead of surviving until its next drop).
+func (s *Service) KickAgent(agentID, reason string) bool {
+	if !s.reg.Kick(agentID) {
+		return false
+	}
+	slog.Info("agent stream kicked", "agent_id", agentID, "reason", reason)
+	return true
 }
 
 // New builds the control-plane service.
@@ -95,27 +121,52 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 	//    early-reject cross-check only.
 	agentID, err := s.PeerAgentID(ctx)
 	if err != nil {
+		// No client cert (or none parseable): an unauthenticated TLS handshake
+		// is not identity (task C) — log the peer address and reject.
+		slog.Warn("stream unauthenticated: no peer cert identity",
+			"remote", peerAddr(ctx), "error", err)
 		return status.Errorf(codes.Unauthenticated, "peer certificate: %v", err)
 	}
+	// 2b. Chain re-verification (task C): with RequestClientCert the TLS layer
+	// may hand over an *unverified* peer certificate (wrong-CA client). Verify
+	// the chain against the agent CA before trusting the SAN URI identity.
+	if s.caCert != nil {
+		if err := s.verifyPeerChain(ctx); err != nil {
+			slog.Warn("stream unauthenticated: peer cert chain",
+				"remote", peerAddr(ctx), "cert_agent", agentID, "error", err)
+			return status.Error(codes.Unauthenticated, "peer certificate chain not verified")
+		}
+	}
 	if hello.AgentId != "" && hello.AgentId != agentID {
-		slog.Warn("hello agent_id mismatch", "cert_agent", agentID, "hello_agent", hello.AgentId)
+		// Security event (task E): the cert says X, the Hello claims Y.
+		slog.Warn("hello agent_id mismatch",
+			"cert_agent", agentID, "hello_agent", hello.AgentId, "remote", peerAddr(ctx))
 		_ = st.Send(helloAck(false, "agent_id_mismatch", 0, s.RenewAfterSeconds))
 		return nil
 	}
 
-	// 3. Agent row + current cert status.
+	// 3. Agent row + current cert status. A superseded current cert rejects
+	// too (task F5): after re-enrollment the old certificate must not open a
+	// new stream — only the revoked/superseded pair is fatal, issued/rotated
+	// pass. The 24h superseded sweep (task F4) later flips these to revoked.
 	var agent db.Agent
 	if err := s.db.Where("id = ?", agentID).First(&agent).Error; err != nil {
-		slog.Warn("hello unknown agent", "agent_id", agentID)
+		slog.Warn("hello unknown agent", "agent_id", agentID, "remote", peerAddr(ctx))
 		_ = st.Send(helloAck(false, "unknown_agent", 0, s.RenewAfterSeconds))
 		return nil
 	}
 	if agent.CurrentCertID != nil {
 		var cert db.AgentCertificate
-		err := s.db.Where("id = ? AND status = ?", *agent.CurrentCertID, "revoked").First(&cert).Error
+		err := s.db.Where("id = ? AND status IN ?", *agent.CurrentCertID,
+			[]string{"revoked", "superseded"}).First(&cert).Error
 		if err == nil {
-			slog.Warn("hello revoked cert", "agent_id", agentID)
-			_ = st.Send(helloAck(false, "cert_revoked", 0, s.RenewAfterSeconds))
+			reason := "cert_revoked"
+			if cert.Status == "superseded" {
+				reason = "cert_superseded"
+			}
+			slog.Warn("hello rejected: cert status",
+				"agent_id", agentID, "cert_status", cert.Status, "remote", peerAddr(ctx))
+			_ = st.Send(helloAck(false, reason, 0, s.RenewAfterSeconds))
 			return nil
 		}
 	}
@@ -171,22 +222,82 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 		}
 	}()
 
-	// 8. Recv loop: wire -> handlers.
-	for {
-		msg, err := st.Recv()
-		if err != nil {
-			// Clean close (io.EOF) or transport error. Remove first (closes
-			// h.Send so the send loop exits), then reap. A replaced stream
-			// (reconnect) must not mark the agent offline.
-			s.reg.Remove(agentID, h)
-			<-sendDone
-			if !s.reg.Has(agentID) {
-				s.markDisconnected(agentID)
-			}
-			return nil
-		}
-		s.handleMessage(ctx, st, h, agentID, msg)
+	// 8. Recv loop: wire -> handlers, with a kick side channel (task F5):
+	// enrollment supersede closes h.kick so the old stream terminates even
+	// while its agent keeps sending heartbeats.
+	type streamMsg struct {
+		msg *vespercv1.AgentMessage
+		err error
 	}
+	msgCh := make(chan streamMsg, 1)
+	go func() {
+		for {
+			msg, err := st.Recv()
+			if err != nil {
+				msgCh <- streamMsg{err: err}
+				return
+			}
+			msgCh <- streamMsg{msg: msg}
+		}
+	}()
+	for {
+		select {
+		case <-h.kick:
+			// Kicked (superseded by re-enrollment): unregister + return; the
+			// agent reconnects and is rejected at Hello by the cert check.
+			slog.Info("agent stream terminated by kick", "agent_id", agentID)
+			s.reg.Remove(agentID, h) // closes h.Send; send loop unwinds
+			return nil
+		case m := <-msgCh:
+			if m.err != nil {
+				// Clean close (io.EOF) or transport error. Remove first (closes
+				// h.Send so the send loop exits), then reap. A replaced stream
+				// (reconnect) must not mark the agent offline.
+				s.reg.Remove(agentID, h)
+				<-sendDone
+				if !s.reg.Has(agentID) {
+					s.markDisconnected(agentID)
+				}
+				return nil
+			}
+			s.handleMessage(ctx, st, h, agentID, m.msg)
+		}
+	}
+}
+
+// verifyPeerChain re-verifies the mTLS peer certificate against the agent CA
+// (task C). RequestClientCert does not guarantee a verified client chain, so
+// a wrong-CA client cert must not reach identity resolution.
+func (s *Service) verifyPeerChain(ctx context.Context) error {
+	pr, ok := peer.FromContext(ctx)
+	if !ok {
+		return errors.New("no peer info")
+	}
+	tlsInfo, ok := pr.AuthInfo.(credentials.TLSInfo)
+	if !ok {
+		return errors.New("no tls peer info")
+	}
+	certs := tlsInfo.State.PeerCertificates
+	if len(certs) == 0 {
+		return errors.New("no peer certificate")
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(s.caCert)
+	_, err := certs[0].Verify(x509.VerifyOptions{
+		Roots:     roots,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
+	return err
+}
+
+// peerAddr renders the stream peer address for security logs ("" when the
+// peer info is absent, e.g. bufconn in tests).
+func peerAddr(ctx context.Context) string {
+	pr, ok := peer.FromContext(ctx)
+	if !ok {
+		return ""
+	}
+	return pr.Addr.String()
 }
 
 // handleMessage routes one agent message.

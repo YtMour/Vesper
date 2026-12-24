@@ -14,6 +14,8 @@
 #   - master.key: generated ONCE, never overwritten (existing key wins);
 #   - central.env: preserved when present (re-running does NOT reset the
 #     admin password or DSN); --reconfigure-central-env forces a rewrite;
+#     --grpc-public binds gRPC to :8443 + public SAN (+ ufw allow 8443) so
+#     remote agents can dial in; default is loopback-only (same-host agents);
 #   - PG role/database: CREATE ... IF NOT EXISTS semantics via catalog check;
 #   - service: daemon-reload + enable + restart (safe on a running stack);
 #   - health check at the end: healthz 200 + admin login 200.
@@ -38,6 +40,8 @@ PG_DSN=""
 ADMIN_NAME="admin"
 ADMIN_PASSWORD=""
 RECONFIGURE_ENV=0
+GRPC_PUBLIC=0
+PUBLIC_SAN=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -46,13 +50,30 @@ while [[ $# -gt 0 ]]; do
     --admin-name)  ADMIN_NAME="$2"; shift 2 ;;
     --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
     --reconfigure-central-env) RECONFIGURE_ENV=1; shift ;;
+    --grpc-public)  GRPC_PUBLIC=1; shift ;;
+    --public-san)   PUBLIC_SAN="$2"; shift 2 ;;
     *) echo "unknown flag $1" >&2; exit 2 ;;
   esac
 done
 
+# Remote-connection mode (M2.1.2 task A): explicit, never implicit.
+# Default (no flag): gRPC on 127.0.0.1:8443 — same-host agents only, the
+# public surface stays ufw 22+443. --grpc-public: gRPC on :8443 (all
+# interfaces) so remote agents can dial in, plus the public SAN so their
+# TLS verification passes, plus ufw allow 8443. --public-san overrides the
+# auto-detected address (comma separated IPs/DNS names).
+GRPC_ADDR="127.0.0.1:8443"
+if [[ $GRPC_PUBLIC -eq 1 ]]; then
+  GRPC_ADDR=":8443"
+  if [[ -z "$PUBLIC_SAN" ]]; then
+    PUBLIC_SAN="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}' | head -1)"
+  fi
+  [[ -n "$PUBLIC_SAN" ]] || { echo "stage: env — --grpc-public without a detectable address: pass --public-san IP[,DNS...]" >&2; exit 1; }
+fi
+
 [[ $EUID -eq 0 ]] || { echo "stage: preflight — must run as root" >&2; exit 1; }
 [[ -n "$PG_DSN" || -n "$PG_PASSWORD" ]] || {
-  echo "usage: install-central.sh (--pg-password PW | --pg-dsn URL) [--admin-name N] [--admin-password PW] [--reconfigure-central-env]" >&2
+  echo "usage: install-central.sh (--pg-password PW | --pg-dsn URL) [--admin-name N] [--admin-password PW] [--reconfigure-central-env] [--grpc-public] [--public-san IP[,DNS...]]" >&2
   exit 2
 }
 
@@ -147,7 +168,8 @@ else
   cat > "$ENV_FILE" <<EOF
 VESPER_PG_DSN=${DSN}
 VESPER_REST_ADDR=:8080
-VESPER_GRPC_ADDR=:8443
+VESPER_GRPC_ADDR=${GRPC_ADDR}
+VESPER_GRPC_PUBLIC_SAN=${PUBLIC_SAN}
 VESPER_PKI_DIR=${CENTRAL_DIR}/pki
 VESPER_MASTER_KEY_FILE=${MASTER_KEY_FILE}
 VESPER_ADMIN_NAME=${ADMIN_NAME}
@@ -156,7 +178,17 @@ VESPER_LOG_LEVEL=info
 EOF
   chown root:vesper "$ENV_FILE"
   chmod 0640 "$ENV_FILE"
-  echo "stage: env — wrote $ENV_FILE"
+  echo "stage: env — wrote $ENV_FILE (grpc ${GRPC_ADDR}, san '${PUBLIC_SAN}')"
+fi
+
+# --- stage: firewall (remote mode only) ---------------------------------------------------
+if [[ $GRPC_PUBLIC -eq 1 ]] && command -v ufw >/dev/null 2>&1; then
+  if ! ufw status 2>/dev/null | grep -q "^8443/tcp"; then
+    ufw allow 8443/tcp comment 'vesper agent gRPC mTLS' >/dev/null
+    echo "stage: firewall — ufw allow 8443/tcp (agent gRPC mTLS)"
+  else
+    echo "stage: firewall — ufw 8443/tcp already allowed"
+  fi
 fi
 
 # --- stage: binary + unit -------------------------------------------------------------

@@ -27,6 +27,28 @@ var ErrStreamFull = errors.New("controlplane: agent send queue full")
 type streamHandle struct {
 	AgentID string
 	Send    chan *vespercv1.CentralMessage
+	// kick is closed by Kick (M2.1.2 task F5: re-enrollment supersedes the
+	// old certificate and actively terminates the old stream instead of
+	// waiting for it to drop). kickOnce guards the double close.
+	kick     chan struct{}
+	kickOnce sync.Once
+}
+
+// Kick marks the handle for termination; the Stream handler observes it and
+// returns, closing the wire stream. The agent reconnects and is rejected at
+// Hello by the superseded/revoked certificate check.
+func (h *streamHandle) Kick() {
+	h.kickOnce.Do(func() { close(h.kick) })
+}
+
+// Kicked reports whether Kick was called.
+func (h *streamHandle) Kicked() bool {
+	select {
+	case <-h.kick:
+		return true
+	default:
+		return false
+	}
 }
 
 // Registry maps agent IDs to live streams. A reconnecting agent replaces its
@@ -45,12 +67,37 @@ func NewRegistry() *Registry {
 // replaced handle (nil on first connect). The caller closes the replaced
 // handle's channel when its send loop exits.
 func (r *Registry) Register(agentID string, sendSize int) (*streamHandle, *streamHandle) {
-	h := &streamHandle{AgentID: agentID, Send: make(chan *vespercv1.CentralMessage, sendSize)}
+	h := &streamHandle{
+		AgentID: agentID,
+		Send:    make(chan *vespercv1.CentralMessage, sendSize),
+		kick:    make(chan struct{}),
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	old := r.streams[agentID]
 	r.streams[agentID] = h
 	return h, old
+}
+
+// Kick terminates the live stream for agentID (if any) and reports whether
+// one was found. Used by the enrollment supersede path (task F5).
+func (r *Registry) Kick(agentID string) bool {
+	r.mu.Lock()
+	h, ok := r.streams[agentID]
+	r.mu.Unlock()
+	if !ok {
+		return false
+	}
+	h.Kick()
+	return true
+}
+
+// Kicked reports whether agentID's current handle was kicked.
+func (r *Registry) Kicked(agentID string) bool {
+	r.mu.Lock()
+	h, ok := r.streams[agentID]
+	r.mu.Unlock()
+	return ok && h.Kicked()
 }
 
 // Remove unregisters h if it is still the current handle for agentID.

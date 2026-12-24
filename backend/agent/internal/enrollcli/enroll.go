@@ -27,7 +27,9 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/agent/internal/store"
@@ -92,6 +94,16 @@ func Run(ctx context.Context, opts Options) error {
 	client := vespercv1.NewEnrollmentServiceClient(conn)
 	resp, err := client.Enroll(ctx, req)
 	if err != nil {
+		// Task E: token problems get an actionable hint instead of a bare
+		// gRPC code — the operator mints a new token and re-runs.
+		if st, ok := status.FromError(err); ok {
+			switch st.Code() {
+			case codes.InvalidArgument, codes.PermissionDenied, codes.NotFound:
+				return fmt.Errorf("enroll: %w — enrollment token expired or consumed: "+
+					"mint a new one (web UI Servers → Enrollment Tokens, or REST POST /api/v1/enrollments) "+
+					"and re-run with --token within its TTL (default 10min)", st.Err())
+			}
+		}
 		return fmt.Errorf("enroll rpc: %w", err)
 	}
 

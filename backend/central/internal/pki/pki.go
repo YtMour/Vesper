@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"net"
 	"net/url"
@@ -271,9 +272,20 @@ func EnsureServerLeaf(dir string, ca *CA, dnsNames []string, ips []net.IP) (tls.
 	if _, err := os.Stat(certPath); err == nil {
 		leaf, err := tls.LoadX509KeyPair(certPath, keyPath)
 		if err == nil {
-			return leaf, nil
+			if leafCoversSANs(&leaf, dnsNames, ips) {
+				return leaf, nil // SAN set covered: no reissue on every start (F2)
+			}
+			// SAN mismatch (M2.1.2 task B): the on-disk leaf does not cover
+			// the configured set — reissue atomically below. Only the server
+			// leaf is touched; the CA and agent certs are never rewritten.
+			ipStrs := make([]string, 0, len(ips))
+			for _, ip := range ips {
+				ipStrs = append(ipStrs, ip.String())
+			}
+			slog.Info("server leaf SAN mismatch — reissuing",
+				"dns_names", dnsNames, "ips", ipStrs)
 		}
-		// Corrupt: regenerate below.
+		// Corrupt pair: regenerate below.
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -307,13 +319,77 @@ func EnsureServerLeaf(dir string, ca *CA, dnsNames []string, ips []net.IP) (tls.
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return tls.Certificate{}, err
 	}
-	if err := os.WriteFile(certPath, certPEM, 0o644); err != nil {
+	// Atomic install (M2.1.2 task B): write temp pair, verify the pair loads
+	// together (cert/key mismatch guard), back up the old pair as .prev for
+	// rollback, then rename both into place. EnsureServerLeaf runs before the
+	// listener starts, so there is no concurrent reader during the rename.
+	certTmp, keyTmp := certPath+".new", keyPath+".new"
+	if err := os.WriteFile(certTmp, certPEM, 0o644); err != nil {
 		return tls.Certificate{}, err
 	}
-	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
+	if err := os.WriteFile(keyTmp, keyPEM, 0o600); err != nil {
+		_ = os.Remove(certTmp)
+		return tls.Certificate{}, err
+	}
+	if _, err := tls.X509KeyPair(certPEM, keyPEM); err != nil {
+		_ = os.Remove(certTmp)
+		_ = os.Remove(keyTmp)
+		return tls.Certificate{}, fmt.Errorf("server leaf pair: %w", err)
+	}
+	backupPrevious(certPath)
+	backupPrevious(keyPath)
+	if err := os.Rename(certTmp, certPath); err != nil {
+		_ = os.Remove(certTmp)
+		return tls.Certificate{}, err
+	}
+	if err := os.Rename(keyTmp, keyPath); err != nil {
+		_ = os.Remove(keyTmp)
 		return tls.Certificate{}, err
 	}
 	return tls.X509KeyPair(certPEM, keyPEM)
+}
+
+// backupPrevious moves an existing file aside as <path>.prev (rollback copy);
+// a previous .prev is replaced. Best effort: a failed backup never blocks the
+// reissue (the new pair is already verified on disk).
+func backupPrevious(path string) {
+	if _, err := os.Stat(path); err != nil {
+		return
+	}
+	_ = os.Remove(path + ".prev")
+	_ = os.Rename(path, path+".prev")
+}
+
+// leafCoversSANs reports whether the leaf certificate's SAN set is a superset
+// of the requested DNS names and IP addresses. Used to skip reissuance when
+// nothing changed between starts (task B requirement 3).
+func leafCoversSANs(leaf *tls.Certificate, dnsNames []string, ips []net.IP) bool {
+	if len(leaf.Certificate) == 0 {
+		return false
+	}
+	cert, err := x509.ParseCertificate(leaf.Certificate[0])
+	if err != nil {
+		return false
+	}
+	haveDNS := make(map[string]bool, len(cert.DNSNames))
+	for _, d := range cert.DNSNames {
+		haveDNS[d] = true
+	}
+	for _, d := range dnsNames {
+		if !haveDNS[d] {
+			return false
+		}
+	}
+	haveIP := make(map[string]bool, len(cert.IPAddresses))
+	for _, ip := range cert.IPAddresses {
+		haveIP[ip.String()] = true
+	}
+	for _, ip := range ips {
+		if !haveIP[ip.String()] {
+			return false
+		}
+	}
+	return true
 }
 
 func randomSerial() (*big.Int, error) {

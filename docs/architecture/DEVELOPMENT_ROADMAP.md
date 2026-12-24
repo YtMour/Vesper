@@ -458,6 +458,21 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 - [ ] owner 批准 L2 RenewCertificate RPC（proto 提案）→ 证书自动续期
 - [ ] 未来第二网络节点 → 跨 VPS 验收清单 8 项
 
+### 9.10 M2.1.2-A Remote Agent Connectivity 实施（2026-12-24 实施轮）
+
+**性质**：§9.9 规划的方案 A 实施（Task A–F，无 proto/ADR 改动），VPS 16 项实测 + 6 个新单测文件。交付文档 [`M2.1.2_REMOTE_CONNECTIVITY_IMPLEMENTATION.md`](../M2.1.2_REMOTE_CONNECTIVITY_IMPLEMENTATION.md)。
+
+- **A**：`VESPER_GRPC_ADDR` 可配置（缺省 `:8443`，旧 `127.0.0.1:8443` 兼容）+ `VESPER_GRPC_PUBLIC_SAN`；install-central.sh `--grpc-public`/`--public-san` 显式远程模式（缺省 loopback，ufw allow 8443 幂等）
+- **B**：server leaf SAN 对账（`leafCoversSANs` superset 判定；覆盖不重签；缺 SAN 原子重签 + `.prev` 回滚对；CA/agent 证书永不触碰）——修 F1+F2
+- **C**：RequestClientCert 六类审查落地：链重验证（`verifyPeerChain`，RequestClientCert 不保证已验证）+ 监听器令牌桶（10 conn/s burst 32，关闭 conn + 节流日志）+ 安全日志四态（unauthenticated/mismatch/unknown/cert-status，均带 remote）+ keepalive enforcement
+- **D**：F4 `superseded_at` + 24h grace 每小时 flip-not-delete 清扫（幂等，边界单测）；F5 registry kick channel（无 proto 改动）+ Enroll 提交后 kick 旧流 + Hello cert 状态门双保险（kick 加速、门保证）
+- **E**：传输错误三分类（网络→指数退避 / cert 过期→5min 慢环 / RejectedError→5min 慢环）；慢环每次重读磁盘证书 → 重注册 ≤5min 自愈；禁止认证失败崩溃环（T13 实证）；enrollcli token 提示
+- **F**：L1 到期可观测（leaf expiry Warn <60d + `GET /agents` additive `cert_not_after`/`cert_days_remaining`，不扩权）；L2 RenewCertificate RPC 仅提案（§8，不动 proto）
+- **实测**：T1–T16 全绿（netns m212test simulated 非 loopback 路径；T10-before 外部探针复现 F1 `IP address mismatch` → SAN 对账重签 → verify 0；T12 活踢 + T13 慢环 + T9 revoke→re-enroll 自愈 + T14 双 agent 1s 重连 seq 522 + T15 ufw 判定 + T16 443/SSE/docker 回归）；证据 `.ops/evidence/m2.1-vps/10-connectivity/`
+- **部署事故记录**：首轮重签踩 17 字节 `::1` 字面量（`net.IP` 长度非法 → leaf parse fatal 崩溃环）→ `net.ParseIP("::1")` 修复；教训已入 §10 回滚
+
+> 状态：Task A–F 完成，等 owner 复审（实施 commit + CI 4 管道）。遗留：C 方案域名、跨 VPS 验收、L2 RPC 批准、8081 公开化（owner）。
+
 ## 10. Frontend Productization — React 运维控制台（2026-12-24 实施）
 
 > 把 M2.x 验收期的「能用页面」变成真正的多服务器运维产品。Vesper Midnight 设计系统 + 统一布局 + 9 页面 + 真实 VPS 数据验收。零新依赖（无 radix/shadcn/echarts/axios，全部手写 kit + 纯 SVG 图表）。

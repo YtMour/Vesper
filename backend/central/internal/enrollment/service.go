@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,11 +43,48 @@ type Service struct {
 	tokenTTL  time.Duration
 	leafTTL   time.Duration
 	renewDays int32
+	// kickAgent terminates the superseded agent's live stream after a
+	// re-enrollment commits (M2.1.2 task F5). nil = no kick (tests).
+	kickAgent func(agentID, reason string) bool
 }
 
 // New builds the enrollment service.
 func New(d *gorm.DB, ca *pki.CA, tokenTTL, leafTTL time.Duration) *Service {
 	return &Service{db: d, ca: ca, tokenTTL: tokenTTL, leafTTL: leafTTL, renewDays: 30}
+}
+
+// SetKickAgent installs the live-stream kick callback (task F5). The control
+// plane service registers its KickAgent after both are built.
+func (s *Service) SetKickAgent(fn func(agentID, reason string) bool) {
+	s.kickAgent = fn
+}
+
+// SupersedeGrace is how long a superseded certificate stays accepted for
+// in-flight reconciliation before the sweep flips it to revoked (task F4).
+const SupersedeGrace = 24 * time.Hour
+
+// SweepSuperseded flips certificates that have been superseded longer than
+// grace into revoked (status + revoked_at + reason), closing the gap the
+// enrollment comment always claimed ("24h grace, then revoked by the sweep")
+// but never implemented (finding F4). Idempotent: re-running flips nothing
+// twice (status gate), and records already revoked are untouched. Records
+// are flipped, never deleted — audit references survive.
+func (s *Service) SweepSuperseded(ctx context.Context, grace time.Duration) (int64, error) {
+	cutoff := time.Now().Add(-grace)
+	res := s.db.WithContext(ctx).Model(&db.AgentCertificate{}).
+		Where("status = ? AND superseded_at IS NOT NULL AND superseded_at < ?", "superseded", cutoff).
+		Updates(map[string]any{
+			"status":        "revoked",
+			"revoked_at":    time.Now(),
+			"revoke_reason": "sweep_superseded_grace",
+		})
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	if res.RowsAffected > 0 {
+		slog.Info("superseded cert sweep", "flipped", res.RowsAffected, "grace", grace)
+	}
+	return res.RowsAffected, nil
 }
 
 // CreateToken mints a one-shot enrollment token. The plaintext is returned
@@ -116,6 +154,7 @@ func (s *Service) Enroll(ctx context.Context, token string, req *vespercv1.Enrol
 	agentID := newID()
 	now := time.Now()
 	var result *EnrollResult
+	var supersededAgent string // old agent id when re-enrolling (task F4/F5)
 
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Atomic consume.
@@ -161,12 +200,15 @@ func (s *Service) Enroll(ctx context.Context, token string, req *vespercv1.Enrol
 			return err
 		}
 
-		// Re-enroll: supersede the current instance's cert.
+		// Re-enroll: supersede the current instance's cert. superseded_at
+		// anchors the 24h grace for the sweep (task F4); the old agent id is
+		// captured for the live-stream kick after commit (task F5).
 		var cur db.Agent
 		if err := tx.Where("server_id = ?", server.ID).Order("id DESC").First(&cur).Error; err == nil {
+			supersededAgent = cur.ID
 			tx.Model(&db.AgentCertificate{}).
 				Where("agent_id = ? AND status = ?", cur.ID, "issued").
-				UpdateColumn("status", "superseded")
+				Updates(map[string]any{"status": "superseded", "superseded_at": now})
 			tx.Model(&db.Agent{}).Where("id = ?", cur.ID).UpdateColumn("status", "disconnected")
 		} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
@@ -221,6 +263,12 @@ func (s *Service) Enroll(ctx context.Context, token string, req *vespercv1.Enrol
 	})
 	if err != nil {
 		return nil, err
+	}
+	// Task F5: the superseded certificate's stream must die now, not at its
+	// next drop. Best effort after commit — the Hello superseded check is the
+	// hard gate for reconnects; the kick only accelerates the live stream.
+	if s.kickAgent != nil && supersededAgent != "" {
+		s.kickAgent(supersededAgent, "cert_superseded")
 	}
 	return result, nil
 }

@@ -74,7 +74,7 @@ Agent ──回环 8443──▶ central gRPC mTLS
 ufw: 22 + 443
 ```
 
-- central.env：`VESPER_REST_ADDR=127.0.0.1:8080`、`VESPER_GRPC_ADDR=127.0.0.1:8443`（单机回环；跨机 agent 时把 gRPC 绑回 `:8443` 并 ufw allow 8443 或走隧道）；
+- central.env：`VESPER_REST_ADDR=127.0.0.1:8080`、`VESPER_GRPC_ADDR`——单机回环 `127.0.0.1:8443`，远程接入 `:8443` + `VESPER_GRPC_PUBLIC_SAN=<公网IP[,DNS]>`（M2.1.2-A，见 §7）；
 - vesper-web 容器：`--network host`（upstream 用 127.0.0.1，不再依赖 compose DNS——M2.1 审计的僵尸就是 `vesper-central-1` DNS 失效导致 `[emerg]` 重启循环）；
 - TLS：自签 `CN=vesper-m211` + SAN IP（`/etc/vesper/web/tls.{crt,key}`，825 天）；换真证书时替换文件 + `docker restart vesper-web`；
 - 前端构建产物只含相对 `/api/v1`，同源反代，无绝对 URL；
@@ -101,3 +101,54 @@ ufw: 22 + 443
 - 无用户管理 REST 路由（RBAC 测试用户经 SQL 直插）——M2.x 既定；
 - `docker.container.logs` M2.2+；
 - 真实 409 start 竞态需活 daemon 竞态窗口，单机难稳定复现。
+
+## 7. 远程 Agent 接入（M2.1.2-A）
+
+### 7.1 开启远程模式
+
+```bash
+# 新装（显式远程模式；缺省无 flag = 127.0.0.1:8443 回环）：
+bash install-central.sh --pg-dsn '…' --grpc-public [--public-san 1.2.3.4,agent.example.com]
+
+# 存量机器手工切换：
+sed -i 's|^VESPER_GRPC_ADDR=.*|VESPER_GRPC_ADDR=:8443|' /etc/vesper/central.env
+grep -q VESPER_GRPC_PUBLIC_SAN /etc/vesper/central.env || echo 'VESPER_GRPC_PUBLIC_SAN=1.2.3.4' >> /etc/vesper/central.env
+ufw allow 8443/tcp comment 'vesper agent gRPC mTLS'
+systemctl restart vesper-central
+```
+
+重启后 `EnsureServerLeaf` 自动对账：SAN 缺公开地址 → 原子重签（`.prev` 备份旧对）；已覆盖 → 不重签。同主机 agent 全程无感（SAN 仍含 loopback）。
+
+### 7.2 远程 agent 注册
+
+```bash
+# central 侧 mint 一次性 token（Web UI Servers → Enrollment Tokens，或 REST）：
+curl -s -b "$CK" -H "X-Vesper-CSRF: $CSRF" -H 'Content-Type: application/json' \
+  -X POST http://127.0.0.1:8080/api/v1/enrollments \
+  -d '{"server_hint":"<目标服务器名>","max_uses":1}'
+# 被管服务器（10min TTL 内）：
+vesper-agent enroll --central <公网IP>:8443 --token '<token>' --data-dir /var/lib/vesper --ca <ca.pem 或经 central 下发>
+systemctl restart vesper-agent
+```
+
+重注册（证书轮换/恢复）：新 token → `enroll --force-enroll` 同参数；旧证书 superseded（24h grace 后自动 flip revoked），旧流被 kick，旧 agent 重连被拒并进 5min 慢环，≤5min 自愈或重启即恢复。
+
+### 7.3 证书到期（L1 手册，无 Renew RPC）
+
+- 监控：`GET /api/v1/agents` 的 `cert_days_remaining`（<60 central 启动/列表 Warn）；leaf 同理看 central 日志 `server leaf expires soon`。
+- 处置：leaf <60d → §7.1 同路径（改 SAN 或直接删 `server.crt`/`server.key` 强制重签，CA 不动）；agent 证书过期 → agent 日志 `certificate expired — re-enrollment required` → §7.2 重注册。
+- L2 自动续期（RenewCertificate RPC）为提案态，见实现文档 §8。
+
+### 7.4 回滚（按破坏面）
+
+1. 关公网：`ufw delete allow 8443/tcp` + env 回 `127.0.0.1:8443` + restart（同主机 agent 无感）；
+2. leaf 重签坏：`cp pki/server.crt.prev pki/server.crt && cp pki/server.key.prev pki/server.key` + restart（CA 未动）；
+3. 二进制回滚：旧 central 直接起（`VESPER_GRPC_PUBLIC_SAN` 未知键被忽略；`superseded_at` additive 列旧代码不读）；
+4. `ca.crt`/`ca.key` 本轮从未被触碰（单测 + 证据断言）。
+
+### 7.5 远程模式安全面
+
+- 公开 8443 上未认证连接的三件套：监听器令牌桶（10 conn/s burst 32）+ per-RPC 链重验证 + Hello 身份门（SAN URI 权威 + agent_id 交叉核对 + cert 状态）；
+- 安全日志四态均带 remote addr：`stream unauthenticated` / `hello agent_id mismatch` / `hello unknown agent` / `hello rejected: cert status`；
+- enrollment token：SHA-256 存储、10min TTL、max_uses、一次性消耗；
+- 限流是连接成本闸门不是来源白名单——IP/geo 收窄列 C 方案后补。
