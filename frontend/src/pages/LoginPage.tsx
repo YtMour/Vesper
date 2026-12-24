@@ -1,17 +1,22 @@
 import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../stores/auth";
 import { Button, Card, Input } from "../components/ui";
+
+// Login: session cookie + CSRF. Redirects to the overview shell on success.
+// Selectors are stable for the Playwright journey spec:
+//   form input:not([type=password]) / form input[type=password] / button[type=submit]
 
 export function LoginPage() {
   const me = useAuth((s) => s.me);
   const login = useAuth((s) => s.login);
+  const nav = useNavigate();
   const [name, setName] = useState("admin");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (me) return <Navigate to="/servers" replace />;
+  if (me) return <Navigate to="/" replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -19,6 +24,7 @@ export function LoginPage() {
     setError("");
     try {
       await login(name, password);
+      nav("/", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -27,36 +33,42 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex h-full items-center justify-center bg-background">
-      <Card className="w-96 p-8">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-base font-bold text-primary-foreground">
+    <div className="flex h-full items-center justify-center bg-background p-4">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center gap-3 text-center">
+          <span className="flex size-12 items-center justify-center rounded-xl bg-primary text-xl font-bold text-primary-foreground">
             V
           </span>
           <div>
-            <h1 className="text-base font-semibold">Vesper</h1>
-            <p className="text-xs text-muted-foreground">自托管运维面板</p>
+            <h1 className="text-xl font-semibold tracking-wide">Vesper</h1>
+            <p className="mt-0.5 text-xs text-muted-foreground">维斯珀 · Quietly in Control.</p>
           </div>
         </div>
-        <form onSubmit={submit} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">用户名</label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">密码</label>
-            <Input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-          {error && <p className="text-xs text-destructive">{error}</p>}
-          <Button type="submit" className="w-full" disabled={busy || !password}>
-            {busy ? "登录中…" : "登录"}
-          </Button>
-        </form>
-      </Card>
+        <Card className="p-7">
+          <form onSubmit={submit} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">用户名</label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="username" />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">密码</label>
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+              />
+            </div>
+            {error && <p className="text-xs text-destructive">{error}</p>}
+            <Button type="submit" className="w-full" disabled={busy || !password}>
+              {busy ? "登录中…" : "登录"}
+            </Button>
+          </form>
+        </Card>
+        <p className="mt-4 text-center text-[11px] text-muted-text">
+          自托管多服务器运维面板 · Agent 经 mTLS 接入
+        </p>
+      </div>
     </div>
   );
 }

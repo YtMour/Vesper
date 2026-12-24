@@ -1,151 +1,300 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import type { Server, Task } from "../lib/types";
+import { Link, useParams } from "react-router-dom";
+import { Play, RefreshCw } from "lucide-react";
+import { errMessage } from "../lib/api";
+import { fmtAgo, fmtTime, shortId, taskActive } from "../lib/format";
+import { useCancelTask, useCreateTask, useServers, useTask, useTasks } from "../lib/hooks";
 import { useAuth } from "../stores/auth";
-import { Badge, Button, Card, CardHeader, Input, Mono, StatusDot, Table, Td, Th } from "../components/ui";
+import { useUi } from "../stores/ui";
+import { TaskTable } from "../components/tables";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  ErrorState,
+  KeyValue,
+  Mono,
+  PageHeader,
+  Select,
+  statusTone,
+  StatusDot,
+  Tabs,
+} from "../components/ui";
 
-const STATUS_TONE: Record<string, "muted" | "success" | "warning" | "destructive" | "accent"> = {
-  pending: "muted",
-  dispatched: "accent",
-  running: "warning",
-  succeeded: "success",
-  failed: "destructive",
-  cancelled: "muted",
-  rejected: "destructive",
-  expired: "warning",
-  unknown: "warning",
-};
+// Tasks: list with status/server filters + detail page. Live updates come
+// from the SSE bus (useEventStream invalidates ["tasks"]/["task"]); the
+// 10s refetchInterval is the fallback, not the mechanism.
 
 export function TasksPage() {
-  const qc = useQueryClient();
   const can = useAuth((s) => s.can);
-  const [op, setOp] = useState("sys.info");
-  const [serverID, setServerID] = useState("");
+  const servers = useServers();
+  const [status, setStatus] = useState("");
+  const [serverId, setServerId] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [op, setOp] = useState("sys.info");
+  const [createServerId, setCreateServerId] = useState("");
 
-  const tasks = useQuery({
-    queryKey: ["tasks"],
-    queryFn: () => api.get<{ items: Task[] }>("/api/v1/tasks?limit=100"),
-    refetchInterval: 5_000,
-  });
-  const servers = useQuery({
-    queryKey: ["servers"],
-    queryFn: () => api.get<{ items: Server[] }>("/api/v1/servers"),
-  });
-
-  const create = useMutation({
-    mutationFn: () =>
-      api.post("/api/v1/tasks", {
-        scope_server_id: serverID,
-        op,
-        params: {},
-        idempotency_key: crypto.randomUUID(),
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-      setShowCreate(false);
-    },
-  });
-
-  const cancel = useMutation({
-    mutationFn: (id: string) => api.post(`/api/v1/tasks/${id}/cancel`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
-  });
+  const tasks = useTasks({ status: status || undefined, serverId: serverId || undefined });
+  const create = useCreateTask();
+  const toast = useUi((s) => s.toast);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">任务中心</h1>
-        {can("tasks:create") && (
-          <Button onClick={() => setShowCreate((v) => !v)}>派发任务</Button>
-        )}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="任务"
+        description="任务中心 — 一切对机器的操作都是 typed task（SSE 实时刷新）"
+        actions={
+          <>
+            <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-36">
+              <option value="">全部状态</option>
+              {["pending", "dispatched", "running", "succeeded", "failed", "cancelled", "expired"].map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Select>
+            <Select value={serverId} onChange={(e) => setServerId(e.target.value)} className="w-44">
+              <option value="">全部服务器</option>
+              {(servers.data ?? []).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+            {can("tasks:create") && (
+              <Button onClick={() => setShowCreate((v) => !v)}>
+                <Play size={14} />
+                派发任务
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {showCreate && (
         <Card className="p-5">
-          <div className="grid grid-cols-2 gap-3">
-            <select
-              className="w-full rounded-[var(--radius-button)] border border-input bg-background px-3 py-2 text-sm"
-              value={serverID}
-              onChange={(e) => setServerID(e.target.value)}
-            >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Select value={createServerId} onChange={(e) => setCreateServerId(e.target.value)}>
               <option value="">选择服务器…</option>
-              {(servers.data?.items ?? []).map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+              {(servers.data ?? []).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
               ))}
-            </select>
-            <select
-              className="w-full rounded-[var(--radius-button)] border border-input bg-background px-3 py-2 text-sm"
-              value={op}
-              onChange={(e) => setOp(e.target.value)}
-            >
+            </Select>
+            <Select value={op} onChange={(e) => setOp(e.target.value)}>
               <option value="sys.info">sys.info</option>
               <option value="sys.uptime">sys.uptime</option>
               <option value="sys.disk">sys.disk</option>
               <option value="canary.whoami">canary.whoami（root Helper）</option>
-            </select>
+            </Select>
           </div>
           <div className="mt-3 flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setShowCreate(false)}>取消</Button>
-            <Button onClick={() => create.mutate()} disabled={!serverID || create.isPending}>
+            <Button variant="ghost" onClick={() => setShowCreate(false)}>
+              取消
+            </Button>
+            <Button
+              onClick={() =>
+                create.mutate(
+                  { scopeServerId: createServerId, op },
+                  {
+                    onSuccess: () => {
+                      setShowCreate(false);
+                      toast("任务已创建", "success", op);
+                    },
+                    onError: (e) => toast("创建失败", "error", errMessage(e)),
+                  },
+                )
+              }
+              disabled={!createServerId || create.isPending}
+            >
               派发
             </Button>
           </div>
-          {create.isError && (
-            <p className="mt-2 text-xs text-destructive">{(create.error as Error).message}</p>
-          )}
+          {create.isError && <p className="mt-2 text-xs text-destructive">{errMessage(create.error)}</p>}
         </Card>
       )}
 
-      <Card>
-        <CardHeader title={`任务（${tasks.data?.items.length ?? 0}）`} />
-        <Table>
-          <thead>
-            <tr className="border-b border-border">
-              <Th>状态</Th>
-              <Th>Op</Th>
-              <Th>幂等键</Th>
-              <Th>时间</Th>
-              <Th></Th>
-            </tr>
-          </thead>
-          <tbody>
-            {(tasks.data?.items ?? []).map((t) => (
-              <tr key={t.id} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
-                <Td>
-                  <span className="flex items-center gap-2">
-                    <StatusDot status={t.status} />
-                    <Badge tone={STATUS_TONE[t.status] ?? "muted"}>{t.status}</Badge>
-                  </span>
-                </Td>
-                <Td><Mono>{t.op}</Mono></Td>
-                <Td><Mono>{t.idempotency_key.slice(0, 8)}…</Mono></Td>
-                <Td className="text-xs text-muted-foreground">
-                  {new Date(t.created_at).toLocaleString()}
-                </Td>
-                <Td className="text-right">
-                  {can("tasks:cancel") &&
-                    ["pending", "dispatched", "running"].includes(t.status) && (
-                      <Button
-                        variant="ghost"
-                        className="px-2 py-1 text-xs text-destructive"
-                        onClick={() => cancel.mutate(t.id)}
-                      >
-                        取消
-                      </Button>
-                    )}
-                </Td>
-              </tr>
-            ))}
-            {tasks.data?.items.length === 0 && (
-              <tr>
-                <Td className="py-8 text-center text-muted-foreground">暂无任务</Td>
-              </tr>
-            )}
-          </tbody>
-        </Table>
-      </Card>
+      <TaskTable
+        tasks={tasks.data}
+        servers={servers.data}
+        isLoading={tasks.isLoading}
+        error={tasks.error}
+        onRetry={() => void tasks.refetch()}
+      />
+    </div>
+  );
+}
+
+export function TaskDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const can = useAuth((s) => s.can);
+  const task = useTask(id);
+  const servers = useServers();
+  const cancel = useCancelTask();
+  const toast = useUi((s) => s.toast);
+  const [confirm, setConfirm] = useState(false);
+
+  const t = task.data;
+  const serverName = t?.scope_server_id
+    ? servers.data?.find((s) => s.id === t.scope_server_id)?.name ?? shortId(t.scope_server_id)
+    : "系统（unscoped）";
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <Link
+          to="/tasks"
+          className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label="返回任务列表"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+            <path d="M19 12H5M12 19l-7-7 7-7" />
+          </svg>
+        </Link>
+        <h1 className="text-lg font-semibold">
+          <Mono>{t ? shortId(t.id) : "…"}</Mono>
+        </h1>
+        {t && (
+          <span className="flex items-center gap-2">
+            <StatusDot status={t.status} />
+            <Badge tone={statusTone(t.status)}>{t.status}</Badge>
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => void task.refetch()} disabled={task.isFetching}>
+            <RefreshCw size={13} className={task.isFetching ? "animate-spin" : ""} />
+          </Button>
+          {can("tasks:cancel") && t && taskActive(t.status) && (
+            <Button variant="danger" size="sm" onClick={() => setConfirm(true)}>
+              取消任务
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {task.isError && (
+        <Card>
+          <ErrorState error={task.error} onRetry={() => void task.refetch()} />
+        </Card>
+      )}
+
+      {t && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader title="任务信息" />
+            <div className="px-5 py-3">
+              <KeyValue k="Task ID" v={<Mono>{t.id}</Mono>} />
+              <KeyValue k="Op" v={<Mono>{t.op}</Mono>} />
+              <KeyValue k="Type" v={t.type} />
+              <KeyValue k="服务器" v={serverName} />
+              <KeyValue k="风险" v={<Badge tone={t.risk === "destructive" ? "destructive" : t.risk === "write" ? "warning" : "muted"}>{t.risk || "—"}</Badge>} />
+              <KeyValue k="执行者" v={t.run_as} />
+              <KeyValue k="创建者" v={t.created_by} />
+              <KeyValue k="Correlation" v={<Mono>{t.correlation_id || "—"}</Mono>} />
+              <KeyValue k="幂等键" v={<Mono>{t.idempotency_key}</Mono>} />
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader title="时间线" />
+            <div className="px-5 py-3">
+              <TimelineStep label="创建" at={t.created_at} done />
+              <TimelineStep label="派发" at={t.dispatched_at} done={!!t.dispatched_at} />
+              <TimelineStep label="开始执行" at={t.started_at} done={!!t.started_at} />
+              <TimelineStep
+                label={["failed", "expired"].includes(t.status) ? "失败" : t.status === "cancelled" ? "取消" : "完成"}
+                at={t.finished_at}
+                done={!!t.finished_at}
+                tone={["failed", "expired"].includes(t.status) ? "destructive" : t.status === "cancelled" ? "muted" : "success"}
+              />
+              {t.timeout > 0 && (
+                <p className="mt-3 text-xs text-muted-text">超时预算 {t.timeout}s{t.deadline ? ` · deadline ${fmtTime(t.deadline)}` : ""}</p>
+              )}
+            </div>
+          </Card>
+
+          {(t.error_code || t.error_message) && (
+            <Card className="lg:col-span-2 border-destructive/30">
+              <CardHeader title="错误" />
+              <div className="px-5 py-3">
+                <KeyValue k="Error Code" v={<Mono className="text-destructive">{t.error_code}</Mono>} />
+                <KeyValue k="Message" v={<Mono className="break-all text-secondary-foreground">{t.error_message}</Mono>} />
+              </div>
+            </Card>
+          )}
+
+          <Card className="lg:col-span-2">
+            <CardHeader title="执行结果" />
+            <pre className="max-h-96 overflow-auto px-5 py-4 font-mono text-xs leading-relaxed text-secondary-foreground">
+              {t.result ? JSON.stringify(t.result, null, 2) : "（无结果 / 尚未执行）"}
+            </pre>
+          </Card>
+
+          <Card className="lg:col-span-2">
+            <CardHeader title="参数（脱敏存储）" />
+            <pre className="max-h-64 overflow-auto px-5 py-4 font-mono text-xs leading-relaxed text-secondary-foreground">
+              {t.params ? JSON.stringify(t.params, null, 2) : "（无参数）"}
+            </pre>
+          </Card>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        onConfirm={() =>
+          cancel.mutate(t!.id, {
+            onSuccess: () => {
+              toast("任务已取消", "success");
+              setConfirm(false);
+            },
+            onError: (e) => toast("取消失败", "error", errMessage(e)),
+          })
+        }
+        busy={cancel.isPending}
+        title="取消任务"
+        confirmLabel="取消任务"
+        description={
+          <>
+            取消任务 <Mono className="text-secondary-foreground">{t && shortId(t.id)}</Mono>？已进入执行阶段的任务可能无法回滚。
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+function TimelineStep({
+  label,
+  at,
+  done,
+  tone,
+}: {
+  label: string;
+  at: string | null;
+  done: boolean;
+  tone?: "success" | "destructive" | "muted";
+}) {
+  const dot = done
+    ? tone === "destructive"
+      ? "bg-destructive"
+      : tone === "muted"
+        ? "bg-muted-foreground"
+        : "bg-success"
+    : "bg-border";
+  return (
+    <div className="flex gap-3 py-1.5">
+      <div className="flex flex-col items-center">
+        <span className={`mt-1.5 size-2 rounded-full ${dot}`} />
+        <span className="w-px flex-1 bg-border/60" />
+      </div>
+      <div className="pb-3">
+        <p className="text-sm">{label}</p>
+        <p className="text-xs text-muted-foreground">{at ? fmtTime(at) : "—"}</p>
+      </div>
     </div>
   );
 }

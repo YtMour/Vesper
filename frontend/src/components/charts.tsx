@@ -1,0 +1,128 @@
+import type { ReactNode } from "react";
+
+// Minimal SVG charts over the Vesper Midnight tokens. No chart library:
+// the productization brief forbids new deps for decoration, and the only
+// honest charts today are a status distribution donut and usage meters.
+
+const TONES: Record<string, string> = {
+  success: "var(--color-success)",
+  warning: "var(--color-warning)",
+  destructive: "var(--color-destructive)",
+  muted: "var(--color-muted-foreground)",
+  primary: "var(--color-primary)",
+  accent: "var(--color-accent)",
+  info: "var(--color-info)",
+};
+
+export interface Segment {
+  label: string;
+  value: number;
+  tone: keyof typeof TONES | string;
+}
+
+/** Donut chart: server status distribution and friends. Pure SVG. */
+export function Donut({
+  segments,
+  size = 148,
+  thickness = 14,
+  center,
+}: {
+  segments: Segment[];
+  size?: number;
+  thickness?: number;
+  center?: ReactNode;
+}) {
+  const total = segments.reduce((a, s) => a + s.value, 0);
+  const r = (size - thickness) / 2;
+  const cx = size / 2;
+  const cy = size / 2;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+
+  return (
+    <div className="flex items-center gap-5">
+      <div className="relative" style={{ width: size, height: size }}>
+        <svg width={size} height={size} role="img" aria-label="donut chart">
+          <circle
+            cx={cx}
+            cy={cy}
+            r={r}
+            fill="none"
+            stroke="var(--color-muted)"
+            strokeWidth={thickness}
+            opacity={total === 0 ? 1 : 0.35}
+          />
+          {total > 0 &&
+            segments
+              .filter((s) => s.value > 0)
+              .map((s, i) => {
+                const frac = s.value / total;
+                const dash = `${frac * circ} ${circ}`;
+                const el = (
+                  <circle
+                    key={i}
+                    cx={cx}
+                    cy={cy}
+                    r={r}
+                    fill="none"
+                    stroke={TONES[s.tone] ?? TONES.muted}
+                    strokeWidth={thickness}
+                    strokeDasharray={dash}
+                    strokeDashoffset={-offset * circ + circ / 4}
+                    strokeLinecap="butt"
+                  />
+                );
+                offset += frac;
+                return el;
+              })}
+        </svg>
+        {center && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center">{center}</div>
+        )}
+      </div>
+      <ul className="space-y-2">
+        {segments.map((s, i) => (
+          <li key={i} className="flex items-center gap-2.5 text-sm">
+            <span
+              className="size-2.5 shrink-0 rounded-sm"
+              style={{ background: TONES[s.tone] ?? TONES.muted }}
+            />
+            <span className="text-secondary-text">{s.label}</span>
+            <span className="ml-auto pl-4 font-medium tabular-nums">{s.value}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Horizontal usage meter: label + value + track. */
+export function Meter({
+  label,
+  value,
+  pct,
+  display,
+}: {
+  label: ReactNode;
+  value?: ReactNode;
+  pct?: number | null;
+  display?: string;
+}) {
+  const v = pct === null || pct === undefined || !Number.isFinite(pct) ? null : Math.min(100, Math.max(0, pct));
+  const barTone =
+    v === null ? "bg-muted" : v >= 85 ? "bg-destructive" : v >= 65 ? "bg-warning" : "bg-success";
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="text-sm font-medium tabular-nums text-secondary-foreground">
+          {display ?? (v === null ? "—" : `${v.toFixed(1)}%`)}
+        </span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+        {v !== null && <div className={`h-full rounded-full ${barTone}`} style={{ width: `${v}%` }} />}
+      </div>
+      {value !== undefined && <div className="mt-1 text-[11px] text-muted-text">{value}</div>}
+    </div>
+  );
+}

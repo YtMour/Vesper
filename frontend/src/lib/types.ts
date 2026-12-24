@@ -1,59 +1,87 @@
-// API types mirroring the central REST surface (Phase 1 slice).
+// API types mirroring the central REST surface (frontend productization).
+// Every interface matches a db model or a docker op DTO 1:1 — no invented
+// fields. If the backend does not return it, the UI must show an
+// unavailable state instead.
 
 export interface Server {
   id: string;
   name: string;
   description: string;
-  status: "online" | "offline" | "degraded";
+  group_id: string | null;
+  tags: unknown;
   os_pretty: string;
   arch: string;
   kernel: string;
   cpu_cores: number;
   mem_total_mb: number;
   disk_total_gb: number;
+  status: "online" | "offline" | "degraded";
   last_seen_at: string | null;
-  created_at: string;
+  timezone: string;
+  current_agent_id: string | null;
   created_by: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Agent {
   id: string;
   server_id: string;
   agent_version: string;
-  hostname: string;
-  status: string;
-  helper_healthy?: boolean;
-  journal_seq_last?: number;
+  capabilities: unknown;
+  protocol_version: number;
+  status: "connected" | "disconnected" | "enrolling" | "revoked";
+  started_at: string | null;
   last_heartbeat_at: string | null;
+  journal_seq_last: number;
+  enrollment_id: string | null;
+  current_cert_id: string | null;
 }
 
 export interface Task {
   id: string;
+  parent_id: string | null;
+  type: string;
   op: string;
-  status: string;
   scope_server_id: string | null;
   idempotency_key: string;
-  correlation_id: string;
+  params: unknown;
+  status: string;
+  deadline: string | null;
+  timeout: number;
+  priority: number;
   created_by: string;
-  error_code?: string;
-  error_message?: string;
-  result?: unknown;
-  created_at: string;
+  schedule_id: string | null;
+  dispatched_at: string | null;
+  started_at: string | null;
   finished_at: string | null;
+  error_code: string;
+  error_message: string;
+  result: unknown;
+  correlation_id: string;
+  risk: string;
+  run_as: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface AuditLog {
   id: string;
   ts: string;
   actor_type: string;
+  actor_id: string;
   actor_name: string;
   actor_ip: string;
   source: string;
-  action: string;
   server_id: string | null;
+  action: string;
+  target: unknown;
+  params_redacted: unknown;
   result: string;
   error: string;
   duration_ms: number;
+  correlation_id: string;
+  source_event_id: string | null;
 }
 
 export interface Enrollment {
@@ -64,6 +92,7 @@ export interface Enrollment {
   expires_at: string;
   consumed_at: string | null;
   created_at: string;
+  token?: string;
 }
 
 export interface MetricSample {
@@ -79,4 +108,112 @@ export interface Me {
   display_name: string;
   csrf_token: string;
   permissions: string[];
+}
+
+// ---- Docker (M2.1 op DTOs) -------------------------------------------------
+
+/** docker.info result — every counter is a string by daemon convention. */
+export interface DockerInfo {
+  containersRunning: string;
+  containersTotal: string;
+  daemonUp: boolean;
+  driver: string;
+  images: string;
+  version: string;
+}
+
+export interface DockerPort {
+  IP?: string;
+  PrivatePort?: number;
+  PublicPort?: number;
+  Type?: string;
+}
+
+/** docker.container.list item (summary, not inspect). */
+export interface DockerContainer {
+  containerId: string;
+  created: number;
+  image: string;
+  names: string[];
+  ports: DockerPort[] | null;
+  state: string;
+  status: string;
+}
+
+export interface DockerInspectMount {
+  type: string;
+  name?: string;
+  source?: string;
+  destination: string;
+  mode?: string;
+}
+
+export interface DockerInspectNetwork {
+  name: string;
+  networkId?: string;
+  ipAddress?: string;
+}
+
+/** docker.container.inspect DTO — protojson camelCase, rootd-projected
+ *  whitelist. State is a plain state string ("running"/"exited"/…);
+ *  timestamps and exitCode are proto int64 → JSON strings. Config.Env /
+ *  Labels never travel past rootd; the REST layer re-projects the same
+ *  whitelist, so the UI must not ask for raw inspect JSON. */
+export interface DockerInspect {
+  id: string;
+  name: string;
+  image: string;
+  imageId?: string;
+  state: string;
+  status: string;
+  startedAt?: string;
+  finishedAt?: string;
+  exitCode?: string;
+  restartPolicy?: string;
+  workingDir?: string;
+  created: string;
+  platform?: string;
+  ports?: string[];
+  mounts?: DockerInspectMount[];
+  networks?: DockerInspectNetwork[];
+}
+
+/** docker.container.stats result (one-shot sample). */
+export interface DockerStats {
+  target: string;
+  /** protojson omits zero values — an exited container's sample has
+   *  nothing but target. Every field below is optional for that reason. */
+  cpuPct?: number;
+  memLimitBytes?: string;
+  memPct?: number;
+  memUsageBytes?: string;
+  pids?: string;
+}
+
+/** start/stop/restart result. */
+export interface DockerActionResult {
+  state: string;
+  target: string;
+  already?: boolean;
+}
+
+/** Envelope shared by every docker REST route (runDockerOp). */
+export interface DockerOpResponse<T> {
+  task_id: string;
+  status: "succeeded" | "failed" | "expired" | "cancelled" | "pending" | "dispatched" | "running";
+  result?: T;
+  error?: string;
+  error_code?: string;
+  accepted?: boolean;
+  poll?: string;
+}
+
+// ---- SSE --------------------------------------------------------------------
+
+export interface BusEvent {
+  type: string;
+  topic: "servers" | "tasks" | "audit";
+  server_id?: string;
+  payload: unknown;
+  seq: number;
 }

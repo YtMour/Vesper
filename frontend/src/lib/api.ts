@@ -5,9 +5,13 @@ const CSRF_HEADER = "X-Vesper-CSRF";
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Business error code from the body when present (task_failed,
+   *  container_not_found, permission denied shape, …). */
+  code: string;
+  constructor(status: number, message: string, code = "") {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -34,8 +38,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
   }
   if (!res.ok) {
-    const err = (data as { error?: string }).error ?? res.statusText;
-    throw new ApiError(res.status, err);
+    const obj = data as { error?: string; error_code?: string };
+    throw new ApiError(res.status, obj.error ?? res.statusText, obj.error_code ?? "");
   }
   return data as T;
 }
@@ -49,4 +53,16 @@ export const api = {
 
 export function setCsrfToken(token: string | undefined) {
   (window as unknown as { __vesperCsrf?: string }).__vesperCsrf = token;
+}
+
+/** Human message for any thrown error (mutation onError, ErrorState). */
+export function errMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 401) return "会话过期，请重新登录";
+    if (err.status === 403) return err.message || "权限不足";
+    if (err.status === 404) return err.message || "资源不存在";
+    return err.message || `请求失败 (${err.status})`;
+  }
+  if (err instanceof Error) return err.message;
+  return String(err);
 }

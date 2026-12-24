@@ -3,20 +3,34 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppLayout } from "./components/AppLayout";
 import { LoginPage } from "./pages/LoginPage";
+import { OverviewPage } from "./pages/OverviewPage";
 import { ServersPage } from "./pages/ServersPage";
 import { ServerDetailPage } from "./pages/ServerDetailPage";
-import { TasksPage } from "./pages/TasksPage";
+import { ContainerDetailPage, DockerPage } from "./pages/DockerPage";
+import { TaskDetailPage, TasksPage } from "./pages/TasksPage";
 import { AuditPage } from "./pages/AuditPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { useAuth } from "./stores/auth";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 5_000 } },
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 5_000,
+      refetchOnWindowFocus: false,
+    },
+  },
 });
 
 function Protected({ children }: { children: React.ReactNode }) {
   const me = useAuth((s) => s.me);
   const loaded = useAuth((s) => s.loaded);
-  if (!loaded) return <div className="flex h-full items-center justify-center text-muted-foreground">…</div>;
+  if (!loaded)
+    return (
+      <div className="flex h-full items-center justify-center text-muted-foreground">
+        <span className="inline-block size-5 animate-spin rounded-full border-2 border-border border-t-primary" />
+      </div>
+    );
   if (!me) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
@@ -39,11 +53,16 @@ export default function App() {
               </Protected>
             }
           >
-            <Route path="/" element={<Navigate to="/servers" replace />} />
+            <Route path="/" element={<OverviewPage />} />
             <Route path="/servers" element={<ServersPage />} />
             <Route path="/servers/:id" element={<ServerDetailPage />} />
+            <Route path="/servers/:id/containers/:target" element={<ContainerDetailPage />} />
+            <Route path="/docker" element={<DockerPage />} />
             <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/tasks/:id" element={<TaskDetailPage />} />
             <Route path="/audit" element={<AuditPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>

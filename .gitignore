@@ -17,3 +17,7 @@ backend/agent/vesper-agent
 
 # E2E journey artifacts
 .e2e/
+
+# playwright output
+frontend/test-results/
+frontend/playwright-report/
