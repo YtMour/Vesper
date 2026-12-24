@@ -15,6 +15,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -115,11 +116,37 @@ func (t *Transport) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
+		// Permanent auth rejections (task E / F6): revoked, superseded,
+		// identity mismatch, unknown agent. Retrying at wire speed burns
+		// connections — and under systemd Restart=always a fatal return
+		// turned a rejection into a crash loop. Stay in the process and
+		// probe on a slow cadence: runOnce reloads cert/key from disk, so a
+		// completed re-enrollment is picked up without a restart.
+		if IsRejected(err) {
+			slog.Error("control stream rejected — re-enrollment required",
+				"reason", rejectReason(err), "agent_id", t.opts.AgentID,
+				"probe_in", rejectedProbeInterval)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(rejectedProbeInterval):
+			}
+			continue
+		}
+		// Cert expired at the TLS layer: the agent cannot fix this alone —
+		// same slow probe cadence, loud log, recovery = re-enroll (task E).
+		if isCertExpiredErr(err) {
+			slog.Error("agent certificate expired — re-enrollment required",
+				"cert", t.opts.CertFile, "probe_in", rejectedProbeInterval)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(rejectedProbeInterval):
+			}
+			continue
+		}
 		if err != nil {
 			slog.Error("control stream error", "error", err)
-		}
-		if IsRejected(err) {
-			return err // fatal: cert/key problem, not a network blip
 		}
 		// A stream that lived a while resets the backoff.
 		if time.Since(connected) > time.Minute {
@@ -135,6 +162,35 @@ func (t *Transport) Run(ctx context.Context) error {
 			backoff *= 2
 		}
 	}
+}
+
+// rejectedProbeInterval is the slow re-probe cadence after a permanent auth
+// rejection or cert expiry (task E): no crash loop, no hot retry, and a
+// completed re-enrollment recovers on the next probe (runOnce reloads the
+// key material from disk every iteration).
+const rejectedProbeInterval = 5 * time.Minute
+
+// rejectReason extracts the HelloAck reject reason from a RejectedError.
+func rejectReason(err error) string {
+	var re *RejectedError
+	if errors.As(err, &re) {
+		return re.Reason
+	}
+	return "unknown"
+}
+
+// isCertExpiredErr reports whether err is an x509 expiry (typed or, through
+// gRPC status wrapping, textual).
+func isCertExpiredErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	var ci x509.CertificateInvalidError
+	if errors.As(err, &ci) {
+		return ci.Reason == x509.Expired
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "certificate expired") || strings.Contains(msg, "has expired")
 }
 
 func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64) error {

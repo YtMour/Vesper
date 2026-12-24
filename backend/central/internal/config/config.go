@@ -16,8 +16,15 @@ type Config struct {
 	// RESTAddr is the Gin HTTP listen address (web API + SSE + health).
 	RESTAddr string
 	// GRPCAddr is the gRPC control-plane listen address (AgentService,
-	// EnrollmentService). Agent dials out to this.
+	// EnrollmentService). Agent dials out to this. Default ":8443" (all
+	// interfaces); loopback-only deployment sets "127.0.0.1:8443" — both
+	// keep working, the bind address is pure configuration (M2.1.2 task A).
 	GRPCAddr string
+	// GrpcPublicSAN lists extra IP/DNS SANs added to the central server leaf
+	// (VESPER_GRPC_PUBLIC_SAN, comma separated) so remote agents can verify
+	// the server certificate when they dial a public address (task B / F1).
+	// Empty = legacy behaviour (localhost + hostname + loopback IPs only).
+	GrpcPublicSAN []string
 	// PGDSN is the PostgreSQL connection string.
 	PGDSN string
 	// MasterKeyFile is the envelope-encryption master key path
@@ -64,6 +71,15 @@ func Load() (Config, error) {
 
 	c.RESTAddr = envStr("VESPER_REST_ADDR", c.RESTAddr)
 	c.GRPCAddr = envStr("VESPER_GRPC_ADDR", c.GRPCAddr)
+	// M2.1.2 task B: extra server-leaf SANs (comma separated IPs/DNS names)
+	// so remote agents can verify central when dialing a public address.
+	if v := strings.TrimSpace(os.Getenv("VESPER_GRPC_PUBLIC_SAN")); v != "" {
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				c.GrpcPublicSAN = append(c.GrpcPublicSAN, part)
+			}
+		}
+	}
 	c.PGDSN = envStr("VESPER_PG_DSN", c.PGDSN)
 	c.MasterKeyFile = envStr("VESPER_MASTER_KEY_FILE", c.MasterKeyFile)
 	c.PKIDir = envStr("VESPER_PKI_DIR", c.PKIDir)

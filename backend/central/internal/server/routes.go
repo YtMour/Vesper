@@ -174,7 +174,42 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		limit := queryLimit(c, 100)
 		var items []db.Agent
 		s.db.Order("last_heartbeat_at DESC NULLS LAST").Limit(limit).Find(&items)
-		c.JSON(http.StatusOK, gin.H{"items": items})
+		// Task F (L1 observability): attach the current certificate's expiry
+		// to every agent. Additive fields on the same route and permission
+		// (agents:read) — no new surface, no widening.
+		type agentOut struct {
+			db.Agent
+			CertNotAfter      *time.Time `json:"cert_not_after"`
+			CertDaysRemaining *int       `json:"cert_days_remaining"`
+		}
+		certIDs := make([]string, 0, len(items))
+		for _, a := range items {
+			if a.CurrentCertID != nil {
+				certIDs = append(certIDs, *a.CurrentCertID)
+			}
+		}
+		certsByID := make(map[string]db.AgentCertificate, len(certIDs))
+		if len(certIDs) > 0 {
+			var certs []db.AgentCertificate
+			s.db.Where("id IN ?", certIDs).Find(&certs)
+			for _, ct := range certs {
+				certsByID[ct.ID] = ct
+			}
+		}
+		now := time.Now()
+		out := make([]agentOut, 0, len(items))
+		for _, a := range items {
+			o := agentOut{Agent: a}
+			if a.CurrentCertID != nil {
+				if ct, ok := certsByID[*a.CurrentCertID]; ok {
+					o.CertNotAfter = &ct.NotAfter
+					days := int(ct.NotAfter.Sub(now).Hours() / 24)
+					o.CertDaysRemaining = &days
+				}
+			}
+			out = append(out, o)
+		}
+		c.JSON(http.StatusOK, gin.H{"items": out})
 	})
 	agentsG.GET("/servers/:id/agents", func(c *gin.Context) {
 		var items []db.Agent

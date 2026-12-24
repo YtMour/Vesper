@@ -86,6 +86,10 @@ func run() error {
 	// Control plane: per-agent stream registry + AgentService.Stream.
 	reg := controlplane.NewRegistry()
 	cpSvc := controlplane.New(d, reg)
+	// Task C: per-RPC peer chain re-verification against the agent CA.
+	cpSvc.SetCA(ca)
+	// Task F5: re-enrollment supersedes the old cert and kicks its live stream.
+	enrollSvc.SetKickAgent(cpSvc.KickAgent)
 
 	// Task engine: creation/dispatch/state machine + journal reconcile.
 	taskEng := taskengine.New(d, reg)
@@ -108,14 +112,20 @@ func run() error {
 	}
 
 	// gRPC: enrollment + control plane; AgentService enforces mTLS peer certs.
-	grpcSrv, err := grpcsrv.New(cfg.PKIDir, ca, enrollSvc, cpSvc)
+	// VESPER_GRPC_PUBLIC_SAN adds public IP/DNS SANs to the server leaf so
+	// remote agents can verify central (task B); the listen address and the
+	// SAN set are independent configuration.
+	grpcSrv, err := grpcsrv.New(cfg.PKIDir, ca, enrollSvc, cpSvc, cfg.GrpcPublicSAN)
 	if err != nil {
 		return fmt.Errorf("grpc server: %w", err)
 	}
-	grpcLis, err := net.Listen("tcp", cfg.GRPCAddr)
+	rawLis, err := net.Listen("tcp", cfg.GRPCAddr)
 	if err != nil {
 		return fmt.Errorf("grpc listen: %w", err)
 	}
+	// Task C: bound the resource cost of unauthenticated connections on the
+	// public listener (10 conn/s, burst 32; dropped accepts are logged).
+	grpcLis := grpcsrv.NewRateLimitedListener(rawLis, 10, 32)
 	grpcErrCh := make(chan error, 1)
 	go func() {
 		slog.Info("grpc listening", "addr", cfg.GRPCAddr)
@@ -139,6 +149,11 @@ func run() error {
 				return
 			case <-tick.C:
 				_, _ = metricsIng.Sweep(ctx) // best-effort retention sweep
+				// Task F4: superseded certs older than the 24h grace flip to
+				// revoked (idempotent; flips records, never deletes them).
+				if _, err := enrollSvc.SweepSuperseded(ctx, enrollment.SupersedeGrace); err != nil {
+					slog.Warn("superseded sweep failed", "error", err)
+				}
 			}
 		}
 	}()
