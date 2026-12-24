@@ -175,10 +175,11 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 	h, old := s.reg.Register(agentID, 256)
 	if old != nil {
 		slog.Info("agent stream replaced", "agent_id", agentID)
-		// Task B6 (M2.1.2-A.1): close the stale handle's send channel so its
-		// send loop exits and the stale stream unwinds via the sendDone case
-		// instead of lingering with a dead send path.
-		close(old.Send)
+		// Task B6 (M2.1.2-A.1): Register kicked the stale handle — its send
+		// loop exits via the kick case and the stale stream unwinds through
+		// the sendDone branch instead of lingering with a dead send path.
+		// (No close(old.Send): the close-free lifecycle keeps Dispatch
+		// senders race-free — see streamHandle docs.)
 	}
 	defer s.reg.Remove(agentID, h)
 
@@ -213,14 +214,22 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 		slog.Warn("helloAck send failed", "agent_id", agentID, "err", err)
 	}
 
-	// 7. Send loop: queued central -> wire.
+	// 7. Send loop: queued central -> wire. Exits on the kick channel
+	// (replace / supersede / Remove) or a wire error. Send is never closed
+	// (close-free lifecycle): a queued message into a dying handle sits in
+	// the buffer until GC; delivery guarantee is journal/reconcile.
 	sendDone := make(chan struct{})
 	go func() {
 		defer close(sendDone)
-		for msg := range h.Send {
-			if err := st.Send(msg); err != nil {
-				slog.Warn("stream send failed", "agent_id", agentID, "error", err)
-				s.reg.Remove(agentID, h) // closes h.Send; recv loop unwinds
+		for {
+			select {
+			case msg := <-h.Send:
+				if err := st.Send(msg); err != nil {
+					slog.Warn("stream send failed", "agent_id", agentID, "error", err)
+					s.reg.Remove(agentID, h) // kicks h; recv loop unwinds
+					return
+				}
+			case <-h.kick:
 				return
 			}
 		}
@@ -229,19 +238,30 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 	// 8. Recv loop: wire -> handlers, with a kick side channel (task F5):
 	// enrollment supersede closes h.kick so the old stream terminates even
 	// while its agent keeps sending heartbeats.
+	//
+	// streamDone unblocks the recv goroutine's channel sends when the
+	// handler returns while the wire is still alive (kick during active
+	// traffic): without it, a message parked in the size-1 msgCh buffer
+	// would block the next error send forever — one leaked goroutine per
+	// terminated stream (M2.1.2-A.1 final verification).
 	type streamMsg struct {
 		msg *vespercv1.AgentMessage
 		err error
 	}
+	streamDone := make(chan struct{})
+	defer close(streamDone)
 	msgCh := make(chan streamMsg, 1)
 	go func() {
 		for {
 			msg, err := st.Recv()
-			if err != nil {
-				msgCh <- streamMsg{err: err}
+			select {
+			case msgCh <- streamMsg{msg: msg, err: err}:
+			case <-streamDone:
 				return
 			}
-			msgCh <- streamMsg{msg: msg}
+			if err != nil {
+				return
+			}
 		}
 	}()
 	for {
@@ -250,7 +270,7 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 			// Kicked (superseded by re-enrollment): unregister + return; the
 			// agent reconnects and is rejected at Hello by the cert check.
 			slog.Info("agent stream terminated by kick", "agent_id", agentID)
-			s.reg.Remove(agentID, h) // closes h.Send; send loop unwinds
+			s.reg.Remove(agentID, h) // kicks h; send loop unwinds
 			<-sendDone
 			return nil
 		case <-sendDone:
@@ -262,8 +282,8 @@ func (s *Service) Stream(st vespercv1.AgentService_StreamServer) error {
 			return nil
 		case m := <-msgCh:
 			if m.err != nil {
-				// Clean close (io.EOF) or transport error. Remove first (closes
-				// h.Send so the send loop exits), then reap. A replaced stream
+				// Clean close (io.EOF) or transport error. Remove first (kicks
+				// h so the send loop exits), then reap. A replaced stream
 				// (reconnect) must not mark the agent offline.
 				s.reg.Remove(agentID, h)
 				<-sendDone

@@ -24,12 +24,24 @@ var ErrNoStream = errors.New("controlplane: no live stream for agent")
 var ErrStreamFull = errors.New("controlplane: agent send queue full")
 
 // streamHandle is one live agent stream.
+//
+// Send-channel lifecycle (M2.1.2-A.1 final verification): Send is NEVER
+// closed. Senders (Dispatch, the MetricsAck path, any future queue) push
+// into the buffered channel; the send loop drains it and exits on the kick
+// channel or a wire error. Closing Send was the source of a send-on-closed
+// race: Dispatch reads the handle under the registry mutex, releases it,
+// then sends — a concurrent Remove (or the §4 replace-close) could close
+// Send in between. With no closer, the race class is gone by construction;
+// a message queued into a dying handle simply sits in the buffer until the
+// handle is garbage-collected (the task engine's journal/reconcile is the
+// delivery guarantee, not the channel).
 type streamHandle struct {
 	AgentID string
 	Send    chan *vespercv1.CentralMessage
-	// kick is closed by Kick (M2.1.2 task F5: re-enrollment supersedes the
-	// old certificate and actively terminates the old stream instead of
-	// waiting for it to drop). kickOnce guards the double close.
+	// kick terminates the stream. Closed by Kick (M2.1.2 task F5:
+	// re-enrollment supersedes the old certificate), by Register when a
+	// newer stream replaces this handle (M2.1.2-A.1 task B6), and by Remove
+	// so the send loop unwinds. kickOnce guards the multiple callers.
 	kick     chan struct{}
 	kickOnce sync.Once
 }
@@ -64,8 +76,10 @@ func NewRegistry() *Registry {
 }
 
 // Register installs a stream for agentID and returns the new handle plus the
-// replaced handle (nil on first connect). The caller closes the replaced
-// handle's channel when its send loop exits.
+// replaced handle (nil on first connect). The replaced handle is KICKED here
+// (under the mutex, once-guarded) so its send loop and Stream handler unwind
+// — no channel close is involved, hence no send-on-closed race with
+// Dispatch senders that already hold the old handle (M2.1.2-A.1 task B6).
 func (r *Registry) Register(agentID string, sendSize int) (*streamHandle, *streamHandle) {
 	h := &streamHandle{
 		AgentID: agentID,
@@ -76,6 +90,9 @@ func (r *Registry) Register(agentID string, sendSize int) (*streamHandle, *strea
 	defer r.mu.Unlock()
 	old := r.streams[agentID]
 	r.streams[agentID] = h
+	if old != nil {
+		old.Kick()
+	}
 	return h, old
 }
 
@@ -100,13 +117,16 @@ func (r *Registry) Kicked(agentID string) bool {
 	return ok && h.Kicked()
 }
 
-// Remove unregisters h if it is still the current handle for agentID.
+// Remove unregisters h if it is still the current handle for agentID and
+// kicks it so the send loop unwinds. The kick is once-guarded and harmless
+// when the handle was already kicked (replace, enrollment supersede, or a
+// prior error-path Remove).
 func (r *Registry) Remove(agentID string, h *streamHandle) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if cur, ok := r.streams[agentID]; ok && cur == h {
 		delete(r.streams, agentID)
-		close(h.Send)
+		h.Kick()
 	}
 }
 
