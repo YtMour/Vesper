@@ -28,11 +28,16 @@ import (
 
 // Options configures the transport.
 type Options struct {
-	CentralAddr    string
-	CertFile       string // agent.pem
-	KeyFile        string // agent.key
-	CAFile         string // ca.pem
-	AgentID        string
+	CentralAddr string
+	CertFile    string // agent.pem
+	KeyFile     string // agent.key
+	CAFile      string // ca.pem
+	AgentID     string
+	// AgentIDFn re-reads the agent identity from the local store on every
+	// probe (M2.1.2-A.1 task A): a completed re-enrollment rewrites both the
+	// certificate and the store meta, and the running process must pick the
+	// new identity up without a restart. nil = use AgentID (static).
+	AgentIDFn      func() (string, error)
 	AgentVersion   string
 	HeartbeatEvery time.Duration
 	// DispatchQueue is the buffered dispatch channel size.
@@ -124,7 +129,7 @@ func (t *Transport) Run(ctx context.Context) error {
 		// completed re-enrollment is picked up without a restart.
 		if IsRejected(err) {
 			slog.Error("control stream rejected — re-enrollment required",
-				"reason", rejectReason(err), "agent_id", t.opts.AgentID,
+				"reason", rejectReason(err), "agent_id", t.resolveAgentID(),
 				"probe_in", rejectedProbeInterval)
 			select {
 			case <-ctx.Done():
@@ -193,11 +198,25 @@ func isCertExpiredErr(err error) bool {
 	return strings.Contains(msg, "certificate expired") || strings.Contains(msg, "has expired")
 }
 
+// resolveAgentID returns the current agent identity: AgentIDFn when set
+// (re-read from the store per probe — task A.1), else the static AgentID.
+// A store read failure falls back to the static value (the previous probe's
+// identity is still the best guess until the store answers again).
+func (t *Transport) resolveAgentID() string {
+	if t.opts.AgentIDFn != nil {
+		if id, err := t.opts.AgentIDFn(); err == nil && id != "" {
+			return id
+		}
+	}
+	return t.opts.AgentID
+}
+
 func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64) error {
 	cert, err := tls.LoadX509KeyPair(t.opts.CertFile, t.opts.KeyFile)
 	if err != nil {
 		return err
 	}
+	agentID := t.resolveAgentID()
 	caPEM, err := os.ReadFile(t.opts.CAFile)
 	if err != nil {
 		return err
@@ -240,7 +259,7 @@ func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64
 		journalSeq = t.JournalSeq()
 	}
 	hello := &vespercv1.Hello{
-		AgentId:      t.opts.AgentID,
+		AgentId:      agentID,
 		AgentVersion: t.opts.AgentVersion,
 		Hostname:     hostname,
 		JournalSeq:   journalSeq,

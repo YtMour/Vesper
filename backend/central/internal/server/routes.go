@@ -257,6 +257,13 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 			return
 		}
 		slog.Info("cert revoked via REST", "agent_id", agent.ID, "cert_id", *agent.CurrentCertID, "reason", reason)
+		// Task B (M2.1.2-A.1): revoke must terminate the live stream too —
+		// the Hello cert-status gate only guards reconnects, so without a
+		// kick a revoked agent keeps its already-open stream (heartbeats,
+		// task acks) until TCP dies. Best effort: the gate is the guarantee.
+		if s.kickAgent != nil {
+			s.kickAgent(agent.ID, "cert_revoked")
+		}
 		c.JSON(http.StatusOK, gin.H{"agent_id": agent.ID, "cert_id": *agent.CurrentCertID, "status": "revoked", "reason": reason})
 	})
 

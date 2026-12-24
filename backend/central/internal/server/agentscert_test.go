@@ -78,3 +78,55 @@ func TestAgentsListCertExpiry(t *testing.T) {
 		t.Fatal("cert-less agent got non-null cert fields")
 	}
 }
+
+// TestRevokeCertKicksStream covers task B (M2.1.2-A.1): the revoke-cert
+// route terminates the live stream (the Hello cert-status gate only guards
+// reconnects).
+func TestRevokeCertKicksStream(t *testing.T) {
+	env := newRestEnv(t)
+	d := env.db
+	certID := "cert-kick-1"
+	if err := d.Create(&db.AgentCertificate{
+		ID: certID, AgentID: "agent-kick-1", SANURI: "vesper://agent/agent-kick-1",
+		Status: "issued", NotAfter: time.Now().Add(90 * 24 * time.Hour),
+	}).Error; err != nil {
+		t.Fatalf("cert: %v", err)
+	}
+	if err := d.Create(&db.Server{ID: "srv-kick", Name: "srv-kick"}).Error; err != nil {
+		t.Fatalf("server: %v", err)
+	}
+	if err := d.Create(&db.Agent{
+		ID: "agent-kick-1", ServerID: "srv-kick", CurrentCertID: &certID, Status: "connected",
+	}).Error; err != nil {
+		t.Fatalf("agent: %v", err)
+	}
+
+	// Wire a kick recorder through the server (same setter main.go uses).
+	var kicks []string
+	env.srv.SetKickAgent(func(agentID, reason string) bool {
+		kicks = append(kicks, agentID+"|"+reason)
+		return true
+	})
+
+	rec := env.do(t, http.MethodPost, "/api/v1/agents/agent-kick-1/revoke-cert", `{"reason":"test"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("revoke: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(kicks) != 1 || kicks[0] != "agent-kick-1|cert_revoked" {
+		t.Fatalf("kicks = %v", kicks)
+	}
+	var cert db.AgentCertificate
+	d.First(&cert, "id = ?", certID)
+	if cert.Status != "revoked" {
+		t.Fatalf("cert status = %q", cert.Status)
+	}
+
+	// Second revoke: already revoked -> 409, no second kick.
+	rec2 := env.do(t, http.MethodPost, "/api/v1/agents/agent-kick-1/revoke-cert", `{}`)
+	if rec2.Code != http.StatusConflict {
+		t.Fatalf("second revoke: %d", rec2.Code)
+	}
+	if len(kicks) != 1 {
+		t.Fatalf("second revoke kicked again: %v", kicks)
+	}
+}

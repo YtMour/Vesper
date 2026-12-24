@@ -112,11 +112,15 @@ func main() {
 		}
 
 		tp := transport.New(transport.Options{
-			CentralAddr:    centralAddr,
-			CertFile:       filepath.Join(cfg.DataDir, "agent.pem"),
-			KeyFile:        filepath.Join(cfg.DataDir, "agent.key"),
-			CAFile:         filepath.Join(cfg.DataDir, "ca.pem"),
-			AgentID:        agentID,
+			CentralAddr: centralAddr,
+			CertFile:    filepath.Join(cfg.DataDir, "agent.pem"),
+			KeyFile:     filepath.Join(cfg.DataDir, "agent.key"),
+			CAFile:      filepath.Join(cfg.DataDir, "ca.pem"),
+			AgentID:     agentID,
+			// Task A.1: re-read the identity per probe so a completed
+			// re-enrollment (new cert + new store meta) recovers the
+			// running process without a restart.
+			AgentIDFn:      func() (string, error) { return stores.MetaGet("agent_id") },
 			AgentVersion:   Version,
 			HeartbeatEvery: cfg.HeartbeatInterval,
 		})

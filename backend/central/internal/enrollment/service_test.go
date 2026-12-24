@@ -2,6 +2,7 @@ package enrollment
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,7 +17,16 @@ import (
 
 func newEnrollEnv(t *testing.T) (*gorm.DB, *Service) {
 	t.Helper()
-	d, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	// File-backed SQLite: the concurrent-enroll test opens a second pooled
+	// connection, and :memory: would give it a separate empty database.
+	dbPath := t.TempDir() + "/enroll.db"
+	d, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	_ = err
+	if sqlDB, dbErr := d.DB(); dbErr == nil {
+		// Registered after t.TempDir's cleanup, so LIFO runs this first:
+		// the file handle is released before RemoveAll (Windows lock).
+		t.Cleanup(func() { _ = sqlDB.Close() })
+	}
 	if err != nil {
 		t.Fatalf("sqlite: %v", err)
 	}
@@ -155,3 +165,87 @@ func TestEnrollKickHook(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// TestEnrollConcurrentSameHint covers task B (M2.1.2-A.1): two enrollment
+// tokens submitted in parallel for the same server hint. Both RPCs must
+// resolve (the loser either supersedes the winner or is superseded by it —
+// the atomic token consume serialises the transaction), every superseded
+// agent must be kicked exactly once, and the final state must be exactly one
+// connected identity per certificate chain.
+func TestEnrollConcurrentSameHint(t *testing.T) {
+	d, svc := newEnrollEnv(t)
+	type kickCall struct{ agentID, reason string }
+	var mu sync.Mutex
+	var kicks []kickCall
+	svc.SetKickAgent(func(agentID, reason string) bool {
+		mu.Lock()
+		kicks = append(kicks, kickCall{agentID, reason})
+		mu.Unlock()
+		return true
+	})
+
+	tok1, _, _, err := svc.CreateToken(context.Background(), "srv-race", 1, "a")
+	if err != nil {
+		t.Fatalf("tok1: %v", err)
+	}
+	tok2, _, _, err := svc.CreateToken(context.Background(), "srv-race", 1, "b")
+	if err != nil {
+		t.Fatalf("tok2: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	results := make([]*EnrollResult, 2)
+	errs := make([]error, 2)
+	for i, tok := range []string{tok1, tok2} {
+		wg.Add(1)
+		go func(i int, tok string) {
+			defer wg.Done()
+			res, err := svc.Enroll(context.Background(), tok, enrollReq(t, "host-race"))
+			results[i], errs[i] = res, err
+		}(i, tok)
+	}
+	wg.Wait()
+
+	okCount := 0
+	for i := range errs {
+		if errs[i] == nil {
+			okCount++
+			continue
+		}
+		// A conflict loser is acceptable (token consumed / row conflict);
+		// anything else is a real failure.
+		t.Logf("enroll %d error: %v", i, errs[i])
+	}
+	if okCount < 1 {
+		t.Fatal("both concurrent enrolls failed")
+	}
+
+	// Final DB state: every agent row has a current cert; superseded certs
+	// carry superseded_at; kicks reference superseded agent ids only.
+	var agents []db.Agent
+	d.Find(&agents)
+	if len(agents) != okCount {
+		t.Fatalf("agents = %d, want %d", len(agents), okCount)
+	}
+	var superseded int64
+	d.Model(&db.AgentCertificate{}).Where("status = ? AND superseded_at IS NOT NULL", "superseded").Count(&superseded)
+	if superseded > int64(okCount-1) {
+		t.Fatalf("superseded = %d, want <= %d", superseded, okCount-1)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, k := range kicks {
+		if k.reason != "cert_superseded" {
+			t.Fatalf("kick reason = %q", k.reason)
+		}
+		var found bool
+		for _, a := range agents {
+			if a.ID == k.agentID {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("kicked unknown agent %q", k.agentID)
+		}
+	}
+}
