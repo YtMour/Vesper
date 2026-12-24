@@ -416,3 +416,44 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 **测试统计**：本轮 **12/12 PASS + 7 op 回归 7/7 + RBAC/audit 回归全绿 + 幂等双跑 2/2 + timeout 4/4**；证据 `.ops/evidence/m2.1-vps/08-port-audit/`（审计）+ `09-hardening/`（226 行全量）。
 
 **基线**：M2.1 验收 commit `2065969` · 本轮二进制从工作树交叉编译（含 timeout 修复）· CI 见交付记录。
+
+### 9.9 M2.1.2 Remote Agent Connectivity & Multi-Server Readiness（2026-12-24，规划轮）
+
+**性质**：源码审查 + 方案设计 + 测试计划——**本轮不实施架构级修改**，交付后暂停等 owner 批准连接方案。三份文档：
+
+- [M2.1.2_REMOTE_CONNECTIVITY_AUDIT.md](../M2.1.2_REMOTE_CONNECTIVITY_AUDIT.md)——连接链路源码核实（grpcsrv/transport/controlplane/enrollment/pki 逐行 + VPS 实测），发现 F1–F10；
+- [M2.1.2_CONNECTIVITY_DESIGN.md](../M2.1.2_CONNECTIVITY_DESIGN.md)——方案 A（公网 gRPC 端口）/ B（nginx stream）/ C（独立域名）比较 + 推荐 + 拓扑 + 端口/防火墙/证书生命周期/断线恢复；
+- [M2.1.2_TEST_PLAN.md](../M2.1.2_TEST_PLAN.md)——单 VPS 十一用例（netns + veth + 测试身份 + 外部探针）+ 实测/模拟/跨 VPS 边界声明。
+
+**核心发现**（详见 AUDIT §5）：
+
+| # | 发现 | 级别 |
+|---|---|---|
+| F1 | server leaf SAN 无公网 IP/域名（只有 localhost/hostname/回环）——远程 agent 主机名校验必败 | 阻塞 |
+| F2 | EnsureServerLeaf 不协调 SAN——server.crt 存在即原样加载，加 SAN 要删文件重签 | 阻塞 |
+| F3 | 90 天证书无轮换——无 RenewCertificate RPC（proto 仅 Stream+Enroll），HelloAck.RenewAfterSeconds agent 侧无消费者 | 运营 |
+| F4 | superseded→revoked 24h sweep 注释声称存在、grep 无实现 | 卫生 |
+| F5 | 重新注册不踢旧流——旧 cert superseded（非 revoked）→ 旧 agent 重连仍被接受，新旧双流并存 | 卫生 |
+| F6 | 吊销后 RejectedError fatal → systemd 崩溃循环直到重注册（行为明确，无退避） | 运营 |
+| F7 | gRPC 绑回环（M2.1.1 决定）——远程需改绑 `:8443` + ufw allow（纯配置） | 配置 |
+| F8 | enrollment token 10min 单次——远程带外传递流程需文档化 | 运营 |
+| F9 | Web TLS 与 Agent mTLS 已分离（不同 CA/目录/消费者） | 已满足 |
+| F10 | SAN URI `vesper://agent/<id>` 为身份权威，Hello.agent_id 仅交叉核对 | 已满足 |
+
+**推荐**：**方案 A 立即实施**（`VESPER_GRPC_ADDR=:8443` + SAN 含 147.125.241.159 + ufw allow 8443），**方案 C 为正式多服务器演进**（agent.example.com:8443，A→C 纯配置迁移零返工），**B 否决**（L4 透传无安全增量、central 回环收益 ⊂ ufw 规则收益、stream 块要换 vesper-web 主 nginx.conf、SAN 问题 B 也救不了）。
+
+**证书生命周期三层**：L1 runbook（notAfter 监控 + <60 天人工重注册，立即）；L2 RenewCertificate RPC 提案（proto 变更 + agent 侧 renewAfter 自动续期 + 服务端主动 kick 存量流，**需批准**）；L3 CA 轮换（双 CA 重叠，远期）。
+
+**owner 决定事项**：①方案 A+C 演进 vs B ②SAN 策略（公网 IP 现在 / 域名等）③grpcsrv SAN 可配置 + leaf 协调重签（小代码改动，无 proto）④F4 sweep + F5 踢旧流（bug-fix 级提案）⑤L2 RenewCertificate RPC（proto 提案）⑥F6 RejectedError 退避（可选打磨）。
+
+**预计修改文件**（批准后）：grpcsrv.go（SAN 可配置）· pki.go（leaf 协调重签）· install-central.sh（--public-san）· central.env/ufw（配置）· enrollment/service.go + controlplane（F4/F5）· proto + agent（L2，独立批准）· install-agent.sh 文档。
+
+**回滚**：A→现状 = central.env 回 127.0.0.1:8443 + restart + ufw delete 8443（同机 agent 零影响）；leaf 重签失败 = 删 pki/server.* 重启（CA 不变）；L2 = 删 RPC 重生成。
+
+**测试**（TEST_PLAN，单 VPS 十一用例）：T1 同机回归 / T2 外部探针（SAN before/after）/ T3 netns 完整链 / T4 错误 CA / T5 错误客户端证书 ×2 / T6 身份不匹配 / T7+T8 断网恢复（+netem 变体）/ T9 吊销全路径 / T10 SAN 缺失对照 / T11 ufw 单规则裁决。**边界声明**：T2/T11 实测（真实外部路径）；T3–T9 实测但 netns 本机折返（≠ 跨 VPS）；未来第二节点清单 8 项（WAN 长稳/NAT 超时/MTU/丢包退避/独立 rootd/域名 LE/fleet 并发/IP 变更演练）。
+
+**基线**：M2.1.1 commit `3e1ed5f` · CI `51417592924` · 审查全部源码核实 + VPS 实测，无文档推断。
+
+- [ ] owner 批准连接方案（A+C 演进）→ 实施 SAN 可配置 + leaf 重签 + ufw + T1–T11 实测
+- [ ] owner 批准 L2 RenewCertificate RPC（proto 提案）→ 证书自动续期
+- [ ] 未来第二网络节点 → 跨 VPS 验收清单 8 项
