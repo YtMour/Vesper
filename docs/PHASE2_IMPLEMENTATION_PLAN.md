@@ -107,6 +107,8 @@ DockerPage（容器表格/操作/日志抽屉/镜像网络卷 tab/create 对话�
 
 **验收门**：T4.15 + T7.3 E2E 新旅程。
 
+**形态注记（2026-12-29，owner 决策）**：**单面板**——参考项目（mini-panel / 1Panel）都没有「服务器」概念，装在哪台管哪台。servers 表降级为内部执行链路（agent→rootd 的 typed op 管道）+ 多服务器复活点（A.1 归档线），不再出现在产品表面：导航摘掉「服务器」项（`/servers` 路由保留）、Docker/Compose 走 `useLocalServer()`（唯一在线服务器即本机）、总览去服务器计数卡、审计/任务去服务器过滤器。多服务器线复活时 selector 按 `count>1` 挂回，执行层零改动。
+
 ### M2.5 — 集成验收（2-D）
 
 TEST_PLAN 全矩阵执行（T0 整备 → T1-T7）→ P2_ACCEPTANCE_REPORT.md + `.ops/evidence/p2/`。

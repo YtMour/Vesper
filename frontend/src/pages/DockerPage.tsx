@@ -7,6 +7,7 @@ import {
   useDockerInfo,
   useDockerInspect,
   useDockerStats,
+  useLocalServer,
   useServers,
 } from "../lib/hooks";
 import { useAuth } from "../stores/auth";
@@ -26,35 +27,22 @@ import {
   StatusDot,
 } from "../components/ui";
 
-// Docker: daemon overview + container table for the selected server.
-// Server selector makes it a multi-server product page; the API is
-// per-server anyway (docker ops are scoped tasks).
+// Docker: daemon overview + container table. 单面板形态（owner 2026-12-29）：
+// 面板管本机，没有服务器选择器——API 仍是 per-server 的 scoped task 形态，
+// 多服务器线（A.1）复活时 selector 按 count>1 挂回。
 
 export function DockerPage() {
-  const servers = useServers();
-  const list = servers.data ?? [];
-  const [serverId, setServerId] = useState<string>("");
-  const effective = serverId || list.find((s) => s.status === "online")?.id || list[0]?.id || "";
+  const { local, loading } = useLocalServer();
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Docker"
         description="Daemon 状态与容器管理 — 每个操作都是 scoped task，经 rootd 落到真实 Docker Daemon"
-        actions={
-          <Select value={effective} onChange={(e) => setServerId(e.target.value)} className="w-56">
-            {list.length === 0 && <option value="">暂无服务器</option>}
-            {list.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}（{s.status}）
-              </option>
-            ))}
-          </Select>
-        }
       />
-      {effective ? (
-        <DockerServerView serverId={effective} />
-      ) : (
+      {local ? (
+        <DockerServerView serverId={local.id} />
+      ) : loading ? null : (
         <Card>
           <div className="p-5">
             <ErrorState error={new Error("暂无服务器")} />

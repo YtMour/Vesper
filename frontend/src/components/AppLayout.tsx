@@ -24,7 +24,6 @@ import { Menu, StatusDot, ToastViewport } from "./ui";
 
 const NAV = [
   { to: "/", label: "总览", perm: "", icon: LayoutDashboard, end: true },
-  { to: "/servers", label: "服务器", perm: "servers:read", icon: ServerIcon },
   { to: "/docker", label: "Docker", perm: "docker:read", icon: Container },
   { to: "/compose", label: "Compose", perm: "compose:read", icon: Layers },
   { to: "/tasks", label: "任务", perm: "tasks:read", icon: ListChecks },

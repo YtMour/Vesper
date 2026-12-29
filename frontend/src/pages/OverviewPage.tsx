@@ -74,25 +74,17 @@ export function OverviewPage() {
     <div className="space-y-6">
       <PageHeader
         title="总览"
-        description="Vesper 控制平面实时状态 — 数据来自 Central REST 与 Agent 指标"
+        description="本机实时状态 — Central REST 与 Agent 指标"
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Total Servers" value={servers.data === undefined ? "…" : list.length} />
-        <StatCard label="Online" value={online.length || "—"} tone="success" to="/servers" />
-        <StatCard
-          label="Offline"
-          value={list.length - online.length || "—"}
-          tone={list.length > online.length ? "warning" : undefined}
-          to="/servers"
-        />
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <StatCard
           label="Running Containers"
           value={
             !canDocker ? "—" : dockerTargetsNone(online) ? "0" : dockerLoaded ? runningContainers : "…"
           }
           tone="accent"
-          hint={canDocker ? (dockerLoaded ? `来自 ${online.length} 台在线服务器` : "读取中") : undefined}
+          hint={canDocker ? (dockerLoaded ? "本机 daemon" : "读取中") : undefined}
           to="/docker"
         />
         <StatCard

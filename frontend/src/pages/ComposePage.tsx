@@ -12,7 +12,7 @@ import {
   useComposeStatus,
   useComposeValidate,
   useComposeVersions,
-  useServers,
+  useLocalServer,
 } from "../lib/hooks";
 import { useAuth } from "../stores/auth";
 import { errMessage } from "../lib/api";
@@ -43,30 +43,17 @@ import {
 // settled yet": hooks poll the task and the list refetches on SSE.
 
 export function ComposePage() {
-  const servers = useServers();
-  const list = servers.data ?? [];
-  const [serverId, setServerId] = useState<string>("");
-  const effective = serverId || list.find((s) => s.status === "online")?.id || list[0]?.id || "";
+  const { local, loading } = useLocalServer();
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Compose"
         description="docker compose 项目 — registry 落库 Central，动作经 rootd 以 argv 落到真实 CLI，无 shell"
-        actions={
-          <Select value={effective} onChange={(e) => setServerId(e.target.value)} className="w-56">
-            {list.length === 0 && <option value="">暂无服务器</option>}
-            {list.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}（{s.status}）
-              </option>
-            ))}
-          </Select>
-        }
       />
-      {effective ? (
-        <ComposeServerView serverId={effective} />
-      ) : (
+      {local ? (
+        <ComposeServerView serverId={local.id} />
+      ) : loading ? null : (
         <Card>
           <div className="p-5">
             <ErrorState error={new Error("暂无服务器")} />

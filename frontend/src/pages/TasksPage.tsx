@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Play, RefreshCw } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { fmtAgo, fmtTime, shortId, taskActive } from "../lib/format";
-import { useCancelTask, useCreateTask, useServers, useTask, useTasks } from "../lib/hooks";
+import { useCancelTask, useCreateTask, useLocalServer, useServers, useTask, useTasks } from "../lib/hooks";
 import { useAuth } from "../stores/auth";
 import { useUi } from "../stores/ui";
 import { TaskTable } from "../components/tables";
@@ -30,13 +30,14 @@ import {
 export function TasksPage() {
   const can = useAuth((s) => s.can);
   const servers = useServers();
+  const { local } = useLocalServer();
   const [status, setStatus] = useState("");
-  const [serverId, setServerId] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [op, setOp] = useState("sys.info");
-  const [createServerId, setCreateServerId] = useState("");
+  // 单面板：派发目标就是本机，没有服务器选择器。
+  const createServerId = local?.id ?? "";
 
-  const tasks = useTasks({ status: status || undefined, serverId: serverId || undefined });
+  const tasks = useTasks({ status: status || undefined });
   const create = useCreateTask();
   const toast = useUi((s) => s.toast);
 
@@ -55,14 +56,6 @@ export function TasksPage() {
                 </option>
               ))}
             </Select>
-            <Select value={serverId} onChange={(e) => setServerId(e.target.value)} className="w-44">
-              <option value="">全部服务器</option>
-              {(servers.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
             {can("tasks:create") && (
               <Button onClick={() => setShowCreate((v) => !v)}>
                 <Play size={14} />
@@ -76,14 +69,6 @@ export function TasksPage() {
       {showCreate && (
         <Card className="p-5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Select value={createServerId} onChange={(e) => setCreateServerId(e.target.value)}>
-              <option value="">选择服务器…</option>
-              {(servers.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
             <Select value={op} onChange={(e) => setOp(e.target.value)}>
               <option value="sys.info">sys.info</option>
               <option value="sys.uptime">sys.uptime</option>

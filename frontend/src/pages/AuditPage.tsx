@@ -9,14 +9,12 @@ import { Input, PageHeader, Select } from "../components/ui";
 // labelled as such (productization §5.6 — no fake server filters).
 
 export function AuditPage() {
-  const [serverId, setServerId] = useState("");
   const [action, setAction] = useState("");
   const [source, setSource] = useState("");
   const [actor, setActor] = useState("");
 
   const servers = useServers();
   const audit = useAudit({
-    serverId: serverId || undefined,
     action: action || undefined,
     source: source || undefined,
   });
@@ -34,14 +32,6 @@ export function AuditPage() {
       />
 
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={serverId} onChange={(e) => setServerId(e.target.value)} className="w-44">
-          <option value="">全部服务器</option>
-          {(servers.data ?? []).map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </Select>
         <Input
           placeholder="按 action 过滤（服务端）…"
           value={action}
