@@ -21,6 +21,23 @@
 - Agent ↔ rootd 走 `/run/vesper/root.sock`（UDS gRPC + SO_PEERCRED，ADR-0011）。
 - 浏览器访问 :8080（REST + SSE + SPA）。
 
+### 1.1 验收机现网端口（2026-12-29 迁移后）
+
+面板端口迁到 3w 段，避开宝塔类共存场景的 80xx 惯例端口：
+
+| 面 | 旧 | 现 | 监听 |
+|---|---|---|---|
+| Web（浏览器入口） | 8081 | **30081** | vesper-web 容器（nginx:alpine，host network） |
+| HTTPS | 443 | 443 | 同上（TLS 入口不变） |
+| Central REST | 127.0.0.1:8080 | **127.0.0.1:30080** | vesper-central（仅回环，nginx 反代） |
+| gRPC 控制平面 | :8443 | **:38443** | vesper-central（ufw 对公网开） |
+
+ufw 面：22 / 443 / 30081 / 38443。
+
+> **坑（迁移时实测）**：agent 的拨号地址 **SQLite meta 表压过 env**——`cmd/vesper-agent/main.go` serve 分支先读 `cfg.CentralAddr`（env `VESPER_AGENT_CENTRAL_ADDR`），再被 `meta.central_addr`（enroll 时写入）覆盖。改端口只改 agent.env 没用，必须同步 `UPDATE meta SET value=... WHERE key='central_addr'`（`/var/lib/vesper/vesper.db`）。
+>
+> 同理 vesper-web 的 nginx conf 是 **ro bind mount**（`/opt/vesper/web-nginx.conf`）：改端口要改**宿主侧**文件再 `docker restart vesper-web`——容器内 `sed -i` 写的是换 inode 的临时文件，bind mount 钉着旧 inode，白改。
+
 ## 2. 目录与权限约定
 
 | 路径 | Owner:Group | Mode | 说明 |
