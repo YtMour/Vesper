@@ -85,6 +85,17 @@ proto docker.proto（22 op）→ gen-proto → rootd dockerops 子包（SDK 单�
 
 **验收门**：T1.1-T1.8 + T2.1-T2.5（权限边界与 ops 同批采样——lsof 采样窗口就是测试窗口）。
 
+**状态（2026-12-29，M2.1.5 补全）**：✅ 设计 22 op 中 M2.1 只落了容器核心 7 个（info/list/inspect/start/stop/restart/stats）。vendor 精华分析（REFERENCE_ANALYSIS §II.6，1Panel container 模块四视图）点名缺口后补 **M2.1.5 十六 op**（commit `05e93b9` + 前端 `d300906`）：
+
+- **container**：logs（tail 有界 [0,5000]，0→200；rootd 侧 demux 8 字节帧头 + 256 KiB cap）、remove（destructive）、create（name/image/cmd/env/ports/volumes/restart/network/privileged——端口与 bind 全部 argv-lane 纯函数解析，`ParsePortSpec`/`ParseBindSpec` 无 shell）
+- **image**：list（created 降序、sha256 短 12 位）、inspect（白名单投影：Config.Env/RootFS/History 留在 rootd）、pull（JSONL 进度流收敛为最后一行 status，默认 600s 上限 7200s）、remove（destructive，untagged+deleted 回传）、tag
+- **network**：list/inspect（`network.Summary = Inspect` 别名，IPAM.Config → subnets 白名单）、create（driver 默认 bridge + 可选 CIDR）、remove（destructive）
+- **volume**：list/inspect/create/remove（destructive）
+
+注册表 7→23 op。rootd 校验前置（ValidateTarget/ValidateImageTarget/ValidateTag/ValidateSubnet 全在 socket 之前）；四个 remove 全 Destructive（intent-first 审计对）；central taskengine 16 条 + REST 15 路由（读 7 条 docker:read / 变更 8 条 docker:admin）。前端 DockerPage 四 tab（容器/镜像/网络/卷，1Panel 模块对位）+ 容器详情日志卡（tail 500，15s 轮询）+ force remove。
+
+VPS E2E 实证（2026-12-29）：images（vesper-central:phase1 / golang:1.26 / postgres:16-alpine）、networks（含 smoke_default）、volumes、smoke-web-1 日志 demux 干净；volume create→remove、network create(172.31.0.0/24)→remove、image tag nginx:alpine→vesper-tag-test:v1→remove（untagged 语义：只掉 tag 不掉层）全 succeeded；rootd-audit JSONL 三对 intent/result 齐全，create/tag 只有 result。测试：dockerops 纯函数套件（ref/tag/port/bind/tail/demux）+ rootd docker_full_test（23 op 计数、validate-before-socket、审计对、映射）+ fakeBackend 16 可编排方法。
+
 ### M2.2 — Compose（2-B）
 
 compose.proto（10 op）→ rootd compose 执行器（execx argv）→ 项目注册表/版本表服务 → validate 三层检查（goccy/go-yaml 提 direct）→ 回滚流 → REST。
