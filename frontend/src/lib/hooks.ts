@@ -146,6 +146,39 @@ export function useSysInfo(serverId: string | undefined) {
   });
 }
 
+// ---- metrics range (home sparklines) ---------------------------------------------
+
+/** One history point from /metrics/range (ts = unix ms, central-sampled). */
+export interface MetricPoint {
+  ts: number;
+  value: number;
+}
+
+/** 24h history for one metric series — the home resource strip draws these.
+ *  labelsIncludes disambiguates labelled series (disk uses path=/). */
+export function useMetricRange(
+  serverId: string | undefined,
+  metric: string,
+  labelsIncludes?: string,
+  hours = 24,
+) {
+  return useQuery({
+    queryKey: ["metrics", "range", serverId, metric, labelsIncludes ?? "", hours],
+    queryFn: async () => {
+      if (!serverId) throw new Error("no server");
+      const q = new URLSearchParams({ metric, hours: String(hours) });
+      if (labelsIncludes) q.set("labelsIncludes", labelsIncludes);
+      const r = await api.get<{ metric: string; points: MetricPoint[] }>(
+        `/api/v1/servers/${serverId}/metrics/range?${q.toString()}`,
+      );
+      return r.points ?? [];
+    },
+    enabled: !!serverId && !!metric,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
 // ---- tasks -------------------------------------------------------------------
 
 export interface TaskFilter {

@@ -12,11 +12,12 @@ import {
   Server as ServerIcon,
   Settings,
 } from "lucide-react";
-import { fmtAgo, fmtBytes } from "../lib/format";
+import { fmtAgo, fmtBytes, resultLabel, statusLabel } from "../lib/format";
 import {
   pickMetric,
   useAudit,
   useDockerInfo,
+  useMetricRange,
   useMetrics,
   useServers,
   useSysInfo,
@@ -24,7 +25,7 @@ import {
 } from "../lib/hooks";
 import type { DockerInfo } from "../lib/types";
 import { useAuth } from "../stores/auth";
-import { Meter } from "../components/charts";
+import { Meter, Sparkline } from "../components/charts";
 import {
   Badge,
   Card,
@@ -98,7 +99,7 @@ export function OverviewPage() {
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <StatCard
-          label="Running Containers"
+          label="运行容器"
           value={
             !canDocker ? "—" : online.length === 0 ? "0" : dockerLoaded ? runningContainers : "…"
           }
@@ -107,13 +108,13 @@ export function OverviewPage() {
           to="/docker"
         />
         <StatCard
-          label="Pending Tasks"
+          label="待处理任务"
           value={tasks.data === undefined ? "…" : pending}
           tone={pending ? "warning" : undefined}
           to="/tasks"
         />
         <StatCard
-          label="Failed Tasks"
+          label="失败任务"
           value={tasks.data === undefined ? "…" : failed}
           tone={failed ? "destructive" : undefined}
           to="/tasks"
@@ -165,7 +166,7 @@ export function OverviewPage() {
                   <Td>
                     <span className="flex items-center gap-2">
                       <StatusDot status={t.status} />
-                      <Badge tone={statusTone(t.status)}>{t.status}</Badge>
+                      <Badge tone={statusTone(t.status)}>{statusLabel(t.status)}</Badge>
                     </span>
                   </Td>
                   <Td>
@@ -215,7 +216,7 @@ export function OverviewPage() {
                     <Mono>{a.action}</Mono>
                   </Td>
                   <Td>
-                    <Badge tone={a.result === "success" ? "success" : "destructive"}>{a.result}</Badge>
+                    <Badge tone={a.result === "success" ? "success" : "destructive"}>{resultLabel(a.result)}</Badge>
                   </Td>
                   <Td className="text-xs text-muted-foreground">{fmtAgo(a.ts)}</Td>
                 </Tr>
@@ -253,6 +254,12 @@ function ResourceStrip({ serverId }: { serverId: string | undefined }) {
   const txBps = pickMetric(samples, "net.tx_bps");
   const cores = sys.data?.cpuCount;
 
+  // 24h history per card (the range endpoint strides to <= 288 points).
+  const cpuHist = useMetricRange(serverId, "cpu.usage_pct");
+  const memHist = useMetricRange(serverId, "mem.used_pct");
+  const diskHist = useMetricRange(serverId, "disk.used_pct");
+  const rxHist = useMetricRange(serverId, "net.rx_bps");
+
   if (!serverId) {
     return (
       <Card>
@@ -284,6 +291,10 @@ function ResourceStrip({ serverId }: { serverId: string | undefined }) {
                   : undefined
             }
           />
+          <div className="mt-3">
+            <Sparkline points={cpuHist.data ?? []} />
+            <p className="mt-1 text-[10px] text-muted-text">24 小时</p>
+          </div>
         </div>
       </Card>
 
@@ -303,6 +314,10 @@ function ResourceStrip({ serverId }: { serverId: string | undefined }) {
                 : undefined
             }
           />
+          <div className="mt-3">
+            <Sparkline points={memHist.data ?? []} />
+            <p className="mt-1 text-[10px] text-muted-text">24 小时</p>
+          </div>
         </div>
       </Card>
 
@@ -322,6 +337,10 @@ function ResourceStrip({ serverId }: { serverId: string | undefined }) {
                 : undefined
             }
           />
+          <div className="mt-3">
+            <Sparkline points={diskHist.data ?? []} />
+            <p className="mt-1 text-[10px] text-muted-text">24 小时</p>
+          </div>
         </div>
       </Card>
 
@@ -348,6 +367,10 @@ function ResourceStrip({ serverId }: { serverId: string | undefined }) {
                 ? "非回环接口合计；采样间隔即速率窗口。"
                 : `采样窗口 = agent 采集间隔`}
             </p>
+            <div className="mt-2">
+              <Sparkline points={rxHist.data ?? []} height={36} />
+              <p className="mt-1 text-[10px] text-muted-text">接收速率 · 24 小时</p>
+            </div>
           </div>
         </div>
       </Card>

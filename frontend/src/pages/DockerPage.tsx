@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Activity, Boxes, RefreshCw, Trash2 } from "lucide-react";
-import { fmtBytes, fmtEpoch, shortId } from "../lib/format";
+import { containerState, fmtBytes, fmtEpoch, shortId } from "../lib/format";
 import { errMessage } from "../lib/api";
 import {
   useDockerContainerLogs,
@@ -72,18 +72,18 @@ function DockerServerView({ serverId }: { serverId: string }) {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <DaemonStat
           icon={<Activity size={15} />}
-          label="Daemon"
+          label="守护进程"
           value={d ? (d.daemonUp ? "up" : "down") : info.isLoading ? "…" : "—"}
           tone={d?.daemonUp ? "success" : d ? "destructive" : undefined}
         />
-        <DaemonStat icon={<Boxes size={15} />} label="Version" value={d?.version ?? "—"} />
+        <DaemonStat icon={<Boxes size={15} />} label="版本" value={d?.version ?? "—"} />
         <DaemonStat
           icon={<Boxes size={15} />}
-          label="Containers"
+          label="容器"
           value={d ? `${d.containersRunning} / ${d.containersTotal}` : "—"}
           hint="running / total"
         />
-        <DaemonStat icon={<Boxes size={15} />} label="Images" value={d?.images ?? "—"} hint={`driver ${d?.driver ?? "—"}`} />
+        <DaemonStat icon={<Boxes size={15} />} label="镜像" value={d?.images ?? "—"} hint={`driver ${d?.driver ?? "—"}`} />
       </div>
 
       {info.isError && (
@@ -201,7 +201,7 @@ export function ContainerDetailPage() {
         {d && (
           <span className="flex items-center gap-2">
             <StatusDot status={d.state} />
-            <Badge tone={statusTone(d.state)}>{d.state}</Badge>
+            <Badge tone={statusTone(d.state)}>{containerState(d.state)}</Badge>
           </span>
         )}
         <span className="ml-auto flex items-center gap-2 text-xs text-muted-text">
@@ -242,15 +242,15 @@ export function ContainerDetailPage() {
               <div className="grid grid-cols-1 px-5 py-3 sm:grid-cols-2">
                 <KeyValue k="容器 ID" v={<Mono>{d.id}</Mono>} />
                 <KeyValue k="镜像" v={<Mono>{d.image}</Mono>} />
-                <KeyValue k="Image ID" v={<Mono>{d.imageId?.slice(0, 19) ?? "—"}</Mono>} />
-                <KeyValue k="Platform" v={d.platform || "—"} />
-                <KeyValue k="Created" v={fmtEpoch(d.created)} />
-                <KeyValue k="Started" v={d.startedAt && d.startedAt !== "0" ? fmtEpoch(d.startedAt) : "—"} />
-                <KeyValue k="Finished" v={d.finishedAt && d.finishedAt !== "0" ? fmtEpoch(d.finishedAt) : "—"} />
-                <KeyValue k="Exit Code" v={d.exitCode ?? "0"} />
-                <KeyValue k="Restart Policy" v={d.restartPolicy || "—"} />
-                <KeyValue k="Working Dir" v={<Mono>{d.workingDir || "—"}</Mono>} />
-                <KeyValue k="Ports" v={d.ports?.length ? d.ports.join(", ") : "—"} />
+                <KeyValue k="镜像 ID" v={<Mono>{d.imageId?.slice(0, 19) ?? "—"}</Mono>} />
+                <KeyValue k="平台" v={d.platform || "—"} />
+                <KeyValue k="创建时间" v={fmtEpoch(d.created)} />
+                <KeyValue k="启动时间" v={d.startedAt && d.startedAt !== "0" ? fmtEpoch(d.startedAt) : "—"} />
+                <KeyValue k="结束时间" v={d.finishedAt && d.finishedAt !== "0" ? fmtEpoch(d.finishedAt) : "—"} />
+                <KeyValue k="退出码" v={d.exitCode ?? "0"} />
+                <KeyValue k="重启策略" v={d.restartPolicy || "—"} />
+                <KeyValue k="工作目录" v={<Mono>{d.workingDir || "—"}</Mono>} />
+                <KeyValue k="端口" v={d.ports?.length ? d.ports.join(", ") : "—"} />
               </div>
             </Card>
 
@@ -276,7 +276,7 @@ export function ContainerDetailPage() {
                       }`}
                     />
                     <KeyValue k="内存 %" v={`${(stats.data.memPct ?? 0).toFixed(2)}%`} />
-                    <KeyValue k="PIDs" v={stats.data.pids ?? "0"} />
+                    <KeyValue k="进程数" v={stats.data.pids ?? "0"} />
                   </>
                 ) : stats.isLoading ? (
                   <p className="py-3 text-sm text-muted-foreground">读取中…</p>

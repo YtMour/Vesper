@@ -43,7 +43,7 @@ export function SettingsPage() {
               }
             />
             <KeyValue k="用户名" v={<Mono>{me?.name}</Mono>} />
-            <KeyValue k="User ID" v={<Mono>{me?.id}</Mono>} />
+            <KeyValue k="用户 ID" v={<Mono>{me?.id}</Mono>} />
             <KeyValue k="权限数" v={String(me?.permissions.length ?? 0)} />
           </div>
         </Card>
@@ -62,7 +62,7 @@ export function SettingsPage() {
               }
             />
             <KeyValue k="会话" v="服务端 session cookie（HttpOnly · SameSite=Lax · 24h）" />
-            <KeyValue k="CSRF" v={<Mono>X-Vesper-CSRF（双提交）</Mono>} />
+            <KeyValue k="CSRF 令牌" v={<Mono>X-Vesper-CSRF（双提交）</Mono>} />
           </div>
         </Card>
 

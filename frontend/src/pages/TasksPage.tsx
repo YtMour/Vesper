@@ -2,7 +2,13 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Play, RefreshCw } from "lucide-react";
 import { errMessage } from "../lib/api";
-import { fmtAgo, fmtTime, shortId, taskActive } from "../lib/format";
+import {
+  fmtAgo,
+  fmtTime,
+  shortId,
+  statusLabel,
+  taskActive,
+} from "../lib/format";
 import { useCancelTask, useCreateTask, useLocalServer, useServers, useTask, useTasks } from "../lib/hooks";
 import { useAuth } from "../stores/auth";
 import { useUi } from "../stores/ui";
@@ -145,7 +151,7 @@ export function TaskDetailPage() {
         {t && (
           <span className="flex items-center gap-2">
             <StatusDot status={t.status} />
-            <Badge tone={statusTone(t.status)}>{t.status}</Badge>
+            <Badge tone={statusTone(t.status)}>{statusLabel(t.status)}</Badge>
           </span>
         )}
         <div className="ml-auto flex items-center gap-2">
@@ -171,14 +177,14 @@ export function TaskDetailPage() {
           <Card>
             <CardHeader title="任务信息" />
             <div className="px-5 py-3">
-              <KeyValue k="Task ID" v={<Mono>{t.id}</Mono>} />
+              <KeyValue k="任务 ID" v={<Mono>{t.id}</Mono>} />
               <KeyValue k="Op" v={<Mono>{t.op}</Mono>} />
-              <KeyValue k="Type" v={t.type} />
+              <KeyValue k="类型" v={t.type} />
               <KeyValue k="服务器" v={serverName} />
-              <KeyValue k="风险" v={<Badge tone={t.risk === "destructive" ? "destructive" : t.risk === "write" ? "warning" : "muted"}>{t.risk || "—"}</Badge>} />
+              <KeyValue k="风险" v={<Badge tone={t.risk === "destructive" ? "destructive" : t.risk === "write" ? "warning" : "muted"}>{t.risk === "destructive" ? "破坏性" : t.risk === "write" ? "写入" : "只读"}</Badge>} />
               <KeyValue k="执行者" v={t.run_as} />
               <KeyValue k="创建者" v={t.created_by} />
-              <KeyValue k="Correlation" v={<Mono>{t.correlation_id || "—"}</Mono>} />
+              <KeyValue k="关联 ID" v={<Mono>{t.correlation_id || "—"}</Mono>} />
               <KeyValue k="幂等键" v={<Mono>{t.idempotency_key}</Mono>} />
             </div>
           </Card>
@@ -205,8 +211,8 @@ export function TaskDetailPage() {
             <Card className="lg:col-span-2 border-destructive/30">
               <CardHeader title="错误" />
               <div className="px-5 py-3">
-                <KeyValue k="Error Code" v={<Mono className="text-destructive">{t.error_code}</Mono>} />
-                <KeyValue k="Message" v={<Mono className="break-all text-secondary-foreground">{t.error_message}</Mono>} />
+                <KeyValue k="错误码" v={<Mono className="text-destructive">{t.error_code}</Mono>} />
+                <KeyValue k="消息" v={<Mono className="break-all text-secondary-foreground">{t.error_message}</Mono>} />
               </div>
             </Card>
           )}

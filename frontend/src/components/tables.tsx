@@ -10,6 +10,7 @@ import {
   Square,
 } from "lucide-react";
 import { errMessage } from "../lib/api";
+import { containerState, resultLabel, statusLabel } from "../lib/format";
 import { fmtAgo, fmtBytes, fmtTimeShort, shortId, taskActive } from "../lib/format";
 import {
   useCancelTask,
@@ -128,7 +129,7 @@ export function ContainerTable({
                 <Td>
                   <span className="flex items-center gap-2">
                     <StatusDot status={c.state} />
-                    <span className="text-xs text-secondary-text">{c.state}</span>
+                    <span className="text-xs text-secondary-text">{containerState(c.state)}</span>
                   </span>
                 </Td>
                 <Td>
@@ -282,14 +283,14 @@ export function TaskTable({
               <Td>
                 <span className="flex items-center gap-2">
                   <StatusDot status={t.status} />
-                  <Badge tone={statusTone(t.status)}>{t.status}</Badge>
+                  <Badge tone={statusTone(t.status)}>{statusLabel(t.status)}</Badge>
                 </span>
               </Td>
               <Td>
                 <Mono>{t.op}</Mono>
                 {t.risk && t.risk !== "read" && (
                   <Badge tone={t.risk === "destructive" ? "destructive" : "warning"} className="ml-2">
-                    {t.risk}
+                    {t.risk === "destructive" ? "破坏性" : "写入"}
                   </Badge>
                 )}
               </Td>
@@ -387,8 +388,8 @@ export function AuditTable({
           <Tr className="border-b border-border">
             <Th> </Th>
             <Th>时间</Th>
-            <Th>Actor</Th>
-            <Th>Action</Th>
+            <Th>操作者</Th>
+            <Th>动作</Th>
             <Th>来源</Th>
             <Th>服务器</Th>
             <Th>结果</Th>
@@ -452,7 +453,7 @@ function AuditRow({
           <span className="flex items-center gap-2">
             <StatusDot status={a.result} />
             <Badge tone={a.result === "success" ? "success" : a.result === "denied" ? "warning" : "destructive"}>
-              {a.result}
+              {resultLabel(a.result)}
             </Badge>
           </span>
         </Td>

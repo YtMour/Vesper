@@ -76,3 +76,53 @@ export function fmtAgo(iso: string | null | undefined): string {
 export function taskActive(status: string): boolean {
   return ["pending", "dispatched", "running"].includes(status);
 }
+
+/** Status vocabulary in Chinese (backend keeps wire strings; display maps).
+ *  Task/agent/server status + container state share the task map for
+ *  online/offline — a container never emits those words, no collision. */
+const STATUS_LABELS: Record<string, string> = {
+  succeeded: "成功",
+  failed: "失败",
+  running: "运行中",
+  pending: "待处理",
+  dispatched: "已派发",
+  expired: "已过期",
+  cancelled: "已取消",
+  rejected: "已拒绝",
+  accepted: "已受理",
+  online: "在线",
+  offline: "离线",
+  degraded: "降级",
+  unknown: "未知",
+};
+
+const CONTAINER_STATES: Record<string, string> = {
+  running: "运行中",
+  exited: "已退出",
+  stopped: "已停止",
+  created: "已创建",
+  paused: "已暂停",
+  restarting: "重启中",
+  removing: "移除中",
+  dead: "已终止",
+};
+
+/** Display label for a task/agent/server status; unknown words pass through. */
+export function statusLabel(s: string | null | undefined): string {
+  if (!s) return "—";
+  return STATUS_LABELS[s] ?? s;
+}
+
+/** Display label for a docker container state. */
+export function containerState(s: string | null | undefined): string {
+  if (!s) return "—";
+  return CONTAINER_STATES[s] ?? s;
+}
+
+/** 审计结果：success / failure / denied → 中文. */
+export function resultLabel(s: string | null | undefined): string {
+  if (s === "success") return "成功";
+  if (s === "denied") return "拒绝";
+  if (s === "failure" || s === "failed" || s === "error") return "失败";
+  return s || "—";
+}

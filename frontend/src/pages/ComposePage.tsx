@@ -355,7 +355,7 @@ function ComposeProjectDetail({ serverId, project }: { serverId: string; project
                   <Th className="w-44">Service</Th>
                   <Th className="w-48">Image</Th>
                   <Th className="w-24">State</Th>
-                  <Th>Ports</Th>
+                  <Th>端口</Th>
                   <Th className="w-40">Container</Th>
                 </tr>
               </thead>

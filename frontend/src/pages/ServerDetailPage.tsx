@@ -2,7 +2,14 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { errMessage } from "../lib/api";
-import { fmtAgo, fmtBytes, fmtEpoch, fmtTime, shortId } from "../lib/format";
+import {
+  fmtAgo,
+  fmtBytes,
+  fmtEpoch,
+  fmtTime,
+  shortId,
+  statusLabel,
+} from "../lib/format";
 import { pickMetric, useAudit, useDockerContainers, useMetrics, useServer, useServers, useTasks } from "../lib/hooks";
 import type { Agent, Server } from "../lib/types";
 import { useAuth } from "../stores/auth";
@@ -56,7 +63,7 @@ export function ServerDetailPage() {
         <h1 className="text-lg font-semibold">{srv?.name ?? "…"}</h1>
         {srv && (
           <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <StatusDot status={srv.status} /> {srv.status}
+            <StatusDot status={srv.status} /> {statusLabel(srv.status)}
           </span>
         )}
         <Mono className="ml-auto">{id && shortId(id)}</Mono>
@@ -64,11 +71,11 @@ export function ServerDetailPage() {
 
       <Tabs
         tabs={[
-          { id: "overview", label: "Overview" },
+          { id: "overview", label: "概览" },
           { id: "docker", label: "Docker" },
-          { id: "tasks", label: "Tasks" },
-          { id: "audit", label: "Audit" },
-          { id: "system", label: "System" },
+          { id: "tasks", label: "任务" },
+          { id: "audit", label: "审计" },
+          { id: "system", label: "系统" },
         ]}
         value={tab}
         onChange={(t) => setParams(t === "overview" ? {} : { tab: t })}
@@ -108,7 +115,7 @@ function OverviewTab({ srv, agents, serverId }: { srv: Server; agents: Agent[]; 
       <Card>
         <CardHeader title="系统信息" />
         <div className="px-5 py-3">
-          <KeyValue k="OS" v={srv.os_pretty || "—"} />
+          <KeyValue k="系统" v={srv.os_pretty || "—"} />
           <KeyValue k="内核" v={<Mono>{srv.kernel || "—"}</Mono>} />
           <KeyValue k="架构" v={srv.arch || "—"} />
           <KeyValue k="CPU 核数" v={srv.cpu_cores ? String(srv.cpu_cores) : "—"} />
@@ -130,7 +137,7 @@ function OverviewTab({ srv, agents, serverId }: { srv: Server; agents: Agent[]; 
                   v={
                     <span className="flex items-center gap-2">
                       <StatusDot status={a.status} />
-                      <Badge tone={statusTone(a.status)}>{a.status}</Badge>
+                      <Badge tone={statusTone(a.status)}>{statusLabel(a.status)}</Badge>
                     </span>
                   }
                 />
@@ -139,7 +146,7 @@ function OverviewTab({ srv, agents, serverId }: { srv: Server; agents: Agent[]; 
                 <KeyValue k="协议版本" v={String(a.protocol_version)} />
                 <KeyValue k="启动时间" v={fmtTime(a.started_at)} />
                 <KeyValue k="最后心跳" v={`${fmtTime(a.last_heartbeat_at)}（${fmtAgo(a.last_heartbeat_at)}）`} />
-                <KeyValue k="Journal Seq" v={String(a.journal_seq_last)} />
+                <KeyValue k="日志序号" v={String(a.journal_seq_last)} />
               </div>
             ))
           ) : (
@@ -223,7 +230,7 @@ function SystemTab({ srv, agents, serverId }: { srv: Server; agents: Agent[]; se
         <CardHeader title="服务器记录" />
         <div className="px-5 py-3">
           <KeyValue k="ID" v={<Mono>{srv.id}</Mono>} />
-          <KeyValue k="状态" v={<Badge tone={statusTone(srv.status)}>{srv.status}</Badge>} />
+          <KeyValue k="状态" v={<Badge tone={statusTone(srv.status)}>{statusLabel(srv.status)}</Badge>} />
           <KeyValue k="描述" v={srv.description || "—"} />
           <KeyValue k="最后在线" v={fmtTime(srv.last_seen_at)} />
           <KeyValue k="创建者" v={srv.created_by} />
@@ -238,8 +245,8 @@ function SystemTab({ srv, agents, serverId }: { srv: Server; agents: Agent[]; se
             <>
               <KeyValue k="Agent ID" v={<Mono>{agent.id}</Mono>} />
               <KeyValue k="证书 ID" v={agent.current_cert_id ? <Mono>{shortId(agent.current_cert_id)}</Mono> : "—"} />
-              <KeyValue k="Enrollment" v={agent.enrollment_id ? <Mono>{shortId(agent.enrollment_id)}</Mono> : "—"} />
-              <KeyValue k="Capabilities" v={fmtCapabilities(agent.capabilities)} />
+              <KeyValue k="注册" v={agent.enrollment_id ? <Mono>{shortId(agent.enrollment_id)}</Mono> : "—"} />
+              <KeyValue k="能力" v={fmtCapabilities(agent.capabilities)} />
               <KeyValue k="系统启动（容器 created）" v={srv.created_at ? fmtEpoch(String(new Date(srv.created_at).getTime() / 1000)) : "—"} />
             </>
           ) : (

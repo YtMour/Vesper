@@ -441,6 +441,47 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		c.JSON(http.StatusOK, gin.H{"items": rows})
 	})
 
+	// ADR-0006 P1 keeps 48h of samples; the home resource strip draws a
+	// 24h sparkline per metric through this range endpoint. Stride
+	// downsampling to <= 288 points — a sparkline never needs more.
+	api.GET("/servers/:id/metrics/range", authsvc.Require(authsvc.PermMetricsRead), func(c *gin.Context) {
+		metric := c.Query("metric")
+		if metric == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "metric required"})
+			return
+		}
+		hours := 24
+		if h, err := strconv.Atoi(c.DefaultQuery("hours", "24")); err == nil && h > 0 {
+			hours = h
+		}
+		if hours > 48 {
+			hours = 48 // retention ceiling
+		}
+		type point struct {
+			TS    int64   `json:"ts"`
+			Value float64 `json:"value"`
+		}
+		var pts []point
+		q := `SELECT ts, value FROM metric_samples WHERE server_id = ? AND metric = ? AND ts >= ?`
+		args := []any{c.Param("id"), metric, time.Now().Add(-time.Duration(hours) * time.Hour).UnixMilli()}
+		if inc := c.Query("labelsIncludes"); inc != "" {
+			q += ` AND labels LIKE ?`
+			args = append(args, "%"+inc+"%")
+		}
+		q += ` ORDER BY ts ASC`
+		s.db.Raw(q, args...).Scan(&pts)
+		const maxPoints = 288
+		if len(pts) > maxPoints {
+			stride := (len(pts) + maxPoints - 1) / maxPoints
+			thinned := pts[:0:maxPoints]
+			for i := 0; i < len(pts); i += stride {
+				thinned = append(thinned, pts[i])
+			}
+			pts = thinned
+		}
+		c.JSON(http.StatusOK, gin.H{"metric": metric, "points": pts})
+	})
+
 	// ---- Docker REST (M2.1) -------------------------------------------------
 	// Browser → Central → Task Engine → gRPC → Agent → rootd → Docker SDK.
 	// Every route is a task wrapper: it creates a typed docker op scoped to

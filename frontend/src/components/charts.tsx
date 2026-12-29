@@ -126,3 +126,55 @@ export function Meter({
     </div>
   );
 }
+// ---- Sparkline (home resource strip, 1Panel status-card parity) ----------------
+// Pure SVG, no chart library: values normalised into a 100×30 viewBox,
+// preserveAspectRatio="none" so it stretches to the card width. Area fill
+// at 12% opacity under a 1.5px stroke; currentColor inherits the card tone.
+
+export function Sparkline({
+  points,
+  height = 44,
+  className = "",
+}: {
+  points: { ts: number; value: number }[];
+  height?: number;
+  className?: string;
+}) {
+  if (points.length < 2) {
+    return (
+      <div
+        className={`flex items-center justify-center rounded-md bg-muted/40 text-[11px] text-muted-text ${className}`}
+        style={{ height }}
+      >
+        采样积累中…
+      </div>
+    );
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (const p of points) {
+    if (p.value < min) min = p.value;
+    if (p.value > max) max = p.value;
+  }
+  const span = max - min || 1;
+  const n = points.length;
+  const xy = points.map((p, i) => {
+    const x = (i / (n - 1)) * 100;
+    const y = 28 - ((p.value - min) / span) * 26; // 2px padding top/bottom
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  });
+  const line = xy.join(" ");
+  const area = `0,30 ${line} 100,30`;
+  return (
+    <svg
+      viewBox="0 0 100 30"
+      preserveAspectRatio="none"
+      className={`w-full text-primary ${className}`}
+      style={{ height }}
+      aria-hidden
+    >
+      <polygon points={area} fill="currentColor" opacity={0.1} />
+      <polyline points={line} fill="none" stroke="currentColor" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}

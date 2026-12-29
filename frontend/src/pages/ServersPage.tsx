@@ -3,7 +3,12 @@ import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Search } from "lucide-react";
 import { api, errMessage } from "../lib/api";
-import { fmtAgo, fmtBytes, shortId } from "../lib/format";
+import {
+  fmtAgo,
+  fmtBytes,
+  shortId,
+  statusLabel,
+} from "../lib/format";
 import { pickMetric, useAgents, useMintEnrollment, useMetrics, useServers } from "../lib/hooks";
 import type { Enrollment, Server } from "../lib/types";
 import { useAuth } from "../stores/auth";
@@ -201,7 +206,7 @@ function ServerRow({
       <Td>
         <span className="flex items-center gap-2">
           <StatusDot status={s.status} />
-          <Badge tone={statusTone(s.status)}>{s.status}</Badge>
+          <Badge tone={statusTone(s.status)}>{statusLabel(s.status)}</Badge>
         </span>
       </Td>
       <Td>
