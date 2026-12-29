@@ -41,6 +41,17 @@ const (
 	// restart. Viewer keeps read-only visibility into containers.
 	PermDockerRead  = "docker:read"
 	PermDockerAdmin = "docker:admin"
+	// Docker privileged gate (M2.2 security review): container create
+	// privileged fields AND compose privileged sections (build / privileged /
+	// pid:host / network_mode:host / cap_add / devices / sensitive bind
+	// sources). Resolved central-side into the op's allow_privileged flag;
+	// rootd enforces (validate: warning, write: reject).
+	PermDockerPrivileged = "docker:privileged"
+	// Compose (M2.2): read gates the whole group (list/status/logs/file/
+	// versions/validate); admin narrows to registry + actions (register/
+	// up/down/restart/pull/file.write/rollback).
+	PermComposeRead  = "compose:read"
+	PermComposeAdmin = "compose:admin"
 )
 
 // BuiltinRole is one built-in role's permission set. The union rule: a user
@@ -65,7 +76,8 @@ var BuiltinRoles = []BuiltinRole{
 			PermEventsRead, PermUsersRead, PermUsersManage,
 			PermRolesRead, PermRolesManage, PermSettingsRead, PermSettingsManage,
 			PermTerminalExec,
-			PermDockerRead, PermDockerAdmin,
+			PermDockerRead, PermDockerAdmin, PermDockerPrivileged,
+			PermComposeRead, PermComposeAdmin,
 		},
 	},
 	{
@@ -87,6 +99,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermTasksRead, PermTasksCreate, PermTasksCancel,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
 			PermDockerRead, PermDockerAdmin,
+			PermComposeRead, PermComposeAdmin,
 		},
 	},
 	{
@@ -94,7 +107,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermAgentsRead, PermTasksRead,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
-			PermDockerRead,
+			PermDockerRead, PermComposeRead,
 		},
 	},
 }

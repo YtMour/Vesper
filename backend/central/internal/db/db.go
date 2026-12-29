@@ -57,6 +57,8 @@ func Migrate(d *gorm.DB) error {
 		&Task{}, &TaskLog{}, &Schedule{}, &TerminalLease{}, &TerminalSession{},
 		// Metrics (§6) — P1 raw only; rollups are P2+.
 		&MetricSample{},
+		// Compose registry + file versions (M2.2, PHASE2_DOCKER_DESIGN A.9).
+		&ComposeProject{}, &ComposeFileVersion{},
 		// Audit & settings (§7).
 		&AuditLog{}, &Setting{},
 	}

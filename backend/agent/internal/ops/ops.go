@@ -62,6 +62,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	// only to satisfy the registry's root-op shape. Rootd re-validates the
 	// target independently (SECURITY_DESIGN §2).
 	registerDockerOps(r)
+	registerComposeOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -200,4 +201,32 @@ func registerDockerOps(r *opregistry.Registry) {
 	decl("docker.container.stop", "write", "docker", &vespercv1.ContainerStopRequest{}, &vespercv1.ContainerActionResult{})
 	decl("docker.container.restart", "write", "docker", &vespercv1.ContainerRestartRequest{}, &vespercv1.ContainerActionResult{})
 	decl("docker.container.stats", "read", "", &vespercv1.ContainerStatsRequest{}, &vespercv1.ContainerStatsResponse{})
+}
+
+// registerComposeOps mirrors the nine M2.2 compose ops into the agent op
+// registry (the tenth, compose.file.read, is a Central DB read and never
+// reaches the agent). Same discipline as docker: privilege root — the
+// executor routes every one through rootd, where the compose CLI runs via
+// the execx argv lane. Mutations take the coarse "compose" lock (same
+// P1 semantics as the docker lock: two compose mutations serialize,
+// per-project locking is future work); reads need no lock.
+func registerComposeOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("compose op routed to rootd")
+			},
+		})
+	}
+	decl("compose.project.list", "read", "", &vespercv1.ComposeProjectListRequest{}, &vespercv1.ComposeProjectListResponse{})
+	decl("compose.project.status", "read", "", &vespercv1.ComposeProjectStatusRequest{}, &vespercv1.ComposeProjectStatusResponse{})
+	decl("compose.project.up", "destructive", "compose", &vespercv1.ComposeProjectUpRequest{}, &vespercv1.ComposeActionResult{})
+	decl("compose.project.down", "destructive", "compose", &vespercv1.ComposeProjectDownRequest{}, &vespercv1.ComposeActionResult{})
+	decl("compose.project.restart", "write", "compose", &vespercv1.ComposeProjectRestartRequest{}, &vespercv1.ComposeActionResult{})
+	decl("compose.project.pull", "write", "compose", &vespercv1.ComposeProjectPullRequest{}, &vespercv1.ComposeActionResult{})
+	decl("compose.project.logs", "read", "", &vespercv1.ComposeProjectLogsRequest{}, &vespercv1.ComposeProjectLogsResponse{})
+	decl("compose.file.write", "destructive", "compose", &vespercv1.ComposeFileWriteRequest{}, &vespercv1.ComposeFileWriteResponse{})
+	decl("compose.file.validate", "read", "", &vespercv1.ComposeFileValidateRequest{}, &vespercv1.ComposeFileValidateResponse{})
 }

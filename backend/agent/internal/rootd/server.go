@@ -232,7 +232,7 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 	// Peer whitelist (kernel identity, never wire).
 	if len(s.AllowedUIDs) > 0 && !s.uidAllowed(peerUID) {
 		s.auditAppend(&vespercv1.RootdAuditRecord{
-			Op: req.GetOp(), PeerUid: peerUID, ParamsRedacted: redact(req.GetParams()),
+			Op: req.GetOp(), PeerUid: peerUID, ParamsRedacted: redactOp(req.GetOp(), req.GetParams()),
 			Result: "failed", Error: "peer_uid_denied:" + peerUID, DurationMs: ms(start),
 		})
 		return &vespercv1.PrivilegedResponse{
@@ -296,7 +296,7 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 			}
 			if !ok {
 				s.auditAppend(&vespercv1.RootdAuditRecord{
-					Op: req.GetOp(), PeerUid: peerUID, ParamsRedacted: redact(req.GetParams()),
+					Op: req.GetOp(), PeerUid: peerUID, ParamsRedacted: redactOp(req.GetOp(), req.GetParams()),
 					Result: "failed", Error: "audit-capacity-exhausted:admission", DurationMs: ms(start),
 				})
 				s.writeFailures++
@@ -313,7 +313,7 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 		opID = newOpID()
 		_, err := s.audit.AppendSync(&vespercv1.RootdAuditRecord{
 			Op: req.GetOp(), PeerUid: peerUID, OpId: opID, Kind: "intent",
-			ParamsRedacted: redact(req.GetParams()), Result: "intent",
+			ParamsRedacted: redactOp(req.GetOp(), req.GetParams()), Result: "intent",
 			SessionId: req.GetSessionId(),
 		})
 		if err != nil {
@@ -360,7 +360,7 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 	rec := &vespercv1.RootdAuditRecord{
 		Op: req.GetOp(), PeerUid: peerUID, OpId: opID,
 		Result: "result", Error: resp.Error, DurationMs: resp.DurationMs,
-		ParamsRedacted: redact(req.GetParams()), SessionId: req.GetSessionId(),
+		ParamsRedacted: redactOp(req.GetOp(), req.GetParams()), SessionId: req.GetSessionId(),
 	}
 	if intentPersisted {
 		rec.Kind = "result"
@@ -519,6 +519,36 @@ func redact(params []byte) string {
 		return string(params[:512]) + "..."
 	}
 	return string(params)
+}
+
+// redactOp masks op-family payloads that ride a BODY, not just a ref
+// (M2.2 B.6): compose.file.write / compose.file.validate carry the full
+// YAML — the audit trail keeps the size marker, the body lives in the
+// Central version table only. Other ops fall through to the raw rule.
+func redactOp(op string, params []byte) string {
+	switch op {
+	case "compose.file.write":
+		var m vespercv1.ComposeFileWriteRequest
+		if err := proto.Unmarshal(params, &m); err == nil {
+			m.Content = maskContent(m.Content)
+			if b, err := proto.Marshal(&m); err == nil {
+				return redact(b)
+			}
+		}
+	case "compose.file.validate":
+		var m vespercv1.ComposeFileValidateRequest
+		if err := proto.Unmarshal(params, &m); err == nil {
+			m.Content = maskContent(m.Content)
+			if b, err := proto.Marshal(&m); err == nil {
+				return redact(b)
+			}
+		}
+	}
+	return redact(params)
+}
+
+func maskContent(s string) string {
+	return fmt.Sprintf("<redacted %d bytes>", len(s))
 }
 
 func ms(start time.Time) int64 { return time.Since(start).Milliseconds() }

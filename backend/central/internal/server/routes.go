@@ -487,6 +487,11 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		})
 	}
 
+	// ---- Compose REST (M2.2) ----------------------------------------------
+	// Same task-wrapper discipline as docker, plus the DB registry layer
+	// (compose_projects + compose_file_versions). See compose.go.
+	registerComposeRoutes(s, api, tasks, auth)
+
 	// SSE event stream.
 	if bus != nil {
 		api.GET("/events", authsvc.Require(authsvc.PermEventsRead), func(c *gin.Context) {

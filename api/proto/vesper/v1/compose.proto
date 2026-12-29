@@ -1,0 +1,195 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Docker Compose typed-op contracts (M2.2, PHASE2_DOCKER_DESIGN Part B).
+//
+// Ten ops, all privilege: root. Execution is `docker compose` CLI v2 through
+// the execx argv lane (B.1: argv-only, no shell, no compose-go parsing) —
+// rootd holds the process, the low-privilege agent forwards frames exactly
+// like the M2.1 docker family. compose.file.read is the tenth op but the
+// ONLY one that does not ride the task pipeline: the version table lives in
+// Central PG and REST serves it with a DB-direct read (B.2/B.5).
+//
+//   compose.project.list     — live discovery: SDK label filter on
+//                              com.docker.compose.project (Central merges the
+//                              registry rows; unmanaged projects surface here)
+//   compose.project.status   — `compose ps --format json --all` parsed
+//   compose.project.up       — `up -d`            (destructive, intent-first)
+//   compose.project.down     — bare `down`        (destructive; NO
+//                              --remove-orphans — it would kill same-label
+//                              containers outside the registry, B.2 marker)
+//   compose.project.restart  — `restart`          (destructive)
+//   compose.project.pull     — `pull`             (destructive, 600s default)
+//   compose.project.logs     — `logs --no-color --tail N` (bounded 256KB)
+//   compose.file.write       — validate → safepath jail write (atomic),
+//                              audit carries content_sha256, never the body
+//                              (B.6/B.7: secrets live in the version table)
+//   compose.file.validate    — YAML + structure + privilege scan; rootd is
+//                              the authority (preview mode: privileged fields
+//                              are warnings; write mode re-runs enforced)
+//
+// Every project op carries working_dir + file_name resolved by Central from
+// the compose_projects registry row; rootd re-validates shape (absolute
+// cleaned working_dir, jail-contained file name, project name charset) —
+// rootd never trusts the frame alone.
+//
+// Error codes (PrivilegedResponse.error_code): validation_failed,
+// project_not_found, compose_timeout, compose_error.
+// ---------------------------------------------------------------------------
+
+// ---- compose.project.list ---------------------------------------------------
+
+// ComposeProjectRow is one live-discovered compose project (daemon facts).
+message ComposeProjectRow {
+  string name = 1;              // project label value
+  int64 containers_total = 2;
+  int64 containers_running = 3;
+  string working_dir = 4;       // com.docker.compose.project.working_dir label ("" when absent)
+  string config_files = 5;      // com.docker.compose.project.config_files label ("" when absent)
+}
+
+// ComposeProjectListRequest carries no parameters (whole-daemon scan).
+message ComposeProjectListRequest {}
+
+// ComposeProjectListResponse carries the live-discovered projects.
+message ComposeProjectListResponse {
+  repeated ComposeProjectRow projects = 1;
+}
+
+// ---- compose.project.status -------------------------------------------------
+
+// ComposeServiceStatus is one service row of `compose ps` (normalized).
+message ComposeServiceStatus {
+  string service = 1;
+  string container_id = 2;      // short id (12 hex)
+  string name = 3;              // container name
+  string image = 4;
+  string state = 5;             // running|exited|created|paused|restarting|removing|dead
+  string status = 6;            // human status ("Up 3 hours", "Exited (0) ...")
+  string ports = 7;             // display form ("0.0.0.0:80->80/tcp, ...")
+}
+
+// ComposeProjectStatusRequest asks for one project's service states.
+message ComposeProjectStatusRequest {
+  string project = 1;
+  string working_dir = 2;       // registry-resolved jail root
+  string file_name = 3;         // registry-resolved file (jail-relative or absolute)
+}
+
+// ComposeProjectStatusResponse carries the parsed ps rows.
+message ComposeProjectStatusResponse {
+  string project = 1;
+  repeated ComposeServiceStatus services = 2;
+}
+
+// ---- project actions ----------------------------------------------------------
+
+// ComposeProjectUpRequest runs `up -d`.
+message ComposeProjectUpRequest {
+  string project = 1;
+  string working_dir = 2;
+  string file_name = 3;
+  int64 timeout = 4;            // seconds; 0 = default 120 (max 3600)
+}
+
+// ComposeProjectDownRequest runs bare `down` (B.2: no --remove-orphans).
+message ComposeProjectDownRequest {
+  string project = 1;
+  string working_dir = 2;
+  string file_name = 3;
+  int64 timeout = 4;            // seconds; 0 = default 120 (max 3600)
+}
+
+// ComposeProjectRestartRequest runs `restart` (no arguments).
+message ComposeProjectRestartRequest {
+  string project = 1;
+  string working_dir = 2;
+  string file_name = 3;
+}
+
+// ComposeProjectPullRequest runs `pull`.
+message ComposeProjectPullRequest {
+  string project = 1;
+  string working_dir = 2;
+  string file_name = 3;
+  int64 timeout = 4;            // seconds; 0 = default 600 (max 7200)
+}
+
+// ComposeActionResult is the shared action reply. output is stdout+stderr
+// merged, bounded at 256KB (head kept, "[truncated]" marker on overflow).
+message ComposeActionResult {
+  string project = 1;
+  string action = 2;            // up|down|restart|pull
+  int64 exit_code = 3;
+  string output = 4;
+  bool truncated = 5;
+}
+
+// ---- compose.project.logs ------------------------------------------------------
+
+// ComposeProjectLogsRequest fetches bounded project logs.
+message ComposeProjectLogsRequest {
+  string project = 1;
+  string working_dir = 2;
+  string file_name = 3;
+  int64 tail = 4;               // lines; 0 = default 200 (max 5000)
+}
+
+// ComposeProjectLogsResponse carries the log text (256KB bound).
+message ComposeProjectLogsResponse {
+  string project = 1;
+  string logs = 2;
+  bool truncated = 3;
+  int64 bytes = 4;              // bytes returned (post-truncation)
+}
+
+// ---- compose.file.write ----------------------------------------------------------
+
+// ComposeFileWriteRequest writes one project compose file. content travels
+// through the task pipeline (DispatchTask params Any) — rootd audits the
+// sha256 + size + path, never the body (B.6). Central inserts the version
+// row AFTER the op succeeds (version table = deploy history).
+message ComposeFileWriteRequest {
+  string project = 1;
+  string working_dir = 2;
+  string file_name = 3;
+  string content = 4;
+  bool allow_privileged = 5;    // Central resolved docker:privileged for the principal
+}
+
+// ComposeFileWriteResponse reports the write outcome.
+message ComposeFileWriteResponse {
+  string project = 1;
+  string path = 2;              // resolved absolute path (post-jail)
+  int64 bytes = 3;
+  string content_sha256 = 4;    // lowercase hex — the audit/registry anchor
+}
+
+// ---- compose.file.validate --------------------------------------------------------
+
+// ComposeValidateIssue is one structured validator finding.
+message ComposeValidateIssue {
+  string severity = 1;          // error|warning
+  string path = 2;              // dotted location, e.g. "services.web.volumes[0]"
+  int64 line = 3;               // 1-based YAML line; 0 when not resolvable
+  string message = 4;
+}
+
+// ComposeFileValidateRequest validates content (preview when the caller is
+// the REST preview route; enforce mode is internal to compose.file.write).
+message ComposeFileValidateRequest {
+  string working_dir = 1;       // jail root for env_file / relative path checks
+  string file_name = 2;         // optional context (jail-relative file being written)
+  string content = 3;
+  bool allow_privileged = 4;    // false => privileged fields demote to warning (preview)
+}
+
+// ComposeFileValidateResponse carries the verdict; valid = zero error issues.
+message ComposeFileValidateResponse {
+  bool valid = 1;
+  repeated ComposeValidateIssue issues = 2;
+}

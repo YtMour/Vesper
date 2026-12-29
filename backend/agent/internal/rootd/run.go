@@ -3,7 +3,6 @@ package rootd
 import (
 	"context"
 	"errors"
-	"github.com/vesper/vesper/backend/agent/internal/dockerops"
 	"log/slog"
 	"net"
 	"os"
@@ -12,6 +11,8 @@ import (
 	"google.golang.org/grpc"
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
+	"github.com/vesper/vesper/backend/agent/internal/composeops"
+	"github.com/vesper/vesper/backend/agent/internal/dockerops"
 )
 
 // RunConfig configures the helper process.
@@ -80,6 +81,13 @@ func Run(ctx context.Context, cfg RunConfig) error {
 		return err
 	}
 	if err := RegisterDockerOps(reg, dockerBackend); err != nil {
+		return err
+	}
+	// Compose op family (M2.2): docker compose CLI v2 through the execx
+	// argv lane + SDK label-filtered live discovery. Same lazy-socket
+	// discipline as the docker family.
+	composeBackend := composeops.NewExecBackend(dockerSock)
+	if err := RegisterComposeOps(reg, composeBackend); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

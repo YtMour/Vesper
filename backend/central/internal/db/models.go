@@ -344,3 +344,40 @@ type Setting struct {
 	UpdatedAt time.Time      `json:"updated_at"`
 	UpdatedBy string         `gorm:"size:64" json:"updated_by"`
 }
+
+// ComposeProject is the compose registry row (M2.2, PHASE2_DOCKER_DESIGN
+// A.9/B.3): one纳管 project per server. Containers/images stay daemon-side
+// (Docker Engine is the only source of truth); this table is the registry
+// half of the merged project list — working_dir is the rootd jail root and
+// file_name the compose file inside it.
+type ComposeProject struct {
+	ID             string     `gorm:"primaryKey;type:uuid" json:"id"`
+	ServerID       string     `gorm:"type:uuid;uniqueIndex:ux_compose_projects_server_name" json:"server_id"`
+	Name           string     `gorm:"size:63;uniqueIndex:ux_compose_projects_server_name" json:"name"`
+	WorkingDir     string     `gorm:"size:512" json:"working_dir"`
+	FileName       string     `gorm:"size:256;default:docker-compose.yml" json:"file_name"`
+	Status         string     `gorm:"size:16;default:registered" json:"status"` // registered|up|down|unknown
+	LastVersion    int        `gorm:"default:0" json:"last_version"`
+	LastDeployedAt *time.Time `json:"last_deployed_at"`
+	LastDeployedBy string     `gorm:"size:64" json:"last_deployed_by"`
+	CreatedBy      string     `gorm:"size:64" json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+// ComposeFileVersion is one deployment's file content (rollback anchor,
+// B.7): monotonic per project, rollback is itself a version (note
+// "rollback: vN"). Full YAML lives HERE — the rootd audit trail carries
+// only content_sha256 + size + path (B.6 separation: audit layer vs
+// content layer).
+type ComposeFileVersion struct {
+	ID            string    `gorm:"primaryKey;type:uuid" json:"id"`
+	ProjectID     string    `gorm:"type:uuid;uniqueIndex:ux_compose_file_versions_project_version;index" json:"project_id"`
+	Version       int       `gorm:"uniqueIndex:ux_compose_file_versions_project_version" json:"version"`
+	Content       string    `gorm:"type:text" json:"-"` // full YAML; explicit GET only
+	ContentSHA256 string    `gorm:"size:64" json:"content_sha256"`
+	Bytes         int64     `json:"bytes"`
+	Note          string    `gorm:"size:256" json:"note"` // "deploy" / "rollback: v3"
+	CreatedBy     string    `gorm:"size:64" json:"created_by"`
+	CreatedAt     time.Time `json:"created_at"`
+}

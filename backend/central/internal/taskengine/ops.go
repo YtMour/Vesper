@@ -83,6 +83,54 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.ContainerStatsRequest{},
 			ResultProto:  &vespercv1.ContainerStatsResponse{},
 		},
+		// Compose op family (M2.2): privilege root — the compose CLI runs
+		// in rootd through the execx argv lane. The tenth op
+		// (compose.file.read) is a Central DB read and never dispatches.
+		"compose.project.list": {
+			Name: "compose.project.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ComposeProjectListRequest{},
+			ResultProto:  &vespercv1.ComposeProjectListResponse{},
+		},
+		"compose.project.status": {
+			Name: "compose.project.status", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ComposeProjectStatusRequest{},
+			ResultProto:  &vespercv1.ComposeProjectStatusResponse{},
+		},
+		"compose.project.up": {
+			Name: "compose.project.up", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.ComposeProjectUpRequest{},
+			ResultProto:  &vespercv1.ComposeActionResult{},
+		},
+		"compose.project.down": {
+			Name: "compose.project.down", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.ComposeProjectDownRequest{},
+			ResultProto:  &vespercv1.ComposeActionResult{},
+		},
+		"compose.project.restart": {
+			Name: "compose.project.restart", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ComposeProjectRestartRequest{},
+			ResultProto:  &vespercv1.ComposeActionResult{},
+		},
+		"compose.project.pull": {
+			Name: "compose.project.pull", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ComposeProjectPullRequest{},
+			ResultProto:  &vespercv1.ComposeActionResult{},
+		},
+		"compose.project.logs": {
+			Name: "compose.project.logs", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ComposeProjectLogsRequest{},
+			ResultProto:  &vespercv1.ComposeProjectLogsResponse{},
+		},
+		"compose.file.write": {
+			Name: "compose.file.write", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.ComposeFileWriteRequest{},
+			ResultProto:  &vespercv1.ComposeFileWriteResponse{},
+		},
+		"compose.file.validate": {
+			Name: "compose.file.validate", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ComposeFileValidateRequest{},
+			ResultProto:  &vespercv1.ComposeFileValidateResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).
