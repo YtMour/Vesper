@@ -91,6 +91,10 @@ compose.proto（10 op）→ rootd compose 执行器（execx argv）→ 项目注
 
 **验收门**：T3.1-T3.8。
 
+**状态（2026-12-29）**：✅ 已交付并部署上线（commits `32b031a` / `2035195` / `9cbd131`）。全链：proto 10 op（9 dispatch + file.read DB-direct）→ agent execx argv lane（元字符拒绝、Setpgid 组杀、256K/64K cap + 强制截断标记）→ safepath jail（symlink 尾段复检 + WriteAtomic）→ composevalidate（goccy AST：顶层/service 白名单、敏感 bind、env_file jail；preview=warning / enforce+grant 分级）→ rootd 9 spec（5 destructive，intent-first 审计对，redactOp 把 Content 遮成 `<redacted N bytes>`）→ central REST（registry + 版本表 + 回滚流 + compose:read/admin + docker:privileged 三角色种子）→ ComposePage（列表/注册/编辑器/校验预览/版本/回滚/动作/日志）。
+
+VPS E2E 实证：register → 写 v1（up 链）→ status/logs → v2 → rollback → v3（note `rollback: v1`）；rootd audit trail intent/result 同 op_id、正文零泄漏。上线期修掉三个真 bug：protojson int64→string（list 合并解析 + exitCode 断言）、`compose ps --format json` 端口是数字（psPeer string 声明吞掉全部行）、rootd unit `ProtectSystem=strict` 把 jail 变只读（ReadWritePaths += /opt /srv）。
+
 ### M2.3 — Terminal（2-C，TERMINAL_DESIGN T.12 内部序）
 
 T-a models/迁移/lease 服务 → T-b rootd terminals.go（pty/帧桥/pid 清扫，独立可测）→ T-c proto TerminalControl/Frames/Status + 双端桥（**最小环里程碑**：lease→WS→pty→echo）→ T-d 收割/五路关闭/denied 审计/kill API → T-e WS 加固。
