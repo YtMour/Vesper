@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -468,6 +469,34 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 			runDockerOp(s, c, "docker.container.stats", gin.H{"target": c.Param("target")})
 		})
 
+		// M2.1.5 reads: images / networks / volumes lists + inspects + container logs.
+		dockerRead.GET("/images", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.image.list", gin.H{"all": c.Query("all") == "true"})
+		})
+		dockerRead.GET("/images/:target", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.image.inspect", gin.H{"target": c.Param("target")})
+		})
+		dockerRead.GET("/containers/:target/logs", func(c *gin.Context) {
+			tail, _ := strconv.ParseInt(c.DefaultQuery("tail", "0"), 10, 64)
+			runDockerOp(s, c, "docker.container.logs", gin.H{
+				"target":     c.Param("target"),
+				"tail":       tail,
+				"timestamps": c.Query("timestamps") == "true",
+			})
+		})
+		dockerRead.GET("/networks", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.network.list", gin.H{})
+		})
+		dockerRead.GET("/networks/:target", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.network.inspect", gin.H{"target": c.Param("target")})
+		})
+		dockerRead.GET("/volumes", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.volume.list", gin.H{})
+		})
+		dockerRead.GET("/volumes/:target", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.volume.inspect", gin.H{"target": c.Param("target")})
+		})
+
 		dockerAdmin := api.Group("/servers/:id/docker/containers/:target",
 			authsvc.Require(authsvc.PermDockerAdmin))
 		dockerAdmin.POST("/start", func(c *gin.Context) {
@@ -483,6 +512,113 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 			runDockerOp(s, c, "docker.container.restart", gin.H{
 				"target":  c.Param("target"),
 				"timeout": stopTimeout(c),
+			})
+		})
+
+		// M2.1.5 mutations (docker:admin): container remove, image
+		// pull/remove/tag, network create/remove, volume create/remove.
+		dockerAdmin.POST("/remove", func(c *gin.Context) {
+			var body struct {
+				Force         bool `json:"force"`
+				RemoveVolumes bool `json:"remove_volumes"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runDockerOp(s, c, "docker.container.remove", gin.H{
+				"target":         c.Param("target"),
+				"force":          body.Force,
+				"remove_volumes": body.RemoveVolumes,
+			})
+		})
+
+		dockerWrite := api.Group("/servers/:id/docker", authsvc.Require(authsvc.PermDockerAdmin))
+
+		// container create sits at the /containers level (no :target yet)
+		dockerWrite.POST("/containers", func(c *gin.Context) {
+			var body struct {
+				Name          string   `json:"name"`
+				Image         string   `json:"image"`
+				Cmd           []string `json:"cmd"`
+				Env           []string `json:"env"`
+				Ports         []string `json:"ports"`
+				Volumes       []string `json:"volumes"`
+				RestartPolicy string   `json:"restart_policy"`
+				Network       string   `json:"network"`
+				Privileged    bool     `json:"privileged"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runDockerOp(s, c, "docker.container.create", gin.H{
+				"name": body.Name, "image": body.Image,
+				"cmd": body.Cmd, "env": body.Env,
+				"ports": body.Ports, "volumes": body.Volumes,
+				"restart_policy": body.RestartPolicy, "network": body.Network,
+				"privileged": body.Privileged,
+			})
+		})
+
+		dockerWrite.POST("/images/pull", func(c *gin.Context) {
+			var body struct {
+				Reference string `json:"reference"`
+				Timeout   int64  `json:"timeout"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runDockerOp(s, c, "docker.image.pull", gin.H{
+				"reference": body.Reference,
+				"timeout":   body.Timeout,
+			})
+		})
+		dockerWrite.POST("/images/:target/remove", func(c *gin.Context) {
+			var body struct {
+				Force bool `json:"force"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runDockerOp(s, c, "docker.image.remove", gin.H{
+				"target": c.Param("target"),
+				"force":  body.Force,
+			})
+		})
+		dockerWrite.POST("/images/:target/tag", func(c *gin.Context) {
+			var body struct {
+				Repository string `json:"repository"`
+				Tag        string `json:"tag"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runDockerOp(s, c, "docker.image.tag", gin.H{
+				"source":     c.Param("target"),
+				"repository": body.Repository,
+				"tag":        body.Tag,
+			})
+		})
+
+		dockerWrite.POST("/networks", func(c *gin.Context) {
+			var body struct {
+				Name   string `json:"name"`
+				Driver string `json:"driver"`
+				Subnet string `json:"subnet"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runDockerOp(s, c, "docker.network.create", gin.H{
+				"name": body.Name, "driver": body.Driver, "subnet": body.Subnet,
+			})
+		})
+		dockerWrite.POST("/networks/:target/remove", func(c *gin.Context) {
+			runDockerOp(s, c, "docker.network.remove", gin.H{"target": c.Param("target")})
+		})
+
+		dockerWrite.POST("/volumes", func(c *gin.Context) {
+			var body struct {
+				Name string `json:"name"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runDockerOp(s, c, "docker.volume.create", gin.H{"name": body.Name})
+		})
+		dockerWrite.POST("/volumes/:target/remove", func(c *gin.Context) {
+			var body struct {
+				Force bool `json:"force"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runDockerOp(s, c, "docker.volume.remove", gin.H{
+				"target": c.Param("target"),
+				"force":  body.Force,
 			})
 		})
 	}

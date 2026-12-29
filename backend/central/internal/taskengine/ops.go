@@ -83,6 +83,87 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.ContainerStatsRequest{},
 			ResultProto:  &vespercv1.ContainerStatsResponse{},
 		},
+		// M2.1.5 — full Docker surface (1Panel container-module parity).
+		"docker.container.logs": {
+			Name: "docker.container.logs", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ContainerLogsRequest{},
+			ResultProto:  &vespercv1.ContainerLogsResponse{},
+		},
+		"docker.container.remove": {
+			Name: "docker.container.remove", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.ContainerRemoveRequest{},
+			ResultProto:  &vespercv1.ContainerRemoveResponse{},
+		},
+		"docker.container.create": {
+			Name: "docker.container.create", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ContainerCreateRequest{},
+			ResultProto:  &vespercv1.ContainerCreateResponse{},
+		},
+		"docker.image.list": {
+			Name: "docker.image.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ImageListRequest{},
+			ResultProto:  &vespercv1.ImageListResponse{},
+		},
+		"docker.image.inspect": {
+			Name: "docker.image.inspect", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ImageInspectRequest{},
+			ResultProto:  &vespercv1.ImageInspectResponse{},
+		},
+		"docker.image.pull": {
+			Name: "docker.image.pull", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ImagePullRequest{},
+			ResultProto:  &vespercv1.ImagePullResponse{},
+		},
+		"docker.image.remove": {
+			Name: "docker.image.remove", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.ImageRemoveRequest{},
+			ResultProto:  &vespercv1.ImageRemoveResponse{},
+		},
+		"docker.image.tag": {
+			Name: "docker.image.tag", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ImageTagRequest{},
+			ResultProto:  &vespercv1.ImageTagResponse{},
+		},
+		"docker.network.list": {
+			Name: "docker.network.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.NetworkListRequest{},
+			ResultProto:  &vespercv1.NetworkListResponse{},
+		},
+		"docker.network.inspect": {
+			Name: "docker.network.inspect", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.NetworkInspectRequest{},
+			ResultProto:  &vespercv1.NetworkInspectResponse{},
+		},
+		"docker.network.create": {
+			Name: "docker.network.create", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.NetworkCreateRequest{},
+			ResultProto:  &vespercv1.NetworkCreateResponse{},
+		},
+		"docker.network.remove": {
+			Name: "docker.network.remove", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.NetworkRemoveRequest{},
+			ResultProto:  &vespercv1.NetworkRemoveResponse{},
+		},
+		"docker.volume.list": {
+			Name: "docker.volume.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.VolumeListRequest{},
+			ResultProto:  &vespercv1.VolumeListResponse{},
+		},
+		"docker.volume.inspect": {
+			Name: "docker.volume.inspect", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.VolumeInspectRequest{},
+			ResultProto:  &vespercv1.VolumeInspectResponse{},
+		},
+		"docker.volume.create": {
+			Name: "docker.volume.create", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.VolumeCreateRequest{},
+			ResultProto:  &vespercv1.VolumeCreateResponse{},
+		},
+		"docker.volume.remove": {
+			Name: "docker.volume.remove", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.VolumeRemoveRequest{},
+			ResultProto:  &vespercv1.VolumeRemoveResponse{},
+		},
 		// Compose op family (M2.2): privilege root — the compose CLI runs
 		// in rootd through the execx argv lane. The tenth op
 		// (compose.file.read) is a Central DB read and never dispatches.

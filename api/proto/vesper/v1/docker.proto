@@ -182,3 +182,280 @@ message ContainerStatsResponse {
   int64 tx_bytes = 7;
   int64 pids = 8;
 }
+// ============================================================================
+// M2.1.5 — the full Docker surface (owner 2026-12-29: absorb the 1Panel
+// container module — containers / images / networks / volumes, single-panel).
+// PHASE2_DOCKER_DESIGN listed these ops from day one; M2.1 shipped only the
+// container core seven. This batch closes the gap: container logs/remove/
+// create, image list/inspect/pull/remove/tag, network list/inspect/create/
+// remove, volume list/inspect/create/remove. Same discipline as M2.1:
+// every op is privilege root (SDK lives in rootd), ValidateTarget/
+// ValidateImageTarget runs rootd-side BEFORE the socket call, and the four
+// removes are Destructive (intent-first audit pair).
+// ============================================================================
+
+// ---- docker.container.logs --------------------------------------------------
+
+// ContainerLogsRequest reads a container's log buffer. tail=0 means the
+// default (200 lines); tail bounds [0, 5000] — rejected, not clamped, same
+// rule as compose.project.logs.
+message ContainerLogsRequest {
+  string target = 1;
+  int64 tail = 2;
+  bool timestamps = 3;
+}
+
+// ContainerLogsResponse carries the demultiplexed log text (stdout+stderr,
+// 8-byte frame headers stripped rootd-side) capped at 256 KiB.
+message ContainerLogsResponse {
+  string target = 1;
+  string logs = 2;
+  bool truncated = 3;
+  int64 bytes = 4; // bytes kept (post-cap)
+}
+
+// ---- docker.container.remove ------------------------------------------------
+
+// ContainerRemoveRequest removes a container (docker rm semantics).
+message ContainerRemoveRequest {
+  string target = 1;
+  bool force = 2;          // kill a running container first
+  bool remove_volumes = 3; // docker rm -v
+}
+
+// ContainerRemoveResponse confirms the removal.
+message ContainerRemoveResponse {
+  string target = 1;
+}
+
+// ---- docker.container.create ------------------------------------------------
+
+// ContainerCreateRequest creates one container. Ports are argv-lane clean:
+// "HOST:CONTAINER" / "HOST:CONTAINER/udp" / "IP:HOST:CONTAINER[/udp]" —
+// parsed rootd-side into PortBindings, no shell anywhere. Volumes are
+// "SRC:DST" or "SRC:DST:ro". Env is "K=V" (split at first '='). Cmd is a
+// raw argv list — never joined.
+message ContainerCreateRequest {
+  string name = 1;
+  string image = 2;
+  repeated string cmd = 3;
+  repeated string env = 4;
+  repeated string ports = 5;
+  repeated string volumes = 6;
+  string restart_policy = 7; // "" | always | on-failure | unless-stopped | no
+  string network = 8;        // network name to attach at create time
+  bool privileged = 9;
+}
+
+// ContainerCreateResponse returns the new container id.
+message ContainerCreateResponse {
+  string target = 1; // the name as requested
+  string container_id = 2;
+}
+
+// ---- docker.image.* ---------------------------------------------------------
+
+// ImageSummary is one list-view row. <int64> rides protojson as strings —
+// frontend coerces.
+message ImageSummary {
+  string id = 1; // sha256:<hex12> short form, rootd-side
+  repeated string tags = 2;
+  int64 created = 3; // unix seconds
+  int64 size = 4;    // bytes
+  int64 containers = 5;
+}
+
+// ImageListRequest lists local images. all=true includes intermediate
+// layers (docker image ls -a).
+message ImageListRequest {
+  bool all = 1;
+}
+
+// ImageListResponse carries the rows.
+message ImageListResponse {
+  repeated ImageSummary images = 1;
+}
+
+// ImageInspectRequest inspects one image (id or tag).
+message ImageInspectRequest {
+  string target = 1;
+}
+
+// ImageInspectResponse is the field whitelist (Config.Env / RootFS /
+// History / raw manifest stay inside rootd — build args and layer blobs
+// never travel further).
+message ImageInspectResponse {
+  string id = 1;
+  repeated string tags = 2;
+  repeated string repo_digests = 3;
+  string created = 4; // docker's own string form
+  int64 size = 5;
+  string architecture = 6;
+  string os = 7;
+  string docker_version = 8;
+  string parent = 9;
+}
+
+// ImagePullRequest pulls a reference. timeout bounds [0, 7200] seconds,
+// 0 = default 600 (a cold pull of a big image is minutes, not seconds).
+message ImagePullRequest {
+  string reference = 1;
+  int64 timeout = 2;
+}
+
+// ImagePullResponse reports the pull outcome.
+message ImagePullResponse {
+  string reference = 1;
+  string status = 2; // last status line seen ("Downloaded newer image …" etc.)
+}
+
+// ImageRemoveRequest removes (untags) an image. force removes children
+// even when containers reference the image (docker rmi -f).
+message ImageRemoveRequest {
+  string target = 1;
+  bool force = 2;
+}
+
+// ImageRemoveResponse lists what came off (untagged refs + deleted ids).
+message ImageRemoveResponse {
+  string target = 1;
+  repeated string removed = 2;
+}
+
+// ImageTagRequest tags source as repository[:tag].
+message ImageTagRequest {
+  string source = 1;
+  string repository = 2;
+  string tag = 3; // optional; empty = repository alone
+}
+
+// ImageTagResponse echoes the tag.
+message ImageTagResponse {
+  string source = 1;
+  string repository = 2;
+  string tag = 3;
+}
+
+// ---- docker.network.* -------------------------------------------------------
+
+// NetworkSummary is one list-view row.
+message NetworkSummary {
+  string id = 1;
+  string name = 2;
+  string driver = 3;
+  string scope = 4;
+  bool internal = 5;
+  bool enable_ipv6 = 6;
+  string created = 7; // RFC3339, rootd-side format
+}
+
+// NetworkListRequest lists networks.
+message NetworkListRequest {}
+
+// NetworkListResponse carries the rows.
+message NetworkListResponse {
+  repeated NetworkSummary networks = 1;
+}
+
+// NetworkInspectRequest inspects one network (name or id prefix).
+message NetworkInspectRequest {
+  string target = 1;
+}
+
+// NetworkSubnet is one IPAM pool entry.
+message NetworkSubnet {
+  string subnet = 1;
+  string ip_range = 2;
+  string gateway = 3;
+}
+
+// NetworkInspectResponse is the whitelist projection (Options/ConfigFrom/
+// Attachable internals stay in rootd).
+message NetworkInspectResponse {
+  string id = 1;
+  string name = 2;
+  string driver = 3;
+  string scope = 4;
+  bool internal = 5;
+  bool enable_ipv6 = 6;
+  repeated NetworkSubnet subnets = 7;
+  string created = 8;
+}
+
+// NetworkCreateRequest creates a network. subnet is a CIDR ("172.28.0.0/16")
+// forwarded as an IPAM config; driver defaults to bridge.
+message NetworkCreateRequest {
+  string name = 1;
+  string driver = 2;
+  string subnet = 3;
+}
+
+// NetworkCreateResponse returns the new network id.
+message NetworkCreateResponse {
+  string name = 1;
+  string id = 2;
+}
+
+// NetworkRemoveRequest removes a network.
+message NetworkRemoveRequest {
+  string target = 1;
+}
+
+// NetworkRemoveResponse confirms.
+message NetworkRemoveResponse {
+  string target = 1;
+}
+
+// ---- docker.volume.* --------------------------------------------------------
+
+// VolumeSummary is one list-view row.
+message VolumeSummary {
+  string name = 1;
+  string driver = 2;
+  string mountpoint = 3;
+  string created_at = 4;
+}
+
+// VolumeListRequest lists volumes.
+message VolumeListRequest {}
+
+// VolumeListResponse carries the rows.
+message VolumeListResponse {
+  repeated VolumeSummary volumes = 1;
+}
+
+// VolumeInspectRequest inspects one volume.
+message VolumeInspectRequest {
+  string target = 1;
+}
+
+// VolumeInspectResponse is the whitelist (Labels/Options/UsageData stay
+// behind the trust boundary for now).
+message VolumeInspectResponse {
+  string name = 1;
+  string driver = 2;
+  string mountpoint = 3;
+  string created_at = 4;
+}
+
+// VolumeCreateRequest creates a local volume.
+message VolumeCreateRequest {
+  string name = 1;
+}
+
+// VolumeCreateResponse returns the new volume.
+message VolumeCreateResponse {
+  string name = 1;
+}
+
+// VolumeRemoveRequest removes a volume. force also removes when a container
+// still references it (docker volume rm -f).
+message VolumeRemoveRequest {
+  string target = 1;
+  bool force = 2;
+}
+
+// VolumeRemoveResponse confirms.
+message VolumeRemoveResponse {
+  string target = 1;
+}

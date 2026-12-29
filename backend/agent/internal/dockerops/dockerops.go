@@ -163,6 +163,23 @@ type Backend interface {
 	Stop(ctx context.Context, target string, timeoutSec int64) (state string, already bool, err error)
 	Restart(ctx context.Context, target string, timeoutSec int64) (state string, err error)
 	Stats(ctx context.Context, target string) (Stats, error)
+	// M2.1.5 — the full surface (1Panel container module parity).
+	Logs(ctx context.Context, target string, tail int64, timestamps bool) (LogsResult, error)
+	ContainerRemove(ctx context.Context, target string, force, removeVolumes bool) error
+	ContainerCreate(ctx context.Context, spec ContainerSpec) (string, error)
+	ImageList(ctx context.Context, all bool) ([]ImageSummary, error)
+	ImageInspect(ctx context.Context, target string) (*ImageDTO, error)
+	ImagePull(ctx context.Context, ref string, timeoutSec int64) (string, error)
+	ImageRemove(ctx context.Context, target string, force bool) ([]string, error)
+	ImageTag(ctx context.Context, source, repo, tag string) error
+	NetworkList(ctx context.Context) ([]NetworkSummary, error)
+	NetworkInspect(ctx context.Context, target string) (*NetworkDTO, error)
+	NetworkCreate(ctx context.Context, name, driver, subnet string) (string, error)
+	NetworkRemove(ctx context.Context, target string) error
+	VolumeList(ctx context.Context) ([]VolumeSummary, error)
+	VolumeInspect(ctx context.Context, target string) (*VolumeSummary, error)
+	VolumeCreate(ctx context.Context, name string) (*VolumeSummary, error)
+	VolumeRemove(ctx context.Context, target string, force bool) error
 }
 
 // ---- validation (rootd-authoritative) ----------------------------------------

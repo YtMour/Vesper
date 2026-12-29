@@ -51,6 +51,118 @@ type fakeBackend struct {
 	calls []string
 	// stopTimeoutLast records the timeout passed to the last Stop.
 	stopTimeoutLast int64
+
+	// ---- M2.1.5 surface (scriptable) ----
+	logsRes      dockerops.LogsResult
+	logsErr      error
+	rmErr        error
+	createID     string
+	createErr    error
+	images       []dockerops.ImageSummary
+	imagesErr    error
+	imgInsp      *dockerops.ImageDTO
+	imgInspErr   error
+	pullStatus   string
+	pullErr      error
+	imgRemoved   []string
+	imgRmErr     error
+	tagErr       error
+	nets         []dockerops.NetworkSummary
+	netsErr      error
+	netInsp      *dockerops.NetworkDTO
+	netInspErr   error
+	netCreateID  string
+	netCreateErr error
+	netRmErr     error
+	vols         []dockerops.VolumeSummary
+	volsErr      error
+	volInsp      *dockerops.VolumeSummary
+	volInspErr   error
+	volCreate    *dockerops.VolumeSummary
+	volRmErr     error
+}
+
+func (f *fakeBackend) Logs(_ context.Context, target string, tail int64, ts bool) (dockerops.LogsResult, error) {
+	f.calls = append(f.calls, fmt.Sprintf("logs:%s:%d:%v", target, tail, ts))
+	return f.logsRes, f.logsErr
+}
+
+func (f *fakeBackend) ContainerRemove(_ context.Context, target string, force, rmVols bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("containerRemove:%s:%v:%v", target, force, rmVols))
+	return f.rmErr
+}
+
+func (f *fakeBackend) ContainerCreate(_ context.Context, spec dockerops.ContainerSpec) (string, error) {
+	f.calls = append(f.calls, "containerCreate:"+spec.Name+":"+spec.Image)
+	return f.createID, f.createErr
+}
+
+func (f *fakeBackend) ImageList(_ context.Context, all bool) ([]dockerops.ImageSummary, error) {
+	f.calls = append(f.calls, fmt.Sprintf("imageList:%v", all))
+	return f.images, f.imagesErr
+}
+
+func (f *fakeBackend) ImageInspect(_ context.Context, target string) (*dockerops.ImageDTO, error) {
+	f.calls = append(f.calls, "imageInspect:"+target)
+	return f.imgInsp, f.imgInspErr
+}
+
+func (f *fakeBackend) ImagePull(_ context.Context, ref string, timeout int64) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("imagePull:%s:%d", ref, timeout))
+	return f.pullStatus, f.pullErr
+}
+
+func (f *fakeBackend) ImageRemove(_ context.Context, target string, force bool) ([]string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("imageRemove:%s:%v", target, force))
+	return f.imgRemoved, f.imgRmErr
+}
+
+func (f *fakeBackend) ImageTag(_ context.Context, source, repo, tag string) error {
+	f.calls = append(f.calls, fmt.Sprintf("imageTag:%s:%s:%s", source, repo, tag))
+	return f.tagErr
+}
+
+func (f *fakeBackend) NetworkList(context.Context) ([]dockerops.NetworkSummary, error) {
+	f.calls = append(f.calls, "networkList")
+	return f.nets, f.netsErr
+}
+
+func (f *fakeBackend) NetworkInspect(_ context.Context, target string) (*dockerops.NetworkDTO, error) {
+	f.calls = append(f.calls, "networkInspect:"+target)
+	return f.netInsp, f.netInspErr
+}
+
+func (f *fakeBackend) NetworkCreate(_ context.Context, name, driver, subnet string) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("networkCreate:%s:%s:%s", name, driver, subnet))
+	return f.netCreateID, f.netCreateErr
+}
+
+func (f *fakeBackend) NetworkRemove(_ context.Context, target string) error {
+	f.calls = append(f.calls, "networkRemove:"+target)
+	return f.netRmErr
+}
+
+func (f *fakeBackend) VolumeList(context.Context) ([]dockerops.VolumeSummary, error) {
+	f.calls = append(f.calls, "volumeList")
+	return f.vols, f.volsErr
+}
+
+func (f *fakeBackend) VolumeInspect(_ context.Context, target string) (*dockerops.VolumeSummary, error) {
+	f.calls = append(f.calls, "volumeInspect:"+target)
+	return f.volInsp, f.volInspErr
+}
+
+func (f *fakeBackend) VolumeCreate(_ context.Context, name string) (*dockerops.VolumeSummary, error) {
+	f.calls = append(f.calls, "volumeCreate:"+name)
+	if f.volCreate != nil {
+		return f.volCreate, f.volRmErr
+	}
+	return &dockerops.VolumeSummary{Name: name, Driver: "local"}, f.volRmErr
+}
+
+func (f *fakeBackend) VolumeRemove(_ context.Context, target string, force bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("volumeRemove:%s:%v", target, force))
+	return f.volRmErr
 }
 
 func (f *fakeBackend) Info(context.Context) (dockerops.DockerInfo, error) {

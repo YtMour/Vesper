@@ -201,6 +201,23 @@ func registerDockerOps(r *opregistry.Registry) {
 	decl("docker.container.stop", "write", "docker", &vespercv1.ContainerStopRequest{}, &vespercv1.ContainerActionResult{})
 	decl("docker.container.restart", "write", "docker", &vespercv1.ContainerRestartRequest{}, &vespercv1.ContainerActionResult{})
 	decl("docker.container.stats", "read", "", &vespercv1.ContainerStatsRequest{}, &vespercv1.ContainerStatsResponse{})
+	// M2.1.5 — the full surface (1Panel container-module parity).
+	decl("docker.container.logs", "read", "", &vespercv1.ContainerLogsRequest{}, &vespercv1.ContainerLogsResponse{})
+	decl("docker.container.remove", "destructive", "docker", &vespercv1.ContainerRemoveRequest{}, &vespercv1.ContainerRemoveResponse{})
+	decl("docker.container.create", "write", "docker", &vespercv1.ContainerCreateRequest{}, &vespercv1.ContainerCreateResponse{})
+	decl("docker.image.list", "read", "", &vespercv1.ImageListRequest{}, &vespercv1.ImageListResponse{})
+	decl("docker.image.inspect", "read", "", &vespercv1.ImageInspectRequest{}, &vespercv1.ImageInspectResponse{})
+	decl("docker.image.pull", "write", "docker", &vespercv1.ImagePullRequest{}, &vespercv1.ImagePullResponse{})
+	decl("docker.image.remove", "destructive", "docker", &vespercv1.ImageRemoveRequest{}, &vespercv1.ImageRemoveResponse{})
+	decl("docker.image.tag", "write", "docker", &vespercv1.ImageTagRequest{}, &vespercv1.ImageTagResponse{})
+	decl("docker.network.list", "read", "", &vespercv1.NetworkListRequest{}, &vespercv1.NetworkListResponse{})
+	decl("docker.network.inspect", "read", "", &vespercv1.NetworkInspectRequest{}, &vespercv1.NetworkInspectResponse{})
+	decl("docker.network.create", "write", "docker", &vespercv1.NetworkCreateRequest{}, &vespercv1.NetworkCreateResponse{})
+	decl("docker.network.remove", "destructive", "docker", &vespercv1.NetworkRemoveRequest{}, &vespercv1.NetworkRemoveResponse{})
+	decl("docker.volume.list", "read", "", &vespercv1.VolumeListRequest{}, &vespercv1.VolumeListResponse{})
+	decl("docker.volume.inspect", "read", "", &vespercv1.VolumeInspectRequest{}, &vespercv1.VolumeInspectResponse{})
+	decl("docker.volume.create", "write", "docker", &vespercv1.VolumeCreateRequest{}, &vespercv1.VolumeCreateResponse{})
+	decl("docker.volume.remove", "destructive", "docker", &vespercv1.VolumeRemoveRequest{}, &vespercv1.VolumeRemoveResponse{})
 }
 
 // registerComposeOps mirrors the nine M2.2 compose ops into the agent op
