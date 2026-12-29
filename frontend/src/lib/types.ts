@@ -255,7 +255,8 @@ export interface ComposeServiceStatus {
 export interface ComposeActionResult {
   project?: string;
   action?: string;
-  exitCode?: number;
+  /** protojson int64 rides as a string. */
+  exitCode?: number | string;
   output?: string;
   truncated?: boolean;
 }

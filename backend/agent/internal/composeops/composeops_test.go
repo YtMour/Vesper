@@ -138,3 +138,24 @@ func TestCodeError(t *testing.T) {
 		t.Fatalf("err = %q", e.Error())
 	}
 }
+
+// TestParsePSJSON_RealShape — the regression this file exists for:
+// compose ps --format json emits PascalCase keys and NUMERIC ports;
+// a string-typed port field silently empties the whole result.
+func TestParsePSJSON_RealShape(t *testing.T) {
+	out := `{"Command":"\"/docker-entrypoint.sh\"","ID":"ff47d8dadbdf1234","Image":"nginx:alpine","Labels":"com.docker.compose.project=smoke","Name":"smoke-web-1","Ports":"0.0.0.0:8090->80/tcp","Project":"smoke","Publishers":[{"URL":"0.0.0.0","TargetPort":80,"PublishedPort":8090,"Protocol":"tcp"},{"URL":"::","TargetPort":80,"PublishedPort":8090,"Protocol":"tcp"}],"Service":"web","State":"running","Status":"Up 27 minutes"}`
+	rows, err := parsePSJSON(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1 (numeric ports must not break unmarshal)", len(rows))
+	}
+	r := rows[0]
+	if r.Service != "web" || r.State != "running" || r.Image != "nginx:alpine" {
+		t.Fatalf("row = %+v", r)
+	}
+	if !strings.Contains(r.Ports, "8090") {
+		t.Fatalf("ports = %q", r.Ports)
+	}
+}

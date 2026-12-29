@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -215,20 +216,23 @@ func (s *Server) composeListProjects(c *gin.Context) {
 	discoveryError := ""
 	if d.Result != nil {
 		raw, _ := json.Marshal(d.Result["projects"])
+		// protojson encodes int64 as STRINGS — parse via string fields.
 		var live []struct {
 			Name              string `json:"name"`
-			ContainersTotal   int    `json:"containersTotal"`
-			ContainersRunning int    `json:"containersRunning"`
+			ContainersTotal   string `json:"containersTotal"`
+			ContainersRunning string `json:"containersRunning"`
 			WorkingDir        string `json:"workingDir"`
 		}
 		if err := json.Unmarshal(raw, &live); err != nil {
 			discoveryError = err.Error()
 		}
 		for _, l := range live {
+			total, _ := strconv.Atoi(l.ContainersTotal)
+			running, _ := strconv.Atoi(l.ContainersRunning)
 			liveByName[l.Name] = struct {
 				Total, Running int
 				WorkingDir     string
-			}{l.ContainersTotal, l.ContainersRunning, l.WorkingDir}
+			}{total, running, l.WorkingDir}
 		}
 	} else {
 		discoveryError = "agent returned no result"
@@ -570,8 +574,19 @@ func (s *Server) deployComposeFile(c *gin.Context, row db.ComposeProject, conten
 }
 
 func composeStatusFromUp(result map[string]any) string {
-	if ec, ok := result["exitCode"].(float64); ok && ec != 0 {
-		return "unknown"
+	// exit_code is int64 in proto → protojson emits a STRING; a task result
+	// decoded by the settle path may also be a float64. Accept both.
+	if v, ok := result["exitCode"]; ok {
+		ec := int64(0)
+		switch n := v.(type) {
+		case string:
+			ec, _ = strconv.ParseInt(n, 10, 64)
+		case float64:
+			ec = int64(n)
+		}
+		if ec != 0 {
+			return "unknown"
+		}
 	}
 	return "up"
 }

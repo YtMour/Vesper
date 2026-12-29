@@ -201,11 +201,14 @@ type psRow struct {
 }
 
 type psPeer struct {
-	URL           string `json:"URL"`
-	HostIP        string `json:"HostIP"`
-	TargetPort    string `json:"TargetPort"`
-	PublishedPort string `json:"PublishedPort"`
-	Protocol      string `json:"Protocol"`
+	URL    string `json:"URL"`
+	HostIP string `json:"HostIP"`
+	// compose ps --format json emits these as NUMBERS (PascalCase Go
+	// struct field names, no json tags — "TargetPort":80). Declaring
+	// them string makes every line fail to unmarshal → empty services.
+	TargetPort    json.Number `json:"TargetPort"`
+	PublishedPort json.Number `json:"PublishedPort"`
+	Protocol      string      `json:"Protocol"`
 }
 
 func parsePSJSON(output string) ([]ServiceStatus, error) {
@@ -255,7 +258,11 @@ func formatPublishers(pubs []psPeer) string {
 	parts := make([]string, 0, len(pubs))
 	for _, p := range pubs {
 		if p.PublishedPort != "" {
-			host := p.HostIP
+			// Prefer the publisher URL (v4/v6 distinguish), then HostIP.
+			host := p.URL
+			if host == "" {
+				host = p.HostIP
+			}
 			if host == "" {
 				host = "0.0.0.0"
 			}

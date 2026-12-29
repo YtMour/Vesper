@@ -28,7 +28,10 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/vesper /run/vesper
+# /opt /srv: compose file jail roots (M2.2 compose.file.write
+# lands its WriteAtomic under the project working_dir; ProtectSystem=strict
+# would otherwise make every jail read-only).
+ReadWritePaths=/var/lib/vesper /run/vesper /opt /srv
 # NOTE: no empty CapabilityBoundingSet here (unlike the agent unit):
 # /var/lib/vesper is vesper-agent-owned 0750 and the socket handoff
 # chgrp's root.sock, so rootd needs CAP_DAC_OVERRIDE + CAP_CHOWN.

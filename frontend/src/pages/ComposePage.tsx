@@ -277,10 +277,11 @@ function ComposeProjectDetail({ serverId, project }: { serverId: string; project
       { action: a, project },
       {
         onSuccess: (res) => {
-          const out = `exit=${res.exitCode ?? 0}${res.exitCode ? " ⚠" : ""}\n${res.output ?? ""}`;
-          setActionOut(out);
-          if (res.exitCode === 0) setActionOut((s) => `✓ ${a} 完成\n${out}`);
-          else setActionOut((s) => `⚠ ${a} exit=${res.exitCode}\n${out}`);
+          // protojson int64 → string; coerce before comparing.
+          const ec = Number(res.exitCode ?? 0);
+          const out = res.output ?? "";
+          if (ec === 0) setActionOut(`✓ ${a} 完成\n${out}`);
+          else setActionOut(`⚠ ${a} exit=${ec}\n${out}`);
         },
         onError: (e) => setActionOut(`✗ ${a}: ${errMessage(e)}`),
       },
