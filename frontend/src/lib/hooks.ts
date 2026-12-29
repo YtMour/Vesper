@@ -24,10 +24,16 @@ import type {
   ComposeWriteResponse,
   DockerActionResult,
   DockerContainer,
+  DockerContainerLogs,
+  DockerImage,
+  DockerImageInspect,
   DockerInfo,
   DockerInspect,
+  DockerNetwork,
+  DockerNetworkInspect,
   DockerOpResponse,
   DockerStats,
+  DockerVolume,
   Enrollment,
   Me,
   MetricSample,
@@ -278,6 +284,130 @@ export function useDockerAction(serverId: string | undefined) {
       void qc.invalidateQueries({ queryKey: ["docker", "containers", serverId] });
       void qc.invalidateQueries({ queryKey: ["docker", "inspect", serverId] });
       void qc.invalidateQueries({ queryKey: ["docker", "info", serverId] });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+// ---- docker M2.1.5 (images / networks / volumes / logs / mutations) -----------
+
+export function useDockerImages(serverId: string | undefined, all = true) {
+  return useQuery({
+    queryKey: ["docker", "images", serverId, all],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ images: DockerImage[] }>>(
+        `/api/v1/servers/${serverId}/docker/images?all=${all}`,
+      );
+      return dockerResult(r).images ?? [];
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useDockerImageInspect(serverId: string | undefined, target: string | undefined) {
+  return useQuery({
+    queryKey: ["docker", "imageInspect", serverId, target],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<DockerImageInspect>>(
+        `/api/v1/servers/${serverId}/docker/images/${encodeURIComponent(target!)}`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId && !!target,
+  });
+}
+
+export function useDockerNetworks(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["docker", "networks", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ networks: DockerNetwork[] }>>(
+        `/api/v1/servers/${serverId}/docker/networks`,
+      );
+      return dockerResult(r).networks ?? [];
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useDockerNetworkInspect(serverId: string | undefined, target: string | undefined) {
+  return useQuery({
+    queryKey: ["docker", "networkInspect", serverId, target],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<DockerNetworkInspect>>(
+        `/api/v1/servers/${serverId}/docker/networks/${encodeURIComponent(target!)}`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId && !!target,
+  });
+}
+
+export function useDockerVolumes(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["docker", "volumes", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ volumes: DockerVolume[] }>>(
+        `/api/v1/servers/${serverId}/docker/volumes`,
+      );
+      return dockerResult(r).volumes ?? [];
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useDockerContainerLogs(serverId: string | undefined, target: string | undefined) {
+  return useQuery({
+    queryKey: ["docker", "logs", serverId, target],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<DockerContainerLogs>>(
+        `/api/v1/servers/${serverId}/docker/containers/${encodeURIComponent(target!)}/logs?tail=500`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId && !!target,
+    refetchInterval: 15_000,
+  });
+}
+
+/**
+ * Generic docker mutation POST with the 202-poll fallback — the same
+ * discipline as useDockerAction, path-parameterised. invalidate: extra
+ * query-key roots to bust after success (["docker", serverId] always).
+ */
+export function useDockerPost(serverId: string | undefined, invalidate: string[][] = []) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { path: string; body?: unknown }): Promise<unknown> => {
+      if (!serverId) throw new Error("no server");
+      const r = await api.post<DockerOpResponse<unknown>>(
+        `/api/v1/servers/${serverId}${p.path}`,
+        p.body ?? {},
+      );
+      if (r.status === "succeeded" && r.result !== undefined) return r.result;
+      if (r.status !== "succeeded" && (r.error || r.error_code)) {
+        throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+      }
+      const taskId = r.task_id;
+      for (let i = 0; i < 120; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: unknown };
+          return res.result !== undefined ? res.result : t.result;
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      throw new ApiError(200, "任务未在 120s 内完成，可在任务中心查看", "");
+    },
+    onSuccess: () => {
+      if (serverId) {
+        for (const k of [["docker", serverId], ...invalidate] as string[][]) {
+          void qc.invalidateQueries({ queryKey: k });
+        }
+      }
       void qc.invalidateQueries({ queryKey: ["tasks"] });
     },
   });

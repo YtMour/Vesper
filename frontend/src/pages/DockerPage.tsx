@@ -1,22 +1,28 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Activity, Boxes, RefreshCw } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Activity, Boxes, RefreshCw, Trash2 } from "lucide-react";
 import { fmtBytes, fmtEpoch, shortId } from "../lib/format";
+import { errMessage } from "../lib/api";
 import {
+  useDockerContainerLogs,
   useDockerContainers,
   useDockerInfo,
   useDockerInspect,
+  useDockerPost,
   useDockerStats,
   useLocalServer,
   useServers,
 } from "../lib/hooks";
 import { useAuth } from "../stores/auth";
+import { useUi } from "../stores/ui";
 import { ContainerTable } from "../components/tables";
+import { ImagesTab, NetworksTab, VolumesTab } from "../components/docker-tabs";
 import {
   Badge,
   Button,
   Card,
   CardHeader,
+  ConfirmDialog,
   ErrorState,
   KeyValue,
   Mono,
@@ -25,6 +31,7 @@ import {
   Spinner,
   statusTone,
   StatusDot,
+  Tabs,
 } from "../components/ui";
 
 // Docker: daemon overview + container table. 单面板形态（owner 2026-12-29）：
@@ -58,6 +65,7 @@ function DockerServerView({ serverId }: { serverId: string }) {
   const info = useDockerInfo(serverId);
   const containers = useDockerContainers(serverId);
   const d = info.data;
+  const [tab, setTab] = useState("containers");
 
   return (
     <div className="space-y-4">
@@ -85,14 +93,31 @@ function DockerServerView({ serverId }: { serverId: string }) {
         </Card>
       )}
 
-      <ContainerTable
-        serverId={serverId}
-        containers={containers.data}
-        isLoading={containers.isLoading}
-        error={containers.error}
-        onRetry={() => void containers.refetch()}
-        canAdmin={can("docker:admin")}
+      {/* M2.1.5: 1Panel container-module parity — four tabs over one daemon. */}
+      <Tabs
+        tabs={[
+          { id: "containers", label: "容器", badge: containers.data?.length },
+          { id: "images", label: "镜像" },
+          { id: "networks", label: "网络" },
+          { id: "volumes", label: "卷" },
+        ]}
+        value={tab}
+        onChange={setTab}
       />
+
+      {tab === "containers" && (
+        <ContainerTable
+          serverId={serverId}
+          containers={containers.data}
+          isLoading={containers.isLoading}
+          error={containers.error}
+          onRetry={() => void containers.refetch()}
+          canAdmin={can("docker:admin")}
+        />
+      )}
+      {tab === "images" && <ImagesTab serverId={serverId} />}
+      {tab === "networks" && <NetworksTab serverId={serverId} />}
+      {tab === "volumes" && <VolumesTab serverId={serverId} />}
     </div>
   );
 }
@@ -133,12 +158,32 @@ function DaemonStat({
 export function ContainerDetailPage() {
   const { id, target } = useParams<{ id: string; target: string }>();
   const can = useAuth((s) => s.can);
+  const navigate = useNavigate();
   const servers = useServers();
   const server = servers.data?.find((s) => s.id === id);
   const inspect = useDockerInspectSafe(id, target);
   const stats = useDockerStatsSafe(id, target);
+  const logs = useDockerContainerLogs(id, target ? decodeURIComponent(target) : undefined);
+  const post = useDockerPost(id, [["docker", "containers", id ?? ""]]);
+  const toast = useUi((s) => s.toast);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const d = inspect.data;
+  const targetName = target ? decodeURIComponent(target) : "";
+
+  const doRemove = () => {
+    post.mutate(
+      { path: `/docker/containers/${encodeURIComponent(targetName)}/remove`, body: { force: true } },
+      {
+        onSuccess: () => {
+          toast(`容器 ${targetName} 已移除`, "success");
+          setConfirmRemove(false);
+          navigate("/docker");
+        },
+        onError: (e) => toast("移除失败", "error", errMessage(e)),
+      },
+    );
+  };
 
   return (
     <div className="space-y-5">
@@ -163,6 +208,16 @@ export function ContainerDetailPage() {
           {server && <Link to={`/servers/${id}`} className="hover:text-primary">{server.name}</Link>}
           <span>·</span>
           <Mono>{shortId(id ?? "")}</Mono>
+          {can("docker:admin") && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-2 text-destructive"
+              onClick={() => setConfirmRemove(true)}
+            >
+              <Trash2 size={13} /> 移除
+            </Button>
+          )}
         </span>
       </div>
 
@@ -277,6 +332,43 @@ export function ContainerDetailPage() {
               )}
             </Card>
           </div>
+
+          <Card>
+            <CardHeader
+              title="日志（tail 500）"
+              action={
+                <Button variant="ghost" size="sm" onClick={() => void logs.refetch()} disabled={logs.isFetching}>
+                  <RefreshCw size={13} className={logs.isFetching ? "animate-spin" : ""} />
+                </Button>
+              }
+            />
+            <div className="px-5 py-3">
+              {logs.isLoading && <p className="text-sm text-muted-foreground">读取中…</p>}
+              {logs.error && <ErrorState error={logs.error} onRetry={() => void logs.refetch()} compact />}
+              {logs.data && (
+                <>
+                  <pre className="max-h-96 overflow-auto rounded-md bg-muted/40 p-3 text-xs leading-relaxed">
+                    {logs.data.logs || "（无日志）"}
+                  </pre>
+                  {logs.data.truncated && (
+                    <p className="mt-1.5 text-xs text-muted-text">
+                      超过 256 KiB 已截断（rootd 侧 demux 时裁剪）。
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          </Card>
+
+          <ConfirmDialog
+            open={confirmRemove}
+            onClose={() => setConfirmRemove(false)}
+            onConfirm={doRemove}
+            busy={post.isPending}
+            title="移除容器"
+            confirmLabel="移除"
+            description={<>移除 <Mono>{targetName}</Mono>（force：运行中也删）。destructive op，rootd intent-first 审计。</>}
+          />
 
           <p className="text-xs text-muted-text">
             Inspect DTO 为 M2.1 白名单 15 键（Config.Env / Labels / Cmd / Args / Entrypoint 不在其中——

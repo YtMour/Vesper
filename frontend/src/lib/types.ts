@@ -197,6 +197,63 @@ export interface DockerActionResult {
   already?: boolean;
 }
 
+// ---- Docker M2.1.5 (images / networks / volumes / logs) ---------------------
+// protojson: int64 走 string，字段 camelCase。
+
+export interface DockerImage {
+  id: string;
+  tags: string[] | null;
+  created: string; // unix seconds, string
+  size: string;    // bytes, string
+  containers: string;
+}
+
+export interface DockerImageInspect {
+  id: string;
+  tags: string[] | null;
+  repoDigests: string[] | null;
+  created: string;
+  size: string;
+  architecture: string;
+  os: string;
+  dockerVersion: string;
+  parent: string;
+}
+
+export interface DockerNetwork {
+  id: string;
+  name: string;
+  driver: string;
+  scope: string;
+  internal?: boolean;
+  enableIpv6?: boolean;
+  created: string; // RFC3339
+}
+
+export interface DockerNetworkSubnet {
+  subnet?: string;
+  ipRange?: string;
+  gateway?: string;
+}
+
+export interface DockerNetworkInspect extends DockerNetwork {
+  subnets: DockerNetworkSubnet[] | null;
+}
+
+export interface DockerVolume {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  createdAt: string;
+}
+
+export interface DockerContainerLogs {
+  target: string;
+  logs: string;
+  truncated?: boolean;
+  bytes: string;
+}
+
 /** Envelope shared by every docker REST route (runDockerOp). */
 export interface DockerOpResponse<T> {
   task_id: string;
