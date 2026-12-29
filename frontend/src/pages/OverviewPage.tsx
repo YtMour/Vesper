@@ -1,24 +1,36 @@
 import { Link } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
-import { Cpu, HardDrive, MemoryStick } from "lucide-react";
+import {
+  Activity,
+  Boxes,
+  Cpu,
+  HardDrive,
+  Layers,
+  ListChecks,
+  MemoryStick,
+  ScrollText,
+  Server as ServerIcon,
+  Settings,
+} from "lucide-react";
 import { fmtAgo, fmtBytes } from "../lib/format";
 import {
   pickMetric,
-  useAgents,
   useAudit,
   useDockerInfo,
   useMetrics,
   useServers,
+  useSysInfo,
   useTasks,
 } from "../lib/hooks";
 import type { DockerInfo } from "../lib/types";
 import { useAuth } from "../stores/auth";
-import { Donut, Meter } from "../components/charts";
+import { Meter } from "../components/charts";
 import {
   Badge,
   Card,
   CardHeader,
   EmptyState,
+  KeyValue,
   Mono,
   PageHeader,
   StatCard,
@@ -28,29 +40,37 @@ import {
   Td,
   Th,
   Tr,
-  Unavailable,
 } from "../components/ui";
 
-// Overview: the landing page. Every number comes from a real endpoint;
-// metrics without a backend sample render an explicit unavailable state
-// (productization §5.1 — no random fill, no fake charts).
+// Overview: the landing page, rebuilt on the 1Panel home module split
+// (vendor/1panel/frontend/src/views/home/status + quick): a resource strip
+// (CPU / 内存 / 磁盘 / 网络), a 系统信息 card fed by sys.info, and 快捷访问.
+// Multi-server chrome (状态分布环、Server Health 表) is gone — single panel,
+// one host. Every number still comes from a real endpoint; missing samples
+// render an explicit unavailable state (productization §5.1).
+
+const QUICK_LINKS = [
+  { to: "/docker", label: "Docker", icon: Boxes },
+  { to: "/compose", label: "Compose", icon: Layers },
+  { to: "/tasks", label: "任务", icon: ListChecks },
+  { to: "/audit", label: "审计", icon: ScrollText },
+  { to: "/servers", label: "服务器", icon: ServerIcon },
+  { to: "/settings", label: "设置", icon: Settings },
+];
 
 export function OverviewPage() {
   const can = useAuth((s) => s.can);
   const servers = useServers();
-  const agents = useAgents();
   const tasks = useTasks({ limit: 200 });
   const audit = useAudit({ limit: 6 });
 
   const list = servers.data ?? [];
   const online = list.filter((s) => s.status === "online");
-  const agentList = agents.data ?? [];
   const taskList = tasks.data ?? [];
   const pending = taskList.filter((t) => ["pending", "dispatched", "running"].includes(t.status)).length;
   const failed = taskList.filter((t) => ["failed", "expired"].includes(t.status)).length;
 
   // Running containers: sum docker.info across online servers (docker:read).
-  // useQueries keeps the hook count legal for a dynamic server list.
   const canDocker = can("docker:read");
   const dockerInfoTargets = canDocker ? online.slice(0, 8) : [];
   const dockerQueries = useQueries({
@@ -70,18 +90,17 @@ export function OverviewPage() {
   const dockerLoaded = dockerQueries.length > 0 && dockerQueries.every((q) => q.data !== undefined);
   const runningContainers = dockerQueries.reduce((a, q) => a + Number(q.data?.containersRunning ?? 0), 0);
 
+  const hostId = online[0]?.id;
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="总览"
-        description="本机实时状态 — Central REST 与 Agent 指标"
-      />
+      <PageHeader title="总览" description="本机实时状态 — 资源 · 系统 · 任务" />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <StatCard
           label="Running Containers"
           value={
-            !canDocker ? "—" : dockerTargetsNone(online) ? "0" : dockerLoaded ? runningContainers : "…"
+            !canDocker ? "—" : online.length === 0 ? "0" : dockerLoaded ? runningContainers : "…"
           }
           tone="accent"
           hint={canDocker ? (dockerLoaded ? "本机 daemon" : "读取中") : undefined}
@@ -101,46 +120,23 @@ export function OverviewPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader title="Server 状态分布" />
-          <div className="p-5">
-            <Donut
-              segments={[
-                { label: "Online", value: online.length, tone: "success" },
-                { label: "Offline", value: list.filter((s) => s.status === "offline").length, tone: "muted" },
-                { label: "Degraded", value: list.filter((s) => s.status === "degraded").length, tone: "warning" },
-              ]}
-              center={
-                <>
-                  <span className="text-2xl font-semibold tabular-nums">{list.length}</span>
-                  <span className="text-[10px] uppercase tracking-wider text-muted-text">servers</span>
-                </>
-              }
-            />
-          </div>
-        </Card>
+      <ResourceStrip serverId={hostId} />
 
-        <Card className="lg:col-span-2">
-          <CardHeader
-            title="资源使用"
-            action={
-              online.length > 0 ? (
-                <span className="text-xs text-muted-text">
-                  首台在线服务器 ·{" "}
-                  <Link to={`/servers/${online[0].id}`} className="text-primary hover:underline">
-                    {online[0].name}
-                  </Link>
-                </span>
-              ) : undefined
-            }
-          />
-          <div className="p-5">
-            {online.length === 0 ? (
-              <EmptyState title="无在线服务器" hint="Agent 上线后展示负载 / 内存 / 磁盘" />
-            ) : (
-              <ResourceMeters serverId={online[0].id} />
-            )}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <SysInfoCard serverId={hostId} className="lg:col-span-2" />
+        <Card>
+          <CardHeader title="快捷访问" />
+          <div className="grid grid-cols-2 gap-2.5 p-5 pt-4">
+            {QUICK_LINKS.map(({ to, label, icon: Icon }) => (
+              <Link
+                key={to}
+                to={to}
+                className="flex items-center gap-2.5 rounded-md border border-border bg-elevated px-3 py-2.5 text-sm transition-colors hover:border-primary/40 hover:bg-hover-surface"
+              >
+                <Icon size={15} className="text-muted-foreground" />
+                {label}
+              </Link>
+            ))}
           </div>
         </Card>
       </div>
@@ -235,123 +231,180 @@ export function OverviewPage() {
           </Table>
         </Card>
       </div>
+    </div>
+  );
+}
+
+// ---- resource strip ------------------------------------------------------------
+
+function ResourceStrip({ serverId }: { serverId: string | undefined }) {
+  const metrics = useMetrics(serverId);
+  const sys = useSysInfo(serverId);
+  const samples = metrics.data;
+  const cpuPct = pickMetric(samples, "cpu.usage_pct");
+  const load1 = pickMetric(samples, "load.load1");
+  const memPct = pickMetric(samples, "mem.used_pct");
+  const diskPct = pickMetric(samples, "disk.used_pct");
+  const memUsed = pickMetric(samples, "mem.used_bytes");
+  const memTotal = pickMetric(samples, "mem.total_bytes");
+  const diskUsed = pickMetric(samples, "disk.used_bytes");
+  const diskTotal = pickMetric(samples, "disk.total_bytes");
+  const rxBps = pickMetric(samples, "net.rx_bps");
+  const txBps = pickMetric(samples, "net.tx_bps");
+  const cores = sys.data?.cpuCount;
+
+  if (!serverId) {
+    return (
+      <Card>
+        <CardHeader title="资源" />
+        <div className="p-5">
+          <EmptyState title="无在线服务器" hint="Agent 上线后展示 CPU / 内存 / 磁盘 / 网络" />
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Card>
+        <CardHeader title="CPU" />
+        <div className="p-5 pt-3">
+          <Meter
+            label={
+              <span className="flex items-center gap-1.5">
+                <Cpu size={13} /> 使用率
+              </span>
+            }
+            pct={cpuPct}
+            value={
+              load1 !== null
+                ? `load ${load1.toFixed(2)}${cores ? ` · ${cores} 核` : ""}`
+                : cores
+                  ? `${cores} 核`
+                  : undefined
+            }
+          />
+        </div>
+      </Card>
 
       <Card>
-        <CardHeader title="Server Health" />
-        <Table>
-          <thead>
-            <Tr className="border-b border-border">
-              <Th>服务器</Th>
-              <Th>状态</Th>
-              <Th>Agent</Th>
-              <Th>最后心跳</Th>
-              <Th>系统</Th>
-            </Tr>
-          </thead>
-          <tbody>
-            {list.map((s) => {
-              const agent = agentList.find((a) => a.server_id === s.id);
-              return (
-                <Tr key={s.id} className="hover:bg-muted/40">
-                  <Td>
-                    <Link to={`/servers/${s.id}`} className="font-medium hover:text-primary">
-                      {s.name}
-                    </Link>
-                  </Td>
-                  <Td>
-                    <span className="flex items-center gap-2">
-                      <StatusDot status={s.status} />
-                      <Badge tone={statusTone(s.status)}>{s.status}</Badge>
-                    </span>
-                  </Td>
-                  <Td>
-                    {agent ? (
-                      <span className="flex items-center gap-2">
-                        <StatusDot status={agent.status} />
-                        <span className="text-xs text-secondary-text">{agent.status}</span>
-                      </span>
-                    ) : (
-                      <Unavailable label="Agent" />
-                    )}
-                  </Td>
-                  <Td className="text-xs text-muted-foreground">{fmtAgo(agent?.last_heartbeat_at)}</Td>
-                  <Td className="text-xs text-muted-foreground">
-                    {s.os_pretty || "—"} {s.kernel && <Mono>· {s.kernel}</Mono>}
-                  </Td>
-                </Tr>
-              );
-            })}
-            {list.length === 0 && (
-              <Tr>
-                <Td colSpan={5}>
-                  <EmptyState title="暂无服务器" hint="在服务器页面添加第一台" />
-                </Td>
-              </Tr>
-            )}
-          </tbody>
-        </Table>
+        <CardHeader title="内存" />
+        <div className="p-5 pt-3">
+          <Meter
+            label={
+              <span className="flex items-center gap-1.5">
+                <MemoryStick size={13} /> 使用率
+              </span>
+            }
+            pct={memPct}
+            value={
+              memUsed !== null && memTotal !== null
+                ? `${fmtBytes(memUsed)} / ${fmtBytes(memTotal)}`
+                : undefined
+            }
+          />
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader title="磁盘 /" />
+        <div className="p-5 pt-3">
+          <Meter
+            label={
+              <span className="flex items-center gap-1.5">
+                <HardDrive size={13} /> 使用率
+              </span>
+            }
+            pct={diskPct}
+            value={
+              diskUsed !== null && diskTotal !== null
+                ? `${fmtBytes(diskUsed)} / ${fmtBytes(diskTotal)}`
+                : undefined
+            }
+          />
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader title="网络" />
+        <div className="p-5 pt-3">
+          <div className="space-y-2.5">
+            <div className="flex items-baseline justify-between">
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Activity size={13} /> ↓ 接收
+              </span>
+              <span className="text-sm font-medium tabular-nums text-secondary-foreground">
+                {rxBps === null ? "—" : `${fmtBytes(rxBps)}/s`}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <span className="text-xs text-muted-foreground">↑ 发送</span>
+              <span className="text-sm font-medium tabular-nums text-secondary-foreground">
+                {txBps === null ? "—" : `${fmtBytes(txBps)}/s`}
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-text">
+              {rxBps === null
+                ? "非回环接口合计；采样间隔即速率窗口。"
+                : `采样窗口 = agent 采集间隔`}
+            </p>
+          </div>
+        </div>
       </Card>
     </div>
   );
 }
 
-function dockerTargetsNone(online: { status: string }[]): boolean {
-  return online.length === 0;
+// ---- system info -----------------------------------------------------------------
+
+function fmtUptime(sec: string | undefined): string {
+  const n = Number(sec);
+  if (!Number.isFinite(n) || n <= 0) return "—";
+  const d = Math.floor(n / 86400);
+  const h = Math.floor((n % 86400) / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  return d > 0 ? `${d} 天 ${h} 小时` : h > 0 ? `${h} 小时 ${m} 分` : `${m} 分`;
 }
 
-function ResourceMeters({ serverId }: { serverId: string }) {
-  const metrics = useMetrics(serverId);
-  const samples = metrics.data;
-  const memPct = pickMetric(samples, "mem.used_pct");
-  const diskPct = pickMetric(samples, "disk.used_pct");
-  const load1 = pickMetric(samples, "load.load1");
-  const memUsed = pickMetric(samples, "mem.used_bytes");
-  const memTotal = pickMetric(samples, "mem.total_bytes");
-  const diskUsed = pickMetric(samples, "disk.used_bytes");
-  const diskTotal = pickMetric(samples, "disk.total_bytes");
-
-  if (metrics.isLoading) {
-    return <p className="py-6 text-center text-sm text-muted-foreground">读取指标…</p>;
-  }
-  if (memPct === null && diskPct === null && load1 === null) {
-    return (
-      <EmptyState
-        title="指标暂无数据"
-        hint="Agent 每 15s 上报一次；采样到达后此处显示真实使用率"
-      />
-    );
-  }
+function SysInfoCard({ serverId, className }: { serverId: string | undefined; className?: string }) {
+  const sys = useSysInfo(serverId);
+  const d = sys.data;
 
   return (
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-      <Meter
-        label={
-          <span className="flex items-center gap-1.5">
-            <MemoryStick size={13} /> 内存
-          </span>
-        }
-        pct={memPct}
-        value={memUsed !== null && memTotal !== null ? `${fmtBytes(memUsed)} / ${fmtBytes(memTotal)}` : undefined}
-      />
-      <Meter
-        label={
-          <span className="flex items-center gap-1.5">
-            <HardDrive size={13} /> 磁盘 /
-          </span>
-        }
-        pct={diskPct}
-        value={diskUsed !== null && diskTotal !== null ? `${fmtBytes(diskUsed)} / ${fmtBytes(diskTotal)}` : undefined}
-      />
-      <Meter
-        label={
-          <span className="flex items-center gap-1.5">
-            <Cpu size={13} /> 负载 Load 1m
-          </span>
-        }
-        pct={load1 === null ? undefined : Math.min(100, (load1 / 4) * 100)}
-        display={load1 === null ? "—" : load1.toFixed(2)}
-        value="1 分钟平均负载（后端无 CPU% 采样指标，如实展示）"
-      />
-    </div>
+    <Card className={className}>
+      <CardHeader title="系统信息" />
+      <div className="p-5 pt-4">
+        {!serverId ? (
+          <EmptyState title="无在线服务器" />
+        ) : sys.isLoading ? (
+          <p className="py-3 text-sm text-muted-foreground">读取中…</p>
+        ) : sys.error ? (
+          <EmptyState title="sys.info 不可用" hint={String((sys.error as Error).message ?? sys.error)} />
+        ) : d ? (
+          <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+            <KeyValue k="主机名" v={<Mono>{d.hostname}</Mono>} />
+            <KeyValue k="系统" v={d.osInfo || "—"} />
+            <KeyValue k="内核" v={<Mono>{d.kernelVersion || "—"}</Mono>} />
+            <KeyValue k="Agent 版本" v={<Mono>{d.agentVersion || "dev"}</Mono>} />
+            <KeyValue k="运行时长" v={fmtUptime(d.uptimeSeconds)} />
+            <KeyValue k="CPU" v={d.cpuCount ? `${d.cpuCount} 核` : "—"} />
+            <KeyValue
+              k="内存"
+              v={d.memTotalBytes && Number(d.memTotalBytes) > 0 ? fmtBytes(Number(d.memTotalBytes)) : "—"}
+            />
+            <KeyValue
+              k="启动时间"
+              v={
+                Number(d.bootTime) > 0
+                  ? new Date(Number(d.bootTime) * 1000).toLocaleString("zh-CN", { hour12: false })
+                  : "—"
+              }
+            />
+          </div>
+        ) : (
+          <EmptyState title="sys.info 不可用" />
+        )}
+      </div>
+    </Card>
   );
 }

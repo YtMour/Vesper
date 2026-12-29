@@ -38,6 +38,7 @@ import type {
   Me,
   MetricSample,
   Server,
+  SysInfo,
   Task,
 } from "./types";
 
@@ -107,6 +108,42 @@ export function pickMetric(
     return s.value;
   }
   return null;
+}
+
+// ---- sys.info -------------------------------------------------------------------
+
+/** sys.info via the generic task route: create → poll → unwrap. Read op on
+ *  the agent-privilege lane; a fresh idempotency key per fetch so each
+ *  refetch is a real sample, not a replay of the first task. */
+export function useSysInfo(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["sysinfo", serverId],
+    queryFn: async () => {
+      if (!serverId) throw new Error("no server");
+      const created = await api.post<{ id: string }>("/api/v1/tasks", {
+        scope_server_id: serverId,
+        op: "sys.info",
+        params: {},
+        idempotency_key: crypto.randomUUID(),
+      });
+      for (let i = 0; i < 24; i++) {
+        const t = await api.get<Task>(`/api/v1/tasks/${created.id}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: SysInfo };
+          return res.result ?? (t.result as unknown as SysInfo);
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "sys.info failed", t.error_code);
+        }
+        await new Promise((res) => setTimeout(res, 500));
+      }
+      throw new ApiError(200, "sys.info 任务 12s 未返回", "");
+    },
+    enabled: !!serverId,
+    refetchInterval: 120_000,
+    staleTime: 60_000,
+    retry: 1,
+  });
 }
 
 // ---- tasks -------------------------------------------------------------------

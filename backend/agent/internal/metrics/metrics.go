@@ -33,6 +33,16 @@ const (
 type Collector struct {
 	db    *sql.DB
 	every time.Duration
+
+	// M2.1.5+: delta-window state for the rate-style metrics (cpu.usage_pct,
+	// net.rx_bps / net.tx_bps). prevCPU/prevNet are zero until the first
+	// successful delta, which is skipped — a rate needs a window.
+	mu      sync.Mutex
+	prevCPU [2]uint64 // {total jiffies, idle jiffies} of the aggregate cpu line
+	prevNet struct {
+		rx, tx uint64
+		ts     time.Time
+	}
 }
 
 // NewCollector builds a collector. every <= 0 defaults to 30s.
@@ -103,7 +113,142 @@ func (c *Collector) sample(now int64) []*vespercv1.MetricSample {
 		add("disk.used_bytes", map[string]string{"path": "/"}, float64(used))
 		add("disk.used_pct", map[string]string{"path": "/"}, float64(used)/float64(total)*100)
 	}
+	// M2.1.5+: the 1Panel home parity cards need a CPU percentage and a
+	// network rate; both are delta-window metrics computed collector-side.
+	if pct, ok := c.cpuUsagePct(); ok {
+		add("cpu.usage_pct", nil, pct)
+	}
+	if rx, tx, ok := c.netRates(); ok {
+		add("net.rx_bps", nil, rx)
+		add("net.tx_bps", nil, tx)
+	}
 	return out
+}
+
+// cpuUsagePct computes the aggregate CPU busy percentage over the window
+// since the previous sample (100% - idle%, iowait counted as idle). The
+// first call only seeds the window and reports false.
+func (c *Collector) cpuUsagePct() (float64, bool) {
+	total, idle, ok := cpuJiffies()
+	if !ok {
+		return 0, false
+	}
+	c.mu.Lock()
+	prev := c.prevCPU
+	c.prevCPU = [2]uint64{total, idle}
+	c.mu.Unlock()
+	if prev[0] == 0 || total <= prev[0] {
+		return 0, false // unseeded or counter reset
+	}
+	dTotal := total - prev[0]
+	dIdle := idle - prev[1]
+	if dIdle > dTotal {
+		dIdle = dTotal
+	}
+	pct := float64(dTotal-dIdle) / float64(dTotal) * 100
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	return pct, true
+}
+
+// netRates sums the non-loopback rx/tx counters and reports the byte rate
+// over the window since the previous sample. Counter resets (reboot) report
+// 0 rather than a negative burst.
+func (c *Collector) netRates() (rx, tx float64, ok bool) {
+	rxNow, txNow, ok := netCounters()
+	if !ok {
+		return 0, 0, false
+	}
+	now := time.Now()
+	c.mu.Lock()
+	pRx, pTx, pTs := c.prevNet.rx, c.prevNet.tx, c.prevNet.ts
+	c.prevNet.rx, c.prevNet.tx, c.prevNet.ts = rxNow, txNow, now
+	c.mu.Unlock()
+	if pTs.IsZero() {
+		return 0, 0, false
+	}
+	elapsed := now.Sub(pTs).Seconds()
+	if elapsed <= 0 || rxNow < pRx || txNow < pTx {
+		return 0, 0, false
+	}
+	return float64(rxNow-pRx) / elapsed, float64(txNow-pTx) / elapsed, true
+}
+
+// cpuJiffies reads the aggregate "cpu" line of /proc/stat and returns
+// {total, idle} jiffies (idle = idle + iowait).
+func cpuJiffies() (total, idle uint64, ok bool) {
+	if runtime.GOOS != "linux" {
+		return 0, 0, false
+	}
+	data, err := os.ReadFile("/proc/stat")
+	if err != nil {
+		return 0, 0, false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] != "cpu" {
+			break // per-cpu lines follow the aggregate
+		}
+		if len(fields) < 9 {
+			return 0, 0, false
+		}
+		vals := make([]uint64, 0, 8)
+		for _, f := range fields[1:9] {
+			v, err := strconv.ParseUint(f, 10, 64)
+			if err != nil {
+				return 0, 0, false
+			}
+			vals = append(vals, v)
+		}
+		sum := uint64(0)
+		for _, v := range vals {
+			sum += v
+		}
+		return sum, vals[3] + vals[4], true // idle + iowait
+	}
+	return 0, 0, false
+}
+
+// netCounters sums rx/tx bytes of every non-loopback interface.
+func netCounters() (rx, tx uint64, ok bool) {
+	if runtime.GOOS != "linux" {
+		return 0, 0, false
+	}
+	data, err := os.ReadFile("/proc/net/dev")
+	if err != nil {
+		return 0, 0, false
+	}
+	seen := false
+	for i, line := range strings.Split(string(data), "\n") {
+		if i < 2 {
+			continue // two header lines
+		}
+		colon := strings.IndexByte(line, ':')
+		if colon < 0 {
+			continue
+		}
+		name := strings.TrimSpace(line[:colon])
+		if name == "lo" {
+			continue
+		}
+		fields := strings.Fields(line[colon+1:])
+		if len(fields) < 9 {
+			continue
+		}
+		rxV, errRx := strconv.ParseUint(fields[0], 10, 64)
+		txV, errTx := strconv.ParseUint(fields[8], 10, 64)
+		if errRx != nil || errTx != nil {
+			continue
+		}
+		rx += rxV
+		tx += txV
+		seen = true
+	}
+	return rx, tx, seen
 }
 
 // sweep trims the ring buffer to MaxBufferedSamples.

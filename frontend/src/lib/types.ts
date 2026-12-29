@@ -254,6 +254,21 @@ export interface DockerContainerLogs {
   bytes: string;
 }
 
+// ---- sys.info (task-engine read op) ------------------------------------------
+
+/** sys.info result — int64 走 string. */
+export interface SysInfo {
+  hostname: string;
+  osInfo: string;
+  platform: string;
+  agentVersion: string;
+  uptimeSeconds: string;
+  bootTime: string;
+  kernelVersion: string;
+  memTotalBytes: string;
+  cpuCount: string;
+}
+
 /** Envelope shared by every docker REST route (runDockerOp). */
 export interface DockerOpResponse<T> {
   task_id: string;
