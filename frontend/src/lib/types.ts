@@ -217,3 +217,97 @@ export interface BusEvent {
   payload: unknown;
   seq: number;
 }
+// ---- Compose (M2.2 op DTOs) ------------------------------------------------
+// Task results ride protojson → camelCase keys; the REST layer (registry,
+// file, versions) is hand-written gin.H → snake_case. Both shapes noted.
+
+export interface ComposeProjectItem {
+  name: string;
+  managed: boolean;
+  working_dir?: string;
+  file_name?: string;
+  containers_total: number;
+  containers_running: number;
+  status?: string;
+  last_version?: number;
+  last_deployed_at?: string | null;
+}
+
+export interface ComposeProjectListResponse {
+  items: ComposeProjectItem[];
+  discovery: "ok" | "error";
+  discovery_error?: string;
+  task_id?: string;
+}
+
+/** compose.project.status result row (protojson camelCase). */
+export interface ComposeServiceStatus {
+  service: string;
+  containerId?: string;
+  name?: string;
+  image?: string;
+  state?: string;
+  status?: string;
+  ports?: string;
+}
+
+/** up/down/restart/pull result (protojson camelCase). */
+export interface ComposeActionResult {
+  project?: string;
+  action?: string;
+  exitCode?: number;
+  output?: string;
+  truncated?: boolean;
+}
+
+/** compose.project.logs result. */
+export interface ComposeLogsResult {
+  project?: string;
+  logs?: string;
+  truncated?: boolean;
+  bytes?: number;
+}
+
+/** GET/PUT file envelope (REST snake_case). */
+export interface ComposeFile {
+  project: string;
+  working_dir?: string;
+  file_name?: string;
+  version: number;
+  content: string;
+  content_sha256?: string | null;
+  bytes?: number;
+  note?: string;
+  created_by?: string;
+  created_at?: string;
+}
+
+/** Version history row (metadata only). */
+export interface ComposeVersion {
+  version: number;
+  note: string;
+  bytes: number;
+  content_sha256: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ComposeValidateIssue {
+  severity: "error" | "warning";
+  path?: string;
+  line?: number;
+  message: string;
+}
+
+/** PUT file response (deploy chain; up branch optional). */
+export interface ComposeWriteResponse {
+  task_id?: string;
+  version?: number;
+  content_sha256?: string;
+  bytes?: number;
+  note?: string;
+  up?: { task_id?: string; status?: string; result?: ComposeActionResult; poll?: string };
+  status?: string;
+  error?: string;
+  error_code?: string;
+}

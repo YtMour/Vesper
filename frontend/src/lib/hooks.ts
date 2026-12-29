@@ -13,6 +13,15 @@ import type {
   Agent,
   AuditLog,
   BusEvent,
+  ComposeActionResult,
+  ComposeFile,
+  ComposeLogsResult,
+  ComposeProjectItem,
+  ComposeProjectListResponse,
+  ComposeServiceStatus,
+  ComposeValidateIssue,
+  ComposeVersion,
+  ComposeWriteResponse,
   DockerActionResult,
   DockerContainer,
   DockerInfo,
@@ -346,4 +355,220 @@ export function useEventStream() {
       if (retryRef.current) clearTimeout(retryRef.current);
     };
   }, [qc, setSse]);
+}
+// ---- compose (M2.2) -----------------------------------------------------------
+
+/** Task-envelope runner for compose routes: 200-with-result returns the
+ *  result; a failed envelope throws the typed business error; 202 (or a
+ *  non-settled status) polls GET /tasks/:id until settled (bounded 90s —
+ *  pull budgets run long, the owner waits in the UI either way). */
+async function composeFetch<T>(
+  serverId: string | undefined,
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  if (!serverId) throw new Error("no server");
+  const r =
+    method === "GET"
+      ? await api.get<DockerOpResponse<T>>(path)
+      : await api.post<DockerOpResponse<T>>(path, body ?? {});
+  if (r.status === "succeeded" && r.result !== undefined) return r.result as T;
+  if (r.status && r.status !== "succeeded" && (r.error || r.error_code)) {
+    throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+  }
+  const taskId = r.task_id;
+  if (!taskId) throw new ApiError(200, "任务未返回 task_id", "");
+  for (let i = 0; i < 90; i++) {
+    await new Promise((res) => setTimeout(res, 1000));
+    const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+    if (t.status === "succeeded") {
+      const res = (t.result ?? {}) as { result?: T };
+      return (res.result ?? (t.result as T)) as T;
+    }
+    if (["failed", "expired", "cancelled"].includes(t.status)) {
+      throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+    }
+  }
+  throw new ApiError(200, "任务未在 90s 内完成，可在任务中心查看", "");
+}
+
+export function useComposeProjects(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["compose", "projects", serverId],
+    queryFn: async (): Promise<ComposeProjectListResponse> => {
+      const r = await api.get<ComposeProjectListResponse | DockerOpResponse<unknown>>(
+        `/api/v1/servers/${serverId}/compose/projects`,
+      );
+      const env = r as { items?: ComposeProjectItem[]; accepted?: boolean };
+      if (env.items) return r as ComposeProjectListResponse;
+      // 202 pending discovery: give it 3s, then report pending.
+      const taskId = (r as { task_id?: string }).task_id;
+      if (taskId) {
+        for (let i = 0; i < 3; i++) {
+          await new Promise((res) => setTimeout(res, 1000));
+          const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+          if (t.status === "succeeded") {
+            const res = (t.result ?? {}) as { projects?: Array<Record<string, unknown>> };
+            const projects = res.projects ?? [];
+            return {
+              items: projects.map((p) => ({
+                name: String(p.name ?? ""),
+                managed: false,
+                working_dir: String(p.workingDir ?? ""),
+                containers_total: Number(p.containersTotal ?? 0),
+                containers_running: Number(p.containersRunning ?? 0),
+              })),
+              discovery: "ok",
+            };
+          }
+          if (["failed", "expired", "cancelled"].includes(t.status)) break;
+        }
+      }
+      return { items: [], discovery: "error", discovery_error: "discovery pending" };
+    },
+    refetchInterval: 15_000,
+    enabled: !!serverId,
+  });
+}
+
+export function useComposeStatus(serverId: string | undefined, project: string | undefined) {
+  return useQuery({
+    queryKey: ["compose", "status", serverId, project],
+    queryFn: async () => {
+      const res = await composeFetch<{ services?: ComposeServiceStatus[] }>(
+        serverId,
+        "GET",
+        `/api/v1/servers/${serverId}/compose/projects/${encodeURIComponent(project!)}/status`,
+      );
+      return res.services ?? [];
+    },
+    enabled: !!serverId && !!project,
+  });
+}
+
+export function useComposeFile(serverId: string | undefined, project: string | undefined) {
+  return useQuery({
+    queryKey: ["compose", "file", serverId, project],
+    queryFn: () =>
+      api.get<ComposeFile>(
+        `/api/v1/servers/${serverId}/compose/projects/${encodeURIComponent(project!)}/file`,
+      ),
+    enabled: !!serverId && !!project,
+  });
+}
+
+export function useComposeVersions(serverId: string | undefined, project: string | undefined) {
+  return useQuery({
+    queryKey: ["compose", "versions", serverId, project],
+    queryFn: async () =>
+      ITEMS<ComposeVersion>(
+        await api.get(
+          `/api/v1/servers/${serverId}/compose/projects/${encodeURIComponent(project!)}/versions`,
+        ),
+      ),
+    enabled: !!serverId && !!project,
+  });
+}
+
+export type ComposeAction = "up" | "down" | "restart" | "pull";
+
+export function useComposeAction(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { action: ComposeAction; project: string; timeout?: number }) => {
+      const res = await composeFetch<ComposeActionResult>(serverId, "POST",
+        `/api/v1/servers/${serverId}/compose/projects/${encodeURIComponent(p.project)}/${p.action}`,
+        p.timeout ? { timeout: p.timeout } : {});
+      return res;
+    },
+    onSuccess: (_r, p) => {
+      void qc.invalidateQueries({ queryKey: ["compose", "status", serverId, p.project] });
+      void qc.invalidateQueries({ queryKey: ["compose", "projects", serverId] });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+export function useComposeLogs(serverId: string | undefined) {
+  return useMutation({
+    mutationFn: async (p: { project: string; tail?: number }) => {
+      const q = p.tail ? `?tail=${p.tail}` : "";
+      return composeFetch<ComposeLogsResult>(serverId, "GET",
+        `/api/v1/servers/${serverId}/compose/projects/${encodeURIComponent(p.project)}/logs${q}`);
+    },
+  });
+}
+
+export function useComposeValidate(serverId: string | undefined) {
+  return useMutation({
+    mutationFn: (p: { project: string; content: string }) =>
+      composeFetch<{ valid?: boolean; issues?: ComposeValidateIssue[] }>(serverId, "POST",
+        `/api/v1/servers/${serverId}/compose/projects/${encodeURIComponent(p.project)}/file/validate`,
+        { content: p.content }),
+  });
+}
+
+export function useComposeSave(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { project: string; content: string; up?: boolean; note?: string }) => {
+      const r = await api.put<ComposeWriteResponse>(
+        `/api/v1/servers/${serverId}/compose/projects/${encodeURIComponent(p.project)}/file`,
+        { content: p.content, up: p.up ?? false, note: p.note ?? "" },
+      );
+      if (r.version) return r;
+      if (r.error) throw new ApiError(200, r.error, r.error_code);
+      // 202 pending write: wait for the task, then let the refetches land.
+      const taskId = r.task_id;
+      if (!taskId) throw new ApiError(200, "保存未返回 task_id", "");
+      for (let i = 0; i < 90; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") break;
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      return r;
+    },
+    onSuccess: (_r, p) => {
+      void qc.invalidateQueries({ queryKey: ["compose", "file", serverId, p.project] });
+      void qc.invalidateQueries({ queryKey: ["compose", "versions", serverId, p.project] });
+      void qc.invalidateQueries({ queryKey: ["compose", "projects", serverId] });
+      void qc.invalidateQueries({ queryKey: ["compose", "status", serverId, p.project] });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+export function useComposeRollback(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: { project: string; version: number }) =>
+      api.post<ComposeWriteResponse>(
+        `/api/v1/servers/${serverId}/compose/projects/${encodeURIComponent(p.project)}/rollback`,
+        { version: p.version },
+      ),
+    onSuccess: (_r, p) => {
+      void qc.invalidateQueries({ queryKey: ["compose", "file", serverId, p.project] });
+      void qc.invalidateQueries({ queryKey: ["compose", "versions", serverId, p.project] });
+      void qc.invalidateQueries({ queryKey: ["compose", "status", serverId, p.project] });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+export function useComposeRegister(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: { name: string; working_dir: string; file_name?: string }) =>
+      api.post<{ project: { name: string } }>(
+        `/api/v1/servers/${serverId}/compose/projects`,
+        p,
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["compose", "projects", serverId] });
+    },
+  });
 }
