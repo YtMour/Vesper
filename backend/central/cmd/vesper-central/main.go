@@ -136,6 +136,9 @@ func run() error {
 
 	// REST: auth + full API surface + SSE.
 	srv := server.New(d, enrollSvc, taskEng, authSvc, bus)
+	// Task B (M2.1.2-A.1): revoke-cert kicks the live stream (the Hello
+	// cert-status gate guards reconnects only).
+	srv.SetKickAgent(cpSvc.KickAgent)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
