@@ -104,6 +104,8 @@ ufw: 22 + 443
 
 ## 7. 远程 Agent 接入（M2.1.2-A）
 
+> **🗄 归档 2026-12-29**：本节能力冻结（代码在 main，单机回环路径不受影响，缺省无 flag = 回环）。解冻顺序与依据见 [docs/archive/remote-agent-connectivity/README.md](../archive/remote-agent-connectivity/README.md) 与 roadmap §11。
+
 ### 7.1 开启远程模式
 
 ```bash

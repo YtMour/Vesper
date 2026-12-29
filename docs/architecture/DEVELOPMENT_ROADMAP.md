@@ -419,11 +419,13 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 ### 9.9 M2.1.2 Remote Agent Connectivity & Multi-Server Readiness（2026-12-24，规划轮）
 
+> **🗄 归档 2026-12-29**：§9.9–9.11 整条远程连接线封版归档（owner 决定：基础功能优先）。文档迁至 [docs/archive/remote-agent-connectivity/](../archive/remote-agent-connectivity/README.md)，决策记录 + 恢复清单见该目录 README 与 §11。本节保留为历史规划记录。
+
 **性质**：源码审查 + 方案设计 + 测试计划——**本轮不实施架构级修改**，交付后暂停等 owner 批准连接方案。三份文档：
 
-- [M2.1.2_REMOTE_CONNECTIVITY_AUDIT.md](../M2.1.2_REMOTE_CONNECTIVITY_AUDIT.md)——连接链路源码核实（grpcsrv/transport/controlplane/enrollment/pki 逐行 + VPS 实测），发现 F1–F10；
-- [M2.1.2_CONNECTIVITY_DESIGN.md](../M2.1.2_CONNECTIVITY_DESIGN.md)——方案 A（公网 gRPC 端口）/ B（nginx stream）/ C（独立域名）比较 + 推荐 + 拓扑 + 端口/防火墙/证书生命周期/断线恢复；
-- [M2.1.2_TEST_PLAN.md](../M2.1.2_TEST_PLAN.md)——单 VPS 十一用例（netns + veth + 测试身份 + 外部探针）+ 实测/模拟/跨 VPS 边界声明。
+- [M2.1.2_REMOTE_CONNECTIVITY_AUDIT.md](../archive/remote-agent-connectivity/M2.1.2_REMOTE_CONNECTIVITY_AUDIT.md)——连接链路源码核实（grpcsrv/transport/controlplane/enrollment/pki 逐行 + VPS 实测），发现 F1–F10；
+- [M2.1.2_CONNECTIVITY_DESIGN.md](../archive/remote-agent-connectivity/M2.1.2_CONNECTIVITY_DESIGN.md)——方案 A（公网 gRPC 端口）/ B（nginx stream）/ C（独立域名）比较 + 推荐 + 拓扑 + 端口/防火墙/证书生命周期/断线恢复；
+- [M2.1.2_TEST_PLAN.md](../archive/remote-agent-connectivity/M2.1.2_TEST_PLAN.md)——单 VPS 十一用例（netns + veth + 测试身份 + 外部探针）+ 实测/模拟/跨 VPS 边界声明。
 
 **核心发现**（详见 AUDIT §5）：
 
@@ -454,13 +456,15 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 **基线**：M2.1.1 commit `3e1ed5f` · CI `51417592924` · 审查全部源码核实 + VPS 实测，无文档推断。
 
-- [ ] owner 批准连接方案（A+C 演进）→ 实施 SAN 可配置 + leaf 重签 + ufw + T1–T11 实测
-- [ ] owner 批准 L2 RenewCertificate RPC（proto 提案）→ 证书自动续期
-- [ ] 未来第二网络节点 → 跨 VPS 验收清单 8 项
+- [x] owner 批准连接方案（A+C 演进）→ 实施 SAN 可配置 + leaf 重签 + ufw + T1–T11 实测（**§9.10 已实施**；方案 C 域名部分随归档顺延）
+- [ ] ~~owner 批准 L2 RenewCertificate RPC（proto 提案）→ 证书自动续期~~ **归档顺延**（恢复清单 #4）
+- [ ] ~~未来第二网络节点 → 跨 VPS 验收清单 8 项~~ **归档顺延**（恢复清单 #2）
 
 ### 9.10 M2.1.2-A Remote Agent Connectivity 实施（2026-12-24 实施轮）
 
-**性质**：§9.9 规划的方案 A 实施（Task A–F，无 proto/ADR 改动），VPS 16 项实测 + 6 个新单测文件。交付文档 [`M2.1.2_REMOTE_CONNECTIVITY_IMPLEMENTATION.md`](../M2.1.2_REMOTE_CONNECTIVITY_IMPLEMENTATION.md)。
+> **🗄 归档 2026-12-29**：Task A–F 完成态冻结，owner 复审并入恢复清单 #1。见 [归档 README](../archive/remote-agent-connectivity/README.md)。
+
+**性质**：§9.9 规划的方案 A 实施（Task A–F，无 proto/ADR 改动），VPS 16 项实测 + 6 个新单测文件。交付文档 [`M2.1.2_REMOTE_CONNECTIVITY_IMPLEMENTATION.md`](../archive/remote-agent-connectivity/M2.1.2_REMOTE_CONNECTIVITY_IMPLEMENTATION.md)。
 
 - **A**：`VESPER_GRPC_ADDR` 可配置（缺省 `:8443`，旧 `127.0.0.1:8443` 兼容）+ `VESPER_GRPC_PUBLIC_SAN`；install-central.sh `--grpc-public`/`--public-san` 显式远程模式（缺省 loopback，ufw allow 8443 幂等）
 - **B**：server leaf SAN 对账（`leafCoversSANs` superset 判定；覆盖不重签；缺 SAN 原子重签 + `.prev` 回滚对；CA/agent 证书永不触碰）——修 F1+F2
@@ -475,7 +479,9 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 ### 9.11 M2.1.2-A.1 安全闭环审查（2026-12-24 审查轮）
 
-**性质**：M2.1.2-A 四边界只读审查 + 最小修复（零 proto/ADR/DB schema）。报告 [`M2.1.2A_SECURITY_CLOSURE_REVIEW.md`](../M2.1.2A_SECURITY_CLOSURE_REVIEW.md)。
+> **🗄 归档 2026-12-29**：审查 + 5 修复 + close-free 收尾轮全部冻结在 main（`260065c` `424e758` `3e7c616`），owner 复审并入恢复清单 #1。见 [归档 README](../archive/remote-agent-connectivity/README.md)。
+
+**性质**：M2.1.2-A 四边界只读审查 + 最小修复（零 proto/ADR/DB schema）。报告 [`M2.1.2A_SECURITY_CLOSURE_REVIEW.md`](../archive/remote-agent-connectivity/M2.1.2A_SECURITY_CLOSURE_REVIEW.md)。
 
 - **A 恢复能力**：八问逐条 + 完整状态机。T12 mismatch 判定 = 安全拒绝 + 身份更新不完整**两者皆是**。发现两层缺口：A-1 `opts.AgentID` 启动读一次（`AgentIDFn` 修复）；A-2 **池化 SQLite 连接钉死 WAL 读快照** → 跨进程 `agent_id` 写入永久不可见（**一次性连接读取**修复；VPS 实测 12:27/12:32 两次探测都读旧值的根因）。无新 token = 无限 5min 慢环是**设计行为**（限制显式标记）。VPS 实证：re-enroll → kick → **1.01s connected，PID 不变，零拒绝**
 - **B 并发/旧流**：六场景审查。修复 B-1（§8 select 竞态：msgCh 前置 `Kicked()`）、B-2（revoke-cert 只改 DB 不踢活流 → `SetKickAgent`）、B-3（替换 handle 不关旧 Send → `close(old.Send)` + sendDone 分支拆解滞留旧流）。验收：重连侧 cert 状态门 + 活流侧 kick/拆解/revoke-kick 三层，per-RPC DB 复查列提案
@@ -537,3 +543,24 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 - esbuild 原生进程 spawn 被沙箱 EPERM → 构建需完整权限（`pnpm build` 同理）
 - 沙箱出站 HTTP 到 VPS:8080 被截断（空响应，源 198.18.0.1）而 SSH 正常 → `.ops/vps-tunnel.py`（paramiko direct-tcpip，127.0.0.1:18080 → VPS 127.0.0.1:8080），preview/截图/Playwright 全走隧道
 - 部署脚本 `.ops/deploy-web.py`（tar+b64 单文件 SFTP → 原子换入 webroot → VPS 侧 curl 验证）
+
+## 11. 多服务器 / 远程 Agent 线归档决定（2026-12-29，owner）
+
+> owner 原话要旨：「参考 mini-panel（主）、1Panel（副），多服务器管理 / Agent 这些先暂停归档，等完善好了再来——现在先把基础功能打造好。」
+
+### 11.1 决定
+
+- **归档范围**：§9.9–9.11 远程连接线整条（规划 + M2.1.2-A 实施 + A.1 安全闭环），五份文档 `git mv` 至 [`docs/archive/remote-agent-connectivity/`](../archive/remote-agent-connectivity/README.md)，目录 README 为归档主文档（决策记录 + 冻结 commit 清单 + 恢复清单 7 项 + 参考项目研究）。
+- **冻结语义**：暂停扩展线，**不回滚代码**。四个实施 commit（`f9d505c` `cc08bf3` `260065c` `424e758`）+ 接线补交 `3e7c616` 留在 main；单机路径纯 additive（缺省回环 `127.0.0.1:8443`，ufw 未放行 8443），VPS 现网即冻结态。
+- **解冻触发**：第二台真实节点到手，或 owner 明确启动多服务器阶段。
+- **主线切换**：Phase 2 继续走单机基础——下一块 **M2.2 Compose 10 op**（§9.3 排期不变，execx/safepath 基座 M2.0 已铺），其后 M2.3 Terminal → M2.4 前端 → M2.5 单机集成验收。
+
+### 11.2 参考项目结论（详见归档 README §5）
+
+- **mini-panel RFC-001**（`vendor/mini-panel/docs/rfc/001-multi-vps-hybrid.md`，提案非实现）：Vesper 已覆盖且更深——外连方向（ADR-0001）、token→CSR + SAN 身份（ADR-0002）、typed op + journal/reconcile（ADR-0011 + 任务引擎）。**真正的增量四块**，解冻时捡：①§6 Hub 表结构（`node_grants` 按 node×action 授权、`inventory_cache` 带 revision/observed_at）②§10 UI ServerContext 纪律（scope 进 URL、切 node 取消在途请求、offline 锁写）③§11 监控三层保留矩阵 + RSS 预算（对齐 ADR-0006 P2 rollup）④§2/§13「Central 挂了本机不停」验收 + Agent Only 模式。
+- **1Panel core/agent**（`vendor/1panel/`）：反面教材多于正面——方向相反（master 反代 HTTP 入站 vs Vesper agent 出站拨入）、身份绑文件（`agent/middleware/certificate.go` 的 `.nodeProxyID` + `Proxy-Id` vs Vesper SAN URI）、agent 全量 API 镜像（node 侧持续膨胀、功能写两遍）。Vesper 三条都选对了边，**解冻时不许因为 1Panel 长这样就往 agent 搬业务模块**。只拿两样：节点本地身份材料的重装/迁移窗口审计，`ro_*` 按模块切 router 的前端划分习惯。多节点在 1Panel 是 xpack 付费特性——fleet 管理的工程量参照系。
+
+### 11.3 归档轮附带收账
+
+- `3e7c616`：main.go `SetKickAgent` 接线补交（`260065c` B-2 漏 staging，与 `cc08bf3` 同类坑；归档前工作树两侧 `go build ./...` exit 0）。
+- 归档时未决 owner 事项归入恢复清单：A/A.1 复审签认、跨 VPS 8 项、方案 C 域名、L2 RPC、8081 公开化、per-IP 子桶、F6 退避——全部登记在归档 README §4，roadmap 侧不再单独追踪。
