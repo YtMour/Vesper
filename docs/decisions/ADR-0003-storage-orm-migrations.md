@@ -2,11 +2,11 @@
 
 - **状态**：Accepted（R1 评审确认 + 三库职责/运维策略补充，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
-- **相关**：DATABASE_DESIGN.md §1/§8、TECH_STACK.md §3、REFERENCE_ANALYSIS.md §I.6/§II.7
+- **相关**：DATABASE_DESIGN.md §1/§8、TECH_STACK.md §3
 
 ## 背景
 
-两侧存储诉求相反：Central 是聚合点（多节点写入、JSONB、分区、事务），要的是关系型能力；Agent 要的是**零依赖单文件**（跑在小 VPS 上、跟二进制一起装、坏了能删）。参考：mini-panel 单 SQLite（modernc 纯 Go 驱动保静态编译）+ 手写 append-only 迁移数组（"never edit an entry a release has already used"）；1Panel GORM+glebarez/sqlite + gormigrate 自动迁移 + **5 个 SQLite 文件分域**（agent/task/monitor/gpu_monitor/alert，隔离写锁）。
+两侧存储诉求相反：Central 是聚合点（多节点写入、JSONB、分区、事务），要的是关系型能力；Agent 要的是**零依赖单文件**（跑在小 VPS 上、跟二进制一起装、坏了能删）。参考：参考项目 单 SQLite（modernc 纯 Go 驱动保静态编译）+ 手写 append-only 迁移数组（"never edit an entry a release has already used"）；参考项目 GORM+glebarez/sqlite + gormigrate 自动迁移 + **5 个 SQLite 文件分域**（agent/task/monitor/gpu_monitor/alert，隔离写锁）。
 
 ## 决策
 
@@ -23,8 +23,8 @@
 ## 理由
 
 - PG 给 Central 的三样东西不可替代：JSONB（op 参数/审计载荷）、**声明式分区**（metric_samples 日分区 DETACH/DROP）、并发写入（多 agent 批量 COPY）。
-- 1Panel 五库分域证明 SQLite 分库有效；Vesper 收敛为三库（身份/任务/指标按写入频率隔离），够覆盖 Phase 0–5。
-- modernc 驱动 = 静态二进制（mini-panel 注释原话 "so the binary stays static"），无 CGO 交叉编译痛苦。
+- 参考项目 五库分域证明 SQLite 分库有效；Vesper 收敛为三库（身份/任务/指标按写入频率隔离），够覆盖 Phase 0–5。
+- modernc 驱动 = 静态二进制（参考项目 注释原话 "so the binary stays static"），无 CGO 交叉编译痛苦。
 - append-only 迁移是跨版本升级的安全绳：旧二进制读新库的兼容规则可写进规范。
 
 ## 替代方案
@@ -33,9 +33,9 @@
 |---|---|
 | 全 sqlc（Central + Agent） | 开发速度慢（写 SQL + 生成 + review 双份）；repo 接口已隔离，Phase 3 后可逐包迁，不必一步到位 |
 | 全 GORM（含 Agent） | Agent 侧 GORM 迁移自动建表不可 review，且多背一个 ORM 依赖；纯 SQL + 迁移数组更瘦 |
-| Agent 单库 | 指标高频写与任务突发写互踩锁（1Panel 分库的理由） |
-| glebarez/sqlite 替 modernc | 两者皆纯 Go；modernc 社区更大且 mini-panel 已在 30 天监控写入场景验证 |
-| Central 也用 SQLite（1Panel 路线） | 聚合点写放大 + 无分区 + 单写者锁；多机场景明显劣 |
+| Agent 单库 | 指标高频写与任务突发写互踩锁（参考项目 分库的理由） |
+| glebarez/sqlite 替 modernc | 两者皆纯 Go；modernc 社区更大且 参考项目已在 30 天监控写入场景验证 |
+| Central 也用 SQLite（参考项目路线） | 聚合点写放大 + 无分区 + 单写者锁；多机场景明显劣 |
 
 ## 影响
 

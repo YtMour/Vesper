@@ -2,11 +2,11 @@
 
 - **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
-- **相关**：SECURITY_DESIGN.md §3/§4、ARCHITECTURE.md §3.1、DATABASE_DESIGN.md §3、REFERENCE_ANALYSIS.md §I.10
+- **相关**：SECURITY_DESIGN.md §3/§4、ARCHITECTURE.md §3.1、DATABASE_DESIGN.md §3
 
 ## 背景
 
-多机架构的第一个信任问题：新服务器如何安全接入 Central？接入后如何证明"我是 agent #X"而不是冒充者？参考：mini-panel RFC-001 §5（提案）给出 enrollment token（一次性、TTL 10min、存 hash）→ 本机生成私钥发 CSR → Hub 审批发证书 → WSS+mTLS 外连的完整流程；1Panel 用 `Proxy-Id` header 对比 `/etc/1panel/.nodeProxyID` 文件做节点绑定（OSS 可见接口，xpack 实现【待确认】）+ 本地 socket 免认证的 `IsMaster` 分界。
+多机架构的第一个信任问题：新服务器如何安全接入 Central？接入后如何证明"我是 agent #X"而不是冒充者？参考：多机架构 RFC-001 提案给出 enrollment token（一次性、TTL 10min、存 hash）→ 本机生成私钥发 CSR → Hub 审批发证书 → WSS+mTLS 外连的完整流程；对比路线：`Proxy-Id` header 对节点本地指纹文件做绑定 + 本地 socket 免认证的 `IsMaster` 分界。
 
 ## 决策
 
@@ -24,7 +24,7 @@
 - 证书身份 = **连接级认证**，早于任何应用层消息；吊销/轮换/审计都有现成抓手（证书表）。
 - token 只引导信任、不承载运行时认证——10min 一次性窗口把 enrollment 攻击面缩到最小。
 - 私钥本机生成不过网：enroll 响应被 MITM 也偷不走私钥（RFC-001 同款判断）。
-- SAN 绑定取代 1Panel 的文件指纹对比：内核/TLS 层保证，少一个可被篡改的本地文件。
+- SAN 绑定取代 参考项目的文件指纹对比：内核/TLS 层保证，少一个可被篡改的本地文件。
 
 ## 替代方案
 
@@ -33,7 +33,7 @@
 | 共享预共享 token + TLS（无 per-agent 证书） | 无独立身份：一个 token 泄 = 全网 agent 身份可冒充；无法单节点吊销 |
 | 外部 CA（cert-manager/acme） | 多一个依赖；自托管面板自管 CA 是行业常态（Vault/Consul 同款） |
 | SSH 引导（Central 存节点 SSH 凭据反连） | 要存全网 SSH 私钥 + 节点开 22 入站；违背外连原则 |
-| 1Panel Proxy-Id 文件指纹 | 本地文件可被 root 以下攻击者读/改；证书 SAN 更强 |
+| 参考项目 Proxy-Id 文件指纹 | 本地文件可被 root 以下攻击者读/改；证书 SAN 更强 |
 
 ## 影响
 

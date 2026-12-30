@@ -59,7 +59,7 @@
 
 **进**：2-A Docker/Container（22 op）+ 2-B Compose（10 op）+ 2-C Terminal D5（独立会话模型全链）+ 2-D 单机集成验收 + M2.0 quick-win 批（#11-14）+ execx/safepath 基座。
 
-**不进**（owner §8 约束）：Phase 3 网站部署/nginx（M5）；已签署 ADR 改动（terminal 契约全部映射 ADR-0005 原文 + additive proto）；Helper 权限架构变更（rootd 模型原样，docker op 只是新 RootSpec 注册）；Terminal 任务化（独立会话实体）；第二台 VPS 必要前提（T8 边界表标注）；vendor GPL 复制（设计思路 cite，行为规格重实现）。
+**不进**（owner §8 约束）：Phase 3 网站部署/nginx（M5）；已签署 ADR 改动（terminal 契约全部映射 ADR-0005 原文 + additive proto）；Helper 权限架构变更（rootd 模型原样，docker op 只是新 RootSpec 注册）；Terminal 任务化（独立会话实体）；第二台 VPS 必要前提（T8 边界表标注）；参考项目源码复制（设计思路重实现，不搬代码）。
 
 ---
 
@@ -85,14 +85,14 @@ proto docker.proto（22 op）→ gen-proto → rootd dockerops 子包（SDK 单�
 
 **验收门**：T1.1-T1.8 + T2.1-T2.5（权限边界与 ops 同批采样——lsof 采样窗口就是测试窗口）。
 
-**状态（2026-12-29，M2.1.5 补全）**：✅ 设计 22 op 中 M2.1 只落了容器核心 7 个（info/list/inspect/start/stop/restart/stats）。vendor 精华分析（REFERENCE_ANALYSIS §II.6，1Panel container 模块四视图）点名缺口后补 **M2.1.5 十六 op**（commit `05e93b9` + 前端 `d300906`）：
+**状态（2026-12-29，M2.1.5 补全）**：✅ 设计 22 op 中 M2.1 只落了容器核心 7 个（info/list/inspect/start/stop/restart/stats）。容器模块四视图盘点点名缺口后补 **M2.1.5 十六 op**（commit `05e93b9` + 前端 `d300906`）：
 
 - **container**：logs（tail 有界 [0,5000]，0→200；rootd 侧 demux 8 字节帧头 + 256 KiB cap）、remove（destructive）、create（name/image/cmd/env/ports/volumes/restart/network/privileged——端口与 bind 全部 argv-lane 纯函数解析，`ParsePortSpec`/`ParseBindSpec` 无 shell）
 - **image**：list（created 降序、sha256 短 12 位）、inspect（白名单投影：Config.Env/RootFS/History 留在 rootd）、pull（JSONL 进度流收敛为最后一行 status，默认 600s 上限 7200s）、remove（destructive，untagged+deleted 回传）、tag
 - **network**：list/inspect（`network.Summary = Inspect` 别名，IPAM.Config → subnets 白名单）、create（driver 默认 bridge + 可选 CIDR）、remove（destructive）
 - **volume**：list/inspect/create/remove（destructive）
 
-注册表 7→23 op。rootd 校验前置（ValidateTarget/ValidateImageTarget/ValidateTag/ValidateSubnet 全在 socket 之前）；四个 remove 全 Destructive（intent-first 审计对）；central taskengine 16 条 + REST 15 路由（读 7 条 docker:read / 变更 8 条 docker:admin）。前端 DockerPage 四 tab（容器/镜像/网络/卷，1Panel 模块对位）+ 容器详情日志卡（tail 500，15s 轮询）+ force remove。
+注册表 7→23 op。rootd 校验前置（ValidateTarget/ValidateImageTarget/ValidateTag/ValidateSubnet 全在 socket 之前）；四个 remove 全 Destructive（intent-first 审计对）；central taskengine 16 条 + REST 15 路由（读 7 条 docker:read / 变更 8 条 docker:admin）。前端 DockerPage 四 tab（容器/镜像/网络/卷，模块对位）+ 容器详情日志卡（tail 500，15s 轮询）+ force remove。
 
 VPS E2E 实证（2026-12-29）：images（vesper-central:phase1 / golang:1.26 / postgres:16-alpine）、networks（含 smoke_default）、volumes、smoke-web-1 日志 demux 干净；volume create→remove、network create(172.31.0.0/24)→remove、image tag nginx:alpine→vesper-tag-test:v1→remove（untagged 语义：只掉 tag 不掉层）全 succeeded；rootd-audit JSONL 三对 intent/result 齐全，create/tag 只有 result。测试：dockerops 纯函数套件（ref/tag/port/bind/tail/demux）+ rootd docker_full_test（23 op 计数、validate-before-socket、审计对、映射）+ fakeBackend 16 可编排方法。
 
@@ -118,7 +118,7 @@ DockerPage（容器表格/操作/日志抽屉/镜像网络卷 tab/create 对话�
 
 **验收门**：T4.15 + T7.3 E2E 新旅程。
 
-**形态注记（2026-12-29，owner 决策）**：**单面板**——参考项目（mini-panel / 1Panel）都没有「服务器」概念，装在哪台管哪台。servers 表降级为内部执行链路（agent→rootd 的 typed op 管道）+ 多服务器复活点（A.1 归档线），不再出现在产品表面：导航摘掉「服务器」项（`/servers` 路由保留）、Docker/Compose 走 `useLocalServer()`（唯一在线服务器即本机）、总览去服务器计数卡、审计/任务去服务器过滤器。多服务器线复活时 selector 按 `count>1` 挂回，执行层零改动。
+**形态注记（2026-12-29，owner 决策）**：**单面板**——参考项目都没有「服务器」概念，装在哪台管哪台。servers 表降级为内部执行链路（agent→rootd 的 typed op 管道）+ 多服务器复活点（A.1 归档线），不再出现在产品表面：导航摘掉「服务器」项（`/servers` 路由保留）、Docker/Compose 走 `useLocalServer()`（唯一在线服务器即本机）、总览去服务器计数卡、审计/任务去服务器过滤器。多服务器线复活时 selector 按 `count>1` 挂回，执行层零改动。
 
 ### M2.5 — 集成验收（2-D）
 
@@ -173,7 +173,7 @@ M2.4+M2.5 ──→ M2.6 (收尾)
 
 | # | 风险 | 概率/影响 | 缓解 |
 |---|---|---|---|
-| R1 | **docker root 等价残留**——rootd 持 socket 即 root 等价（§2 原文，不可根除） | 已知/高 | 边界在节点防火墙：2375/2376 不暴露 + diag 自查（T2.5）；特权码门；binds jail；审计全参数。**接受并记录**（1Panel/mini-panel 同处境） |
+| R1 | **docker root 等价残留**——rootd 持 socket 即 root 等价（§2 原文，不可根除） | 已知/高 | 边界在节点防火墙：2375/2376 不暴露 + diag 自查（T2.5）；特权码门；binds jail；审计全参数。**接受并记录**（同类架构同处境） |
 | R2 | **单 VPS 资源竞争**——dockerd+PG+central+agent 同驻 1.9G，OOM 或延迟失真 | 中/中 | T0 轻镜像纪律（busybox/alpine）；峰值标注「同驻条件」不当生产基线（T8）；回滚路径（旧 binary 留存） |
 | R3 | **WS↔gRPC 桥复杂度**——双工帧批量/背压/半关是 M2.3 最大新面积 | 中/高 | T.12 内部序（T-b rootd 独立可测先打通）；T-c 最小环里程碑；帧批量 16KB/50ms 阈值有推导依据；T4.14 帧压测 |
 | R4 | **proto 契约面膨胀**——docker/compose/terminal 三块新消息，未来 breaking 压力 | 低/中 | 全 additive 纪律；buf breaking CI 已就位；docker.proto/compose.proto 独立文件隔离演进 |

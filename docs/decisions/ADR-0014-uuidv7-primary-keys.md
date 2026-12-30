@@ -28,7 +28,7 @@ Vesper 所有表（PG + Agent 三 SQLite）需要统一主键策略。R0 留了"
 
 | 方案 | 否决理由 |
 |---|---|
-| bigint 自增（1Panel/GORM 默认） | Agent 离线生成要号段服务或双写协调；多 Central 冲突；跨表 join 时类型统一但仍要 string 化暴露 |
+| bigint 自增（参考项目/GORM 默认） | Agent 离线生成要号段服务或双写协调；多 Central 冲突；跨表 join 时类型统一但仍要 string 化暴露 |
 | UUIDv4 | 索引随机插入页分裂；高频表写放大 |
 | ULID / KSUID | 可用但 google/uuid NewV7 已够标准（RFC 9562）；少一个生态 |
 | Snowflake | 要 worker id 分配与时钟回拨处理；单人项目过重 |

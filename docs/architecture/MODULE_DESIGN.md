@@ -58,7 +58,7 @@
 - **Agent ops**：`docker.container.{list,inspect,start,stop,restart,remove,logs,stats}`、`docker.image.{list,pull,remove,tag}`、`docker.network.*`、`docker.volume.*`、`docker.container.create`（run 参数白名单化——**不是任意 run**，字段级 schema）。
 - **Central**：Docker service（透传 + 任务包装）；logs/stats 走流式（控制流分块回传）。
 - **前端**：容器表格（状态/端口/镜像）、操作菜单、日志抽屉（tail 流）、镜像管理。
-- 依赖：M15、M2。参考：1Panel `agent/app/service/container*.go`（20+ 文件）的能力面。
+- 依赖：M15、M2。参考：参考项目（20+ 文件）的能力面。
 
 ### M4 Docker Compose（Phase 2）
 - **Agent ops**：`compose.project.{list,up,down,restart,pull,logs}`、`compose.file.{read,write,validate}`（写前 YAML 解析校验 + 目录锁）。
@@ -67,16 +67,16 @@
 - 依赖：M3（同基座）、M7（文件落盘）。
 
 ### M5 Websites / Nginx（Phase 3）
-- **Agent ops**：`nginx.{status,reload,test}`、`site.{list,create,update,remove}`、`site.vhost.{read,write,test}`（写前 `nginx -t`，失败恢复——mini-panel 纪律）、`site.accesslog`。
+- **Agent ops**：`nginx.{status,reload,test}`、`site.{list,create,update,remove}`、`site.vhost.{read,write,test}`（写前 `nginx -t`，失败恢复——参考项目纪律）、`site.accesslog`。
 - 模型：站点（域名/根目录/反代目标/证书引用/PHP 或静态）。
 - **前端**：站点列表、vhost 编辑器、反代快捷、访问日志。
-- 依赖：M2、M15、M6（证书）、M7。参考：mini-panel `internal/vhost/` + 1Panel `agent/app/service/website*.go`。
+- 依赖：M2、M15、M6（证书）、M7。参考：参考项目 + 参考项目。
 
 ### M6 SSL Certificates（Phase 3）
 - **Agent ops**：`ssl.cert.{list,install,remove}`、`ssl.acme.{issue,renew,status}`（HTTP-01 走本机 nginx webroot；DNS-01 走 DNS provider API——凭据进 credentials）。
 - 续期：Central `schedules` 驱动（每日检查，到期前 30d 续）或 agent 本地 timer——**建议 Central 调度**（统一审计；agent 离线时续期延迟可接受，节点侧留兜底 timer 可选）。
 - **前端**：证书列表（到期倒计时）、ACME 账号/DNS 账号管理、手动上传。
-- 依赖：M2、M15、credentials。ACME 库：lego（1Panel 同款，注意其 fork replace 的教训——直接用上游）。
+- 依赖：M2、M15、credentials。ACME 库：lego（同款，注意其 fork replace 的教训——直接用上游）。
 
 ### M7 File Manager（Phase 2）
 - **Agent ops**：`file.{list,stat,mkdir,rename,remove,chmod,chown,read,write}`（分块）、路径校验（root jail 可配：`/` 或前缀白名单）、回收站（可选）。
@@ -98,7 +98,7 @@
 ### M10 Databases（Phase 3）
 - **Agent ops**：`db.mysql.*`、`db.postgres.*`、`db.redis.*`：实例状态、库/用户 CRUD、备份（mysqldump/pg_dumpall argv）、远程访问开关（bind/防火墙）。
 - **前端**：实例列表、库表用户管理、备份任务。
-- 依赖：M2、M15、credentials。Web 管理（phpMyAdmin/Adminer 式）延后——**建议先不做**，psql/mysql CLI + 备份够用（mini-panel 的 pma/adminer 是重水区）。
+- 依赖：M2、M15、credentials。Web 管理（phpMyAdmin/Adminer 式）延后——**建议先不做**，psql/mysql CLI + 备份够用（参考项目的 pma/adminer 是重水区）。
 
 ### M11 Web Terminal（Phase 2）
 - **独立会话模型（D5 修订，不走任务管线）**：租约（POST leases，60s 单次消费、无续期）→ WS 握手（Origin 校验 + lease 原子消费）→ `terminal_sessions` 实体（pending→active→closing→closed）→ 五路关闭收敛（客户端主动/超时 idle 15min+absolute 4h/shell 退出/管理员 kill/agent 离线；close_reason 映射见 ARCHITECTURE §3.4）→ close_reason + 字节计数落审计。断开重连 = 新租约新会话（无接管）；PTY 清理与孤儿回收见 ARCHITECTURE §3.4。状态机详见 ARCHITECTURE §3.4、表结构 DATABASE_DESIGN §5b。
@@ -126,7 +126,7 @@
 - **两层**：① Central 自备份（PG dump + pki + config → 远端）；② 节点备份任务（对象：compose 文件/站点目录/DB dump/容器卷 tar → 本地目录 + S3 兼容远端）。
 - **存储拓扑（ADR-0015）**：`S3Compatible` 与 Central 自备份跑在 **Central 侧**；节点本地备份经 Helper 用 `LocalStorage`；节点远端备份（S3）由节点流向 **Central 中转**（节点不直连对象存储，凭据只在 Central 解密）。
 - **Storage Provider 接口（D15 修订）**：`Put/Get/List/Delete/Stat` + 能力探测（multipart/range）；实现 `LocalStorage`（**openat2 RESOLVE_BENEATH 内核 jail**，回退 dirfd+O_NOFOLLOW walk；tmp+rename 原子写 + 父目录 fsync + 覆盖审计）与 `S3Compatible`（MinIO/R2/B2/AWS，endpoint/path-style 可配，凭据走 credentials 库）。**接口 Phase 1 定型、LocalStorage Phase 2 落地（开发/测试）、S3 + 业务 Phase 4**（DP-3 决议：key 即对象 ID，ADR-0015）。
-- **Agent ops**：`backup.{create,restore,list,verify}`（tar/zstd argv、MANIFEST + 签名——mini-panel `internal/backup/` 模式；restore 为 destructive 级，经 Helper）。
+- **Agent ops**：`backup.{create,restore,list,verify}`（tar/zstd argv、MANIFEST + 签名——参考项目 模式；restore 为 destructive 级，经 Helper）。
 - **前端**：备份策略（schedules 驱动）、历史、恢复向导（两步确认 + 输入目标名防误触）。
 - 依赖：M4/M5/M10 的对象、Storage Provider、M15、Helper。
 

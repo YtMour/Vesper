@@ -73,7 +73,7 @@
 | `internal/bridge` | **REST ↔ gRPC 桥**：API 层把"对某服务器的操作"翻译成 DispatchTask 并等结果/流进度 |
 | `internal/storage` | Storage Provider（接口 + LocalStorage/S3Compatible 实现）与备份目标管理（ADR-0015） |
 
-分层沿用 1Panel 的 **api → service → repo → model**（`core/app/{api,service,repo,model}` 结构），但 repo 接口隔离以便未来逐包迁 sqlc（TECH_STACK §5）。
+分层沿用 参考项目的 **api → service → repo → model**（`core/app/{api,service,repo,model}` 结构），但 repo 接口隔离以便未来逐包迁 sqlc（TECH_STACK §5）。
 
 ### 2.2 Agent（`backend/agent/`）
 
@@ -90,16 +90,16 @@
 | `internal/metrics` | gopsutil 采集环 + SQLite 缓冲 + 批量上报 + 本地保留 |
 | `internal/config` | `/etc/vesper/agent.yml` + 证书路径 + 版本信息（ldflags 注入） |
 
-**Agent 内部纪律**（抄 mini-panel `internal/ctl` 的精神，重实现）：
+**Agent 内部纪律**（抄 参考项目 的精神，重实现）：
 
 - op 边界校验：参数从 proto 解码后**再过一遍 domain 校验**（路径穿越、用户名正则、端口范围……），校验失败 = 协议错误而非 panic；
 - 一切外部命令走 **argv exec**（`exec.CommandContext(name, args...)`），代码里禁止 `sh -c` 拼接；
 - 机密（密码/私钥）只出现在 task payload（mTLS 内）与 op 参数结构体里，**不进日志**（journal 存参数时按字段名 redact）；
-- 变更类 op 按锁键串行（同 mini-panel Server.mu 的理由：包管理器/nginx/数据库互踩）。
+- 变更类 op 按锁键串行（同 参考项目 Server.mu 的理由：包管理器/nginx/数据库互踩）。
 
 ### 2.3 Agent 进程架构：主进程 + Privileged Helper（D11 修订）
 
-> 2026-12-22 评审修订：D11 从「root 单进程 + 注册表」改为「低权限主进程 + root Helper」双进程——mini-panel `mpn web`/`mpn root` 模型的 Vesper 化。安全论证见 SECURITY_DESIGN §1，分阶段计划见 ADR-0011。
+> 2026-12-22 评审修订：D11 从「root 单进程 + 注册表」改为「低权限主进程 + root Helper」双进程——参考项目/`mpn root` 模型的 Vesper 化。安全论证见 SECURITY_DESIGN §1，分阶段计划见 ADR-0011。
 
 **进程拓扑**：
 
@@ -108,11 +108,11 @@
 | `vesper-agent serve` | `vesper-agent.service` | `vesper-agent`（系统账户、nologin、home=/var/lib/vesper） | 传输、任务执行、注册表、指标采集、journal、非特权 ops、文件 jail 读 |
 | `vesper-agent root-serve` | `vesper-root.service` | `root` | **同一个二进制**；只干四件事：验 peer、二次校验参数、执行 root ops、记审计 |
 
-- 同一 release 产物（单二进制双模式），安装器放置一次 `/usr/local/bin/vesper-agent`，两个 unit 引用不同子命令——mini-panel 的 `mpn`/`mpn web`/`mpn root` 分发模型。
+- 同一 release 产物（单二进制双模式），安装器放置一次 `/usr/local/bin/vesper-agent`，两个 unit 引用不同子命令——参考项目的 `mpn`/`mpn web`/`mpn root` 分发模型。
 - **通道**：Unix Domain Socket `/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent），承载 **gRPC-over-UDS**——复用 buf 生成的同一套 op 参数 message，白拿 deadline/status code/流式；不引入新序列化。**socket 归属**：目录由 systemd `RuntimeDirectory=vesper` 创建（0755），rootd 启动时创建 socket 并 chmod **0660 root:vesper-agent**（组 = agent 主组），每次启动重建。
 - **身份**：Helper 对每条连接取 **SO_PEERCRED**（`golang.org/x/sys/ucred`，内核保证、不可伪造）→ uid 必须命中 `/etc/vesper/rootd.yml`（0600 root 属主）允许清单（默认仅 vesper-agent uid）。无 token、无 TLS——文件权限 + 内核身份即认证。
-- **op 分发**：注册表每个 op 声明 `privilege: agent | root`；executor 对 root op 透明代理（SubTask 语义不变，调用方无感）；**Helper 侧独立二次校验参数**（不信任主进程已校验——mini-panel "every value is checked again" 纪律）。
-- **并发模型**：变更类 op 按锁键**串行**（mini-panel Server.mu 同理）；`InvokeStream`（进度/终端字节）走独立并发通道，per-session 上限。
+- **op 分发**：注册表每个 op 声明 `privilege: agent | root`；executor 对 root op 透明代理（SubTask 语义不变，调用方无感）；**Helper 侧独立二次校验参数**（不信任主进程已校验——参考项目 "every value is checked again" 纪律）。
+- **并发模型**：变更类 op 按锁键**串行**（参考项目 Server.mu 同理）；`InvokeStream`（进度/终端字节）走独立并发通道，per-session 上限。
 - **审计**：Helper 写 **rootd 本地 append-only 审计**（`/var/log/vesper/rootd/audit-<gen>.jsonl`，文件 0640 root:vesper-agent / 目录 0750——**不写 agent 的 vesper.db**，保住单写者纪律；rootd 写、agent 只读），记录 event_id（uuid v7，去重主键）+ (gen, seq) 位点坐标 + op、peer uid、redacted 参数、argv 级、耗时、结果；agent tail 该文件（游标 (gen,seq) 存 vesper.db meta），经控制流 `RootdAuditBatch` 转发 Central（≤500 条/批，**ack 后才推进游标**），Central 按 `audit_logs.source_event_id` 去重。root 面留痕**不依赖主进程诚实**：Central 不可用时 rootd 只写本地、删除门控靠心跳游标；**破坏性 op 走 Intent（执行前 fsync）/Result（success/failed/unknown）两段式**；**容量保护**：75% 告警 / 90% 破坏性 op fail-closed（**原子容量准入**，预留制防并发绕过）/ 100% **Emergency Audit Reserve（1MB 专用预留）+ 崩溃可恢复六步截断流程**（Intent→fsync→删 gen→Result→fsync→告警，禁静默删除）+ 四指标可观测（ADR-0011 规格补充）。
 - **机密**：secret 字段只存在于 UDS 帧内存（socket 0660 + journal redact）；Phase 5 可选 side-channel 强化。
 - **故障域**：rootd 挂 → root ops 快速失败 `helper-unavailable`，非特权功能（指标/列表/读取）照常；systemd 各自 `Restart=always`；Helper 健康进心跳，Dashboard 可见。
@@ -245,10 +245,10 @@ service EnrollmentService {
 ## 4. REST API（浏览器 ↔ Central）
 
 - 前缀 `/api/v1`；风格：**资源化 + 动作混合**（列表/CRUD 资源化，运行动作 `POST /tasks` 或 `POST /servers/{id}/docker/containers/{name}/restart` 后者内部生成 task）。
-- 响应包装：`{code, message, data}`（1Panel helper 模式）或纯 REST + 错误对象——**建议纯 REST**（`data` + `error{code,message,details}`），SPA 配 TanStack Query 更顺。
-- 认证：session cookie（HttpOnly + SameSite=Lax + CSRF 双提交头 `X-Vesper-CSRF`）或 API Key 签名头（`X-Vesper-Key-Id` + `X-Vesper-Signature: hex(HMAC-SHA256(key, "vesper:"+ts))` + `X-Vesper-Timestamp`，±300s 窗口 + nonce 防重放——1Panel `1Panel-Token/1Panel-Timestamp` 方案的强化版）。
+- 响应包装：`{code, message, data}`（参考项目 helper 模式）或纯 REST + 错误对象——**建议纯 REST**（`data` + `error{code,message,details}`），SPA 配 TanStack Query 更顺。
+- 认证：session cookie（HttpOnly + SameSite=Lax + CSRF 双提交头 `X-Vesper-CSRF`）或 API Key 签名头（`X-Vesper-Key-Id` + `X-Vesper-Signature: hex(HMAC-SHA256(key, "vesper:"+ts))` + `X-Vesper-Timestamp`，±300s 窗口 + nonce 防重放——参考项目 方案的强化版）。
 - 分页/过滤/排序统一 `?page=&per_page=&sort=&filter[...]`；SSE `/api/v1/events?channels=tasks,alerts,servers`。
-- 权限：每 handler 声明权限码（中间件表驱动，参考 1Panel `@x-panel-log` 审计元数据的思路——Vesper 用 Go struct tag 声明 `vesper:"perm=servers:update,audit=..."`）。
+- 权限：每 handler 声明权限码（中间件表驱动，参考 参考项目 审计元数据的思路——Vesper 用 Go struct tag 声明 `vesper:"perm=servers:update,audit=..."`）。
 
 **API 面示例**（Phase 1–2 骨架）：
 
@@ -290,11 +290,11 @@ frontend/src/
 
 - **服务器 scope 是全局状态**：URL 携带 `/s/:serverId/...`（RFC-001 §10："每页的 scope 在 URL 里，不只存 session"）；切服务器 = 取消 in-flight query、清 selection、destructive 表单不复用。
 - 任务进度：SSE → `queryClient.invalidateQueries` + 任务详情页乐观订阅。
-- 终端：独立 Zustand dock store（多标签终端会话，参考 1Panel `TerminalDockSessionStore`），xterm 实例挂在 dock，路由切换不杀会话。
+- 终端：独立 Zustand dock store（多标签终端会话，参考 参考项目），xterm 实例挂在 dock，路由切换不杀会话。
 
 ## 6. 异步任务系统
 
-### 6.1 状态机（融合 RFC-001 §7 与 1Panel task 引擎）
+### 6.1 状态机（融合 RFC-001 §7 与 参考项目 task 引擎）
 
 ```text
 Central 侧:  pending ──(TTL 过期未派发)──→ expired
@@ -324,7 +324,7 @@ Agent 侧:   received → journal(persist idempotency) → running
 | 锁 | Agent 按 op 声明的 lock-key 串行（`docker:<container>`、`nginx:reload`、`apt:*` 全局……），冲突任务排队或 `locked` 拒绝 |
 | 日志 | Agent 侧 step 日志落 `task.db`（环形保留），Central 拉取/流式追加到 `task_logs`（PG，按 task 分区或按月） |
 | 计划任务 | cron 表达式 → Central `schedules` 表 → 到期生成任务走同一派发管线（robfig/cron 在 Central 侧触发） |
-| 批量 | 一个父任务 N 个子任务（per server），`ParentID` 关联（1Panel ParentID 模式）；canary/并发度/stop-on-failure 在父任务参数 |
+| 批量 | 一个父任务 N 个子任务（per server），`ParentID` 关联（ParentID 模式）；canary/并发度/stop-on-failure 在父任务参数 |
 
 ### 6.3 派发管线
 
@@ -393,7 +393,7 @@ OUTBOX 用 PG 事务保证"任务入库"与"派发意图"原子；dispatcher 崩
 | # | 决策 | 本设计取值的理由摘要 |
 |---|---|---|
 | D1 | gRPC 双向流（Agent 外连）作控制面 | 契约免费、mTLS 原生、流控/多路复用；对比 WS+JSON 要手搓信封 |
-| D2 | Agent 身份 = per-agent 客户端证书（SAN 绑定 agent_id）+ enrollment token 引导 | RFC-001 §5 流程 + 1Panel Proxy-Id 绑定思想的证书化 |
+| D2 | Agent 身份 = per-agent 客户端证书（SAN 绑定 agent_id）+ enrollment token 引导 | RFC-001 §5 流程 + 参考项目 Proxy-Id 绑定思想的证书化 |
 | D3 | Central GORM+migrate / Agent 纯 SQL+append-only 迁移 | 开发速度 vs 节点纪律，各取所长 |
 | D4 | 文件小操作走控制流关联、大文件走独立 stream | 少一个端口/连接语义；分块流控 |
 | D5 | 终端：浏览器 WS ↔ Central 桥 ↔ Agent stream + **独立会话模型**（租约/双超时/五路关闭/审计，不走任务管线）——**R1 修订** | 节点不开端口；交互流无重试语义；§3.4、SECURITY_DESIGN §6、ADR-0005 |
@@ -402,8 +402,8 @@ OUTBOX 用 PG 事务保证"任务入库"与"派发意图"原子；dispatcher 崩
 | D8 | op 参数校验：proto 为准，Zod 仅 UI 层 | 单一契约源 |
 | D9 | slog 替代 logrus | 标准库、零依赖 |
 | D10 | coder/websocket（浏览器侧 WS） | 维护活跃度 |
-| D11 | **低权限主进程 + root Helper 双进程**（UDS + SO_PEERCRED + 固定 typed op + Helper 侧二次校验 + root 审计）——**R1 修订** | mini-panel mpn web/root 模型 Vesper 化；§2.3、SECURITY_DESIGN §1、ADR-0011 |
-| D12 | Monorepo：go.work 聚合 central/agent/api-gen 三 module | 1Panel 双 module 先例 + buf 生成共享 |
+| D11 | **低权限主进程 + root Helper 双进程**（UDS + SO_PEERCRED + 固定 typed op + Helper 侧二次校验 + root 审计）——**R1 修订** | 参考项目 mpn web/root 模型 Vesper 化；§2.3、SECURITY_DESIGN §1、ADR-0011 |
+| D12 | Monorepo：go.work 聚合 central/agent/api-gen 三 module | 参考项目双 module 先例 + buf 生成共享 |
 | D13 | MVP = Phase 1+2（Docker/Compose/Files/Services/Terminal/Monitoring/Dashboard） | 首版交付时间 |
 | D14 | 全表 UUIDv7 主键 | 时间有序、索引友好、可离线生成 |
 | D15 | 备份远端：**Storage Provider 接口先行**（LocalStorage + S3Compatible 双实现），S3 SDK 首选实现，业务 Phase 4——**R1 修订** | 接口隔离依赖树；ADR-0015 |
@@ -415,4 +415,3 @@ OUTBOX 用 PG 事务保证"任务入库"与"派发意图"原子；dispatcher 崩
 3. **断线恢复三件套**（Agent transport 验收标准）：① **消息确认**——每条 DispatchTask 必有 TaskAccepted/TaskRejected 应答，心跳必有 HeartbeatAck；② **状态 reconcile**——重连后按 journal_seq 差集对账，Central 以 Agent journal 校正 unknown 任务；③ **幂等执行**——幂等键两端唯一约束，重复派发回放不重跑。语义定级：**传输 at-least-once + 执行 effective exactly-once**，不宣称网络层 exactly-once。
 4. **UUIDv7 统一主键**：所有新表（PG + SQLite）主键一律 UUIDv7（时间有序、索引友好、可离线生成）；Go 侧 `google/uuid` NewV7（精确版本 Phase 1 锁定）；proto 里以 string 传输。
 5. **Go 版本与依赖统一**：三 module（central/agent/api-gen）`go.mod` 同 `go` + `toolchain` 指令；go.work 聚合；`scripts/check-versions.sh` 进 CI；依赖升级单点（renovate/Dependabot）+ go-licenses 扫描。
-6. **vendor 只读**：`vendor/` 仅参考源码——不修改、不格式化、不复制代码进主干；引用写路径；PR 出现与 vendor 高相似代码块即打回（AGENTS.md §4 制度化）。

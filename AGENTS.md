@@ -13,7 +13,7 @@ Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQ
 | `api/proto/` | 契约唯一真源。改 proto 必须跑 `scripts/gen-proto.sh` 重新生成，不许手改 `api/gen/`。 |
 | `backend/central/` `backend/agent/` | 两个独立 Go module，由根 `go.work` 聚合。共享类型只经 `api/gen`，禁止互相 import 内部包。 |
 | `frontend/` | pnpm 管理。状态：TanStack Query（服务器状态）+ Zustand（UI 状态），不许混用。 |
-| `docs/architecture/` | 9 份规划文档。结构性变更要同步更新对应文档。 |
+| `docs/architecture/` | 8 份规划文档。结构性变更要同步更新对应文档。 |
 | `docs/decisions/` | ADR。重大决策（改技术栈、改协议、改权限模型）落一份 `ADR-NNNN-*.md`。 |
 | `CHARTER.md` | 自主开发章程（根目录）。签署记录 §0；**改已签署 ADR 需 owner 批准**（章程 §5）。 |
 

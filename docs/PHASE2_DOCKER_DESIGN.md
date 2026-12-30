@@ -195,7 +195,7 @@ message DockerInfoResponse {
 
 **双层验证**：Central 验证权限码与格式（快速拒绝，好错误消息）；**rootd 验证是权威**（peer 直连 rootd 的路径也要守住）。
 
-1. **名称/引用正则**（白名单优先，mini-panel `webUserRe` 模式）：
+1. **名称/引用正则**（白名单优先）：
    - 容器/网络/卷名：`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`；
    - 镜像引用：`^[a-z0-9._:/@-]+$`（repo:tag@digest 全形态）；
    - label/env：`^[A-Za-z_][A-Za-z0-9_.]*=.*$`（KEY 白名单正则，VALUE 不限长但总大小 ≤ 64KB）；
@@ -230,7 +230,7 @@ message DockerInfoResponse {
 
 ## A.9 数据模型
 
-**核心决策：容器/镜像/网络/卷不进 Central DB——Docker Engine 是唯一事实源，list/inspect 是活查询**（与 1Panel 同路线；避免状态同步/收敛这整类坑）。
+**核心决策：容器/镜像/网络/卷不进 Central DB——Docker Engine 是唯一事实源，list/inspect 是活查询**（同路线；避免状态同步/收敛这整类坑）。
 
 Central DB 新增仅两处（都是 Compose 需要，见 Part B）：
 
@@ -352,7 +352,7 @@ func Resolve(jailRoots []string, p string) (string, error)
 ```
 
 1. `filepath.Clean` → 前缀判定（`jailRoots` 任一命中）；
-2. **symlink 解析后重判**（`filepath.EvalSymlinks` 对最长存在父目录 → 拼回剩余段 → 重跑前缀判定）——mini-panel `internal/safedir/` 的存在证明这是必踩坑；
+2. **symlink 解析后重判**（`filepath.EvalSymlinks` 对最长存在父目录 → 拼回剩余段 → 重跑前缀判定）——symlink 出 jail 是必踩坑；
 3. compose 场景 jail root = 项目 `working_dir`（注册表行）；`.env` 等相对路径解析后重 jail；
 4. 写盘原子性：`os.CreateTemp` 同目录 → write → `fsync` → `os.Rename` 覆盖（不产生半写文件）。
 

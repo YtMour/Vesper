@@ -2,11 +2,11 @@
 
 - **状态**：Accepted（R1 评审确认，owner 签署 2026-12-22（CHARTER））
 - **日期**：2026-12-22
-- **相关**：ARCHITECTURE.md §1/§3/§6、SECURITY_DESIGN.md §3/§10、REFERENCE_ANALYSIS.md Part III/IV
+- **相关**：ARCHITECTURE.md §1/§3/§6、SECURITY_DESIGN.md §3/§10
 
 ## 背景
 
-Vesper 是多机架构：Central 控制 N 台服务器，Agent 跑在节点上。需要决定控制面传输形态。约束：① 节点尽量不开公网管理端口（新服务器接入只靠 outbound）；② 任务派发需要双向（Central 下发、Agent 回进度/结果）；③ 断线重连是常态（网络、重启、升级），恢复语义必须是一等公民。参考项目现状：mini-panel 单机无此层（只有 RFC-001 提案：WSS + JSON 信封）；1Panel OSS 版 core↔agent 只有同机 Unix socket 反代，跨节点在 xpack【待确认】。
+Vesper 是多机架构：Central 控制 N 台服务器，Agent 跑在节点上。需要决定控制面传输形态。约束：① 节点尽量不开公网管理端口（新服务器接入只靠 outbound）；② 任务派发需要双向（Central 下发、Agent 回进度/结果）；③ 断线重连是常态（网络、重启、升级），恢复语义必须是一等公民。参考项目现状：参考项目 单机无此层（只有 RFC-001 提案：WSS + JSON 信封）；参考项目 OSS 版 core↔agent 只有同机 Unix socket 反代，跨节点在 xpack【待确认】。
 
 ## 决策
 
@@ -30,7 +30,7 @@ Vesper 是多机架构：Central 控制 N 台服务器，Agent 跑在节点上�
 | 方案 | 否决理由 |
 |---|---|
 | WebSocket + JSON 信封（RFC-001 提案路线） | 信封/版本/背压/重连全手搓；无契约层；但实现门槛略低、浏览器侧调试直观——留作 Phase 5 重连风暴时的对照参考 |
-| Agent 监听 + Central 拉取（1Panel 同机模式的网络化版） | 违背"节点不开端口"原则；NAT/防火墙穿透噩梦 |
+| Agent 监听 + Central 拉取（参考项目 同机模式的网络化版） | 违背"节点不开端口"原则；NAT/防火墙穿透噩梦 |
 | NATS/MQTT 消息中间件 | 多一个集群组件要运维；单人项目前期不值 |
 | gRPC unary + Agent 轮询 | 延迟高、心跳/进度全变轮询，浪费且复杂 |
 

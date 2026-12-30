@@ -1,12 +1,12 @@
 # SECURITY_DESIGN — 安全架构设计
 
-> Phase 0 交付物 8/9。对应任务书 §8 的十二个安全问题逐一作答，每个问题给出：威胁 → 设计 → 参考依据（vendor 源码或文档）→ 残余风险。
+> Phase 0 交付物 8/9。对应任务书 §8 的十二个安全问题逐一作答，每个问题给出：威胁 → 设计 → 参考依据→ 残余风险。
 >
 > 总原则：**Central 被攻陷 ≠ 全网沦陷；Agent 被攻陷 ≠ 单点即 root 宇宙**。权限在每一层都收敛一次。
 
 ## 1. Agent 最小权限原则（D11 修订：低权限主进程 + Privileged Helper）
 
-> 2026-12-22 评审修订：不再以 root 单进程为最终架构。Vesper 采用 **mini-panel `mpn web`/`mpn root` 双进程模型**的 Vesper 化：主进程低权限运行，独立 root Helper 经 Unix Domain Socket 服务特权操作。进程拓扑与分阶段计划见 ARCHITECTURE §2.3，本节是安全论证。
+> 2026-12-22 评审修订：不再以 root 单进程为最终架构。Vesper 采用 **参考项目/`mpn root` 双进程模型**的 Vesper 化：主进程低权限运行，独立 root Helper 经 Unix Domain Socket 服务特权操作。进程拓扑与分阶段计划见 ARCHITECTURE §2.3，本节是安全论证。
 
 **威胁**：Agent 主进程若以 root 常驻且持有任务派发入口，被攻陷（op 实现漏洞、依赖 RCE、反序列化）= 所有节点 root。
 
@@ -15,12 +15,12 @@
 1. **进程分权**：
    - `vesper-agent serve`：用户 `vesper-agent`（系统账户、nologin、home=/var/lib/vesper）。持有传输、注册表、任务执行、指标、journal、非特权 ops、文件 jail 读。**它被攻陷时，攻击者拿到的是普通用户**。
    - `vesper-agent root-serve`（Helper）：root，但**代码面极薄**——只做四件事：验 peer、二次校验参数、执行注册表里的 root op、记审计。业务逻辑与主进程共用同一 `ops` 包（同二进制双模式），Helper 不新增攻击面类别，只新增一个受控入口。
-2. **UDS + SO_PEERCRED 认证**：`/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent；目录由 systemd `RuntimeDirectory=vesper` 创建，rootd 启动时建 socket 并 chmod 0660 root:vesper-agent）；Helper 对每条连接取**内核 peer cred**（`golang.org/x/sys/ucred`，不可伪造），uid 必须命中 `/etc/vesper/rootd.yml`（0600 root）白名单（默认仅 vesper-agent uid）。无 token、无 TLS——**文件权限 + 内核身份**即认证；攻击者知道 socket 路径也没用，uid 不对直接拒。mini-panel 已验证（`internal/ctl/transport.go`：`Allow(func(uid))` + `Peer(SO_PEERCRED)`，注释原文 *"the uid comes from the kernel (SO_PEERCRED), so the caller cannot claim another"*）。
-3. **固定 typed op 清单，无通用 shell**：注册表每个 op 声明 `privilege: agent | root`；**Helper 只认自己清单里的 op**（同一注册表包按特权级过滤）——即使主进程被完全攻陷、能向 socket 写任意帧，可执行的能力边界 = Helper 清单 + 每 op 的参数 schema。**主进程与 Helper 两侧独立校验参数**（mini-panel 纪律：*"every value is checked again before it becomes a command-line argument"*），Helper 不信任来料。
+2. **UDS + SO_PEERCRED 认证**：`/run/vesper/root.sock`（目录 0755，socket 0660 root:vesper-agent；目录由 systemd `RuntimeDirectory=vesper` 创建，rootd 启动时建 socket 并 chmod 0660 root:vesper-agent）；Helper 对每条连接取**内核 peer cred**（`golang.org/x/sys/ucred`，不可伪造），uid 必须命中 `/etc/vesper/rootd.yml`（0600 root）白名单（默认仅 vesper-agent uid）。无 token、无 TLS——**文件权限 + 内核身份**即认证；攻击者知道 socket 路径也没用，uid 不对直接拒。参考项目已验证（`internal/ctl/transport.go`：`Allow(func(uid))` + `Peer(SO_PEERCRED)`，注释原文 *"the uid comes from the kernel (SO_PEERCRED), so the caller cannot claim another"*）。
+3. **固定 typed op 清单，无通用 shell**：注册表每个 op 声明 `privilege: agent | root`；**Helper 只认自己清单里的 op**（同一注册表包按特权级过滤）——即使主进程被完全攻陷、能向 socket 写任意帧，可执行的能力边界 = Helper 清单 + 每 op 的参数 schema。**主进程与 Helper 两侧独立校验参数**（参考项目纪律：*"every value is checked again before it becomes a command-line argument"*），Helper 不信任来料。
 4. **高风险 op 加验证与审计**：`destructive` 级 op 在 Helper 侧额外过：参数 domain 校验（路径 jail 重判、用户/端口/域名正则白名单）、锁键串行、**Intent/Result 两段式审计**（Intent 执行前 fsync，落不了盘 → fail-closed 拒绝；Result ∈ success/failed/unknown；rootd 重启清扫补 unknown）、**root 侧审计**（rootd JSONL，0640 root:vesper-agent）——root 面留痕不依赖主进程诚实。风险级由注册表七要素声明，**rootd.yml 只能收紧不能放宽**（准入点强制）；**destructive = 按审计形态定义**（需 Intent+Result 两阶段持久化的高风险 op，不限删除类；PTY spawn 因特权 Shell 创建风险保留在集合内）；容量保护 75% 告警 / 90% 原子准入 fail-closed / 100% Emergency Audit Reserve（1MB 专用）+ 崩溃可恢复截断流程 + 四指标（ADR-0011）。
 5. **节点侧本地策略**：`rootd.yml` 可配 `ops.deny` / `ops.require_reauth`（Central 被攻陷后节点本地兜底），主进程侧同名策略两层独立生效——RFC-001 §9 的判断："Hub 被占仍是最大风险，node-side policy 降低但不能消除"。
 
-**与 mini-panel 的差异（有意为之）**：mini-panel 是 web(非root)/root 两进程 + JSON over UDS + `mpn` argv 转换；Vesper 是 agent/rootd 两进程 + **gRPC-over-UDS + proto op**（契约复用、deadline/status/流式免费）、终端字节流独立并发通道（mini-panel 全串行）、run_as 用户映射（Phase 4）。
+**与 参考项目的差异（有意为之）**：参考项目是 web(非root)/root 两进程 + JSON over UDS + `mpn` argv 转换；Vesper 是 agent/rootd 两进程 + **gRPC-over-UDS + proto op**（契约复用、deadline/status/流式免费）、终端字节流独立并发通道（参考项目 全串行）、run_as 用户映射（Phase 4）。
 
 **实现复杂度评估**：
 
@@ -41,13 +41,13 @@
 
 **设计**：
 
-1. Agent 经 Unix socket 用 docker SDK（`docker/docker` client，1Panel 同款依赖）。**socket 只被 rootd（root）访问**：Docker/Compose op 全部标 `privilege: root`，executor 透明代理给 Helper——**vesper-agent 主进程用户不进 docker 组**（进组 = root 等价，等于废掉 §1 的分权；ADR-0011/TECH_STACK §5）。socket 文件权限维持发行版默认（root:docker 0660），**不加宽**。
+1. Agent 经 Unix socket 用 docker SDK（`docker/docker` client，参考项目同款依赖）。**socket 只被 rootd（root）访问**：Docker/Compose op 全部标 `privilege: root`，executor 透明代理给 Helper——**vesper-agent 主进程用户不进 docker 组**（进组 = root 等价，等于废掉 §1 的分权；ADR-0011/TECH_STACK §5）。socket 文件权限维持发行版默认（root:docker 0660），**不加宽**。
 2. **面板侧不漏 socket**：Docker/Compose op 全部在 **rootd 进程内**做 SDK/CLI 调用（主进程只转发帧，不碰 socket）；Central 与浏览器**永远不直接接触 socket**；`docker.container.create` 类 op 的参数 schema 对 `privileged`、`pid_mode=host`、`network_mode=host`、卷挂载源做**白名单/标记策略**（host 挂载与 privileged 需要 `docker:privileged` 权限码，默认 Admin 以上）。
 3. **可选：socket proxy**（tecnativa/docker-socket-proxy 风格）：Phase 5 评估——Agent 的只读查询（list/inspect/stats）走 proxy 只读 API，变更走 SDK。收益是把"读面"从 root socket 摘出去；成本是多一个容器。**默认不做，留扩展点**（docker client 的 host 可配置）。
 4. Compose 同理：`docker compose` CLI 也走 socket，项目目录锁 + YAML 预校验防止 compose 文件里藏 privileged（`compose.file.write` 写前解析，检测特权字段要求权限码）。
 5. 审计：`docker.container.create/run` 类 op 审计记录完整参数（含挂载/网络/特权标志）。
 
-**残余风险**：docker root 等价性无法在 Agent 层根除（这是 Docker 的已知属性，1Panel/mini-panel 同样面对）；真正的边界在**节点防火墙**：docker.sock 不暴露 TCP 2375/2376（Agent 装完自查 `ss -lntp | grep 2375` 进 `diag`）。
+**残余风险**：docker root 等价性无法在 Agent 层根除（这是 Docker 的已知属性，参考项目/参考项目同样面对）；真正的边界在**节点防火墙**：docker.sock 不暴露 TCP 2375/2376（Agent 装完自查 `ss -lntp | grep 2375` 进 `diag`）。
 
 ## 3. mTLS 证书管理
 
@@ -74,7 +74,7 @@ CA 轮换    新 CA 生成 → Central 双 CA 并存（服务端 cert 链含双 
            信任新 CA 重签 → 旧 CA 退役。【Phase 4 实现，Phase 1 留字段 parent_cert_id/issuer】
 ```
 
-**依据**：RFC-001 §5（token hash 存储、原子消费、CSR、私钥不过网、双向验证、revoke/re-enroll/CA 重叠）+ 1Panel `agent/middleware/certificate.go`（网络请求证书校验 + Proxy-Id 二次绑定思想 → Vesper 用 SAN agent_id 绑定取代文件指纹）+ mini-panel `internal/panelkey/`、更新验签（密钥管理习惯）。
+**依据**：RFC-001 §5（token hash 存储、原子消费、CSR、私钥不过网、双向验证、revoke/re-enroll/CA 重叠）+ 参考项目（网络请求证书校验 + Proxy-Id 二次绑定思想 → Vesper 用 SAN agent_id 绑定取代文件指纹）+ 参考项目、更新验签（密钥管理习惯）。
 
 **约束**：禁 `InsecureSkipVerify`（代码 review 卡点 + CI grep）；Central 地址带 fingerprint 提示；证书/私钥权限 0600；`vesper-agent diag` 只输出证书**元数据**（序列号/有效期/fingerprint），不输出私钥。
 
@@ -88,7 +88,7 @@ CA 轮换    新 CA 生成 → Central 双 CA 并存（服务端 cert 链含双 
 2. **吊销表**：`agent_certificates.status` + Central 内存缓存（变更时失效）；每次**流建立**必查（流内不逐条查，吊销经"关流"生效——服务端发现 revoked 主动 Close）。
 3. **Enrollment 绑定**：token 一次性（`consumed_at` 原子 UPDATE ... WHERE consumed_at IS NULL 判定影响行数）；token 只存 hash；TTL 到期作废；enroll 成功写审计（IP/hostname/证书指纹）。
 4. **一机一 agent**：re-enroll 语义 = 同 server_id 新 agent 实例，`current_agent_id` 切换，旧实例证书标 `superseded`（宽限 24h 自动 revoked）——防"换机后旧机永生"。
-5. **节点本地绑定**（可选加固，1Panel `.nodeProxyID` 思想）：agent.yml 可配 `expected_fingerprint`，Central 侧同样可配 `expected_agent_fingerprint` 做双向钉扎。默认关，高安模式开。
+5. **节点本地绑定**（可选加固，参考项目 思想）：agent.yml 可配 `expected_fingerprint`，Central 侧同样可配 `expected_agent_fingerprint` 做双向钉扎。默认关，高安模式开。
 
 ## 5. 凭据加密存储
 
@@ -101,8 +101,8 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
              AAD = "vesper:credential:v1:" + credential_id   ← 密文与记录绑定
 ```
 
-- **AAD 绑定 id**：抄 1Panel `core/utils/encrypt/api_key.go` 的 `AAD = "api-key:v1:"+id` 模式——把 ciphertext 从 A 记录复制到 B 记录解不开（解密密文时对不上 AAD）。
-- master.key 派生用 HKDF（info 带用途标签），不直接 SHA256 一把梭（1Panel 的 `sha256("1panel:api-key:v1:"+key)` 是够用的低配版，Vesper 上 HKDF 成本相同）。
+- **AAD 绑定 id**：抄 参考项目 的 `AAD = "api-key:v1:"+id` 模式——把 ciphertext 从 A 记录复制到 B 记录解不开（解密密文时对不上 AAD）。
+- master.key 派生用 HKDF（info 带用途标签），不直接 SHA256 一把梭（裸拼接是够用的低配版，HKDF 成本相同）。
 - **传输**：凭据解密只发生在 **DispatchTask 组装瞬间**，明文只在 mTLS 流内的 task payload；Agent 侧 op 参数结构体持有，**journal 按字段名 redact**（黑名单 password/secret/token/key/passphrase/cert + op 声明 `SensitiveFields()` 追加）。
 - **静态**：PG 里只有 `secret_enc`；备份含 DB 必须连 master.key 一起备（备份文档写明）；`vesper-central backup` 把 key 打进加密备份包（可选 passphrase）。
 - **轮换**：master key 轮换 = 后台任务全量 rewrap（DEK 重加密），凭据数量级小（<1000），分钟级完成。
@@ -116,11 +116,11 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 
 **设计**：
 
-1. **独立权限码** `terminal:exec`（不进任何默认角色，Owner 显式授予或自定义角色组合）+ 可选 **re-auth**（开会话前 60s 内的二次认证凭证，1Panel `utils/terminal/auth_lease.go` 租约思想：签发短 TTL lease，WS 握手带 lease）。
+1. **独立权限码** `terminal:exec`（不进任何默认角色，Owner 显式授予或自定义角色组合）+ 可选 **re-auth**（开会话前 60s 内的二次认证凭证，参考项目 租约思想：签发短 TTL lease，WS 握手带 lease）。
 2. **链路授权点集中在 Central**（ARCHITECTURE §3.3）：浏览器 WS → Central 校验 {session/APIKey + terminal:exec + server grant + lease} → 才向 Agent 发 `TerminalOpen` → Agent pty 起壳。**Agent 侧不做浏览器认证**（只信控制流指令），节点不开端口，所以没有"终端直连绕过 Central 审计"的路径。
-3. **WS 加固**：Origin 校验（1Panel `middleware/websocket_origin.go` 同款中间件）+ cookie SameSite + 握手时 CSRF 头校验（WS 握手也是 HTTP 请求）+ 每会话速率/帧大小上限。
+3. **WS 加固**：Origin 校验（参考项目 同款中间件）+ cookie SameSite + 握手时 CSRF 头校验（WS 握手也是 HTTP 请求）+ 每会话速率/帧大小上限。
 4. **运行用户**：Phase 2 pty 由 **root Helper 派生**（run_as 默认 root，D11 双进程模型）+ 完整审计；**Phase 4 可选**：`terminal.user` 映射（映射到节点 system user，`su - <user>` 经 argv exec + pty），给"Operator 开终端但落不到 root"的路径。
-5. **审计**：会话级必审（who/server/start/end/bytes）；命令级录制（pty ringbuf 抓行，开关 + 默认 7 天保留）——1Panel `utils/terminal/ringbuf.go` 的现成思路。录屏内容脱敏策略：默认全录 + 保留期短；不承诺"录到一切"。
+5. **审计**：会话级必审（who/server/start/end/bytes）；命令级录制（pty ringbuf 抓行，开关 + 默认 7 天保留）——参考项目 的现成思路。录屏内容脱敏策略：默认全录 + 保留期短；不承诺"录到一切"。
 6. **SSH 场景**（Vesper 管"到别人 SSH"而非"别人 SSH 进来"）：Git Deploy 的 deploy key、远程 DB、跨节点 scp 类备份走 **credentials 库的 ssh_key 类型**；`vesper-agent` 不默认开 sshd。节点自身 SSH 访问是运维自己的事（面板不接管，M8 之外）。
 7. **会话模型（D5 修订）**：终端不复用任务管线——独立 `terminal_sessions` 实体（ARCHITECTURE §3.4）：租约（60s 单次消费、无续期、断开重连 = 新租约新会话）、idle 15min / absolute 4h 双超时、五路关闭收敛（客户端主动/超时/shell 退出/管理员 kill/agent 离线——close_reason 映射见 ARCHITECTURE §3.4）、close_reason 与字节计数入审计。授权判定集中在 Central 握手点；**pty 由 root Helper 派生**（run_as 默认 root，Phase 4 映射系统用户）。**拒绝即审计**（denied 事件同表同审计流）。
 
@@ -133,8 +133,8 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 1. **制度**：AGENTS.md §3 写死"新 op 必须声明七要素"（名称/参数 schema/风险级/特权级/锁键/回滚/审计模板）；PR review 卡点：diff 里出现 `exec.Command("sh"` / `bash -c` / `zsh -c` 即打回（CI grep 规则 `scripts/lint-no-shell.sh`：禁止 `sh -c`、`bash -c`，白名单机制审批）。
 2. **机制**：
    - Agent 统一 `execx` 包：只暴露 `Run(ctx, name string, args []string, opts...)`，**argv 形态**，内部拒绝 name 含空格/shell 元字符、args 里出现 `-c` 开头组合的白名单外情况；返回截断的 stdout/stderr（上限）+ 超时 context。
-   - 文件路径类 op（M7/compose/nginx）：`safepath` 包统一做 Clean + Jail 前缀判定 + symlink 解析后重判（mini-panel `internal/safedir/` 的存在证明这是必踩坑）。
-   - 用户可控字符串进 argv 的每个点（域名/用户名/备注/标签）过 op 级 validator（mini-panel `Argv checks every value` 纪律）：正则白名单优先（mini-panel 的 `webUserRe = ^[a-z][a-z0-9_-]{0,31}$` 模式），不用黑名单。
+   - 文件路径类 op（M7/compose/nginx）：`safepath` 包统一做 Clean + Jail 前缀判定 + symlink 解析后重判（参考项目 的存在证明这是必踩坑）。
+   - 用户可控字符串进 argv 的每个点（域名/用户名/备注/标签）过 op 级 validator（参考项目 纪律）：正则白名单优先（参考项目的 `webUserRe = ^[a-z][a-z0-9_-]{0,31}$` 模式），不用黑名单。
 3. **合法的命令执行入口只有三个**，全部具名+审计：
    - `cron` 计划任务（命令字符串是 op 参数，**必审 + 风险级 write+ + 可选审批**；agent 侧经 execx argv 执行，任务体本身可以复杂，但入口受控）；
    - `deploy.run` / `git.*`（固定 argv 序列，仓库/分支受 credentials 与 validator 约束）；
@@ -156,7 +156,7 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 | 层 | 规则 |
 |---|---|
 | 派发 | Central 写 `deadline`（任务级）+ `timeout`（执行级）；DispatchTask 消息携带，Agent 侧 `context.WithDeadline` 强制执行（**不信任 Central 自觉**） |
-| 步骤 | SubTask 级 timeout/retry/ignoreErr（1Panel `SubTask{Retry, Timeout, IgnoreErr}` 语义）；步骤超时 → 杀 context → 按回滚栈处理 |
+| 步骤 | SubTask 级 timeout/retry/ignoreErr（参考项目 语义）；步骤超时 → 杀 context → 按回滚栈处理 |
 | 重试判定 | `retryable` 由 op 注册表声明（幂等 or 可安全重入）；**重试预算**：默认 ≤3 次、指数退避 5s/30s/120s + jitter；`retryable=false` 的 op 失败即终态，人工决定 |
 | 不自动重放 | 断线恢复只 **reconcile 状态**，不自动重发任务（RFC-001 §7："timeout/断连 ≠ 失败，标 unknown，重连查 journal；不自动 retry 破坏性操作"）——unknown 任务在 UI 显示"待确认"，人点重试才重发 |
 | Central 侧 | dispatcher 捞起 pending 用 `SKIP LOCKED`（多 dispatcher 安全）；dispatched 但流断 → 30s 无进展回炉 pending（幂等键保证不双跑）；running 超 deadline×1.5 → 标 unknown + 发 CancelTask |
@@ -181,13 +181,13 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 **双写模型**：
 
 1. **Central 审计**（`audit_logs`，PG）：
-   - 来源四类：REST 中间件（声明式元数据：handler tag 声明 `audit=action 模板`——1Panel `@x-panel-log` swagger 注释思路的 Go tag 版）、任务终态回调（correlation_id 串联）、认证事件（登录/失败/锁定/APIKey 使用）、**agent_rootd 转发**（rootd JSONL 审计经 RootdAuditBatch 上行，source_event_id 去重，ADR-0011 规格补充）。
+   - 来源四类：REST 中间件（声明式元数据：handler tag 声明 `audit=action 模板`——参考项目 swagger 注释思路的 Go tag 版）、任务终态回调（correlation_id 串联）、认证事件（登录/失败/锁定/APIKey 使用）、**agent_rootd 转发**（rootd JSONL 审计经 RootdAuditBatch 上行，source_event_id 去重，ADR-0011 规格补充）。
    - 字段：actor（user/api_key/system）、ip、source、server、action、target、params_redacted、result、duration、correlation_id。
    - 检索：actor/action/server/时间/相关性五维 + 导出 CSV/JSON。
    - 防篡改：分区 + 保留策略先行；**哈希链**（prev_hash）Phase 5 评估（写放大 vs 合规）。
 2. **Agent journal**（SQLite，节点真相）：每次 op 执行记录（含 Central 审计可能因 unknown/reconcile 缺失的部分）；重连对账后 Central 补录。
 3. **串联**：`correlation_id` 从 REST 请求生成，贯穿 DispatchTask → 任务 → 审计 → agent journal（journal 存 correlation_id），一键从审计跳任务、从任务跳节点日志。
-4. **敏感面**：审计写失败**不阻断业务**（mini-panel ctl Audit 钩子语义："A failure to write it is the business of Audit"）但落本地 error log + 指标计数；审计表自身访问权限 `audit:read`。
+4. **敏感面**：审计写失败**不阻断业务**（参考项目 ctl Audit 钩子语义："A failure to write it is the business of Audit"）但落本地 error log + 指标计数；审计表自身访问权限 `audit:read`。
 
 ## 12. Agent 升级安全
 
@@ -195,7 +195,7 @@ master.key（/etc/vesper/pki/master.key 0600 或 VESPER_MASTER_KEY env）
 
 **设计**：
 
-1. **产物签名**：release 资产 = 二进制 + `SHA256SUMS` + **cosign（或 minisign）签名**，签名公钥 **编译进二进制**（mini-panel 模式："a release is installed only when its signature matches the key built into the program"，`internal/update/` + `minisig/` + README 描述）；下载 → 校验 SHA256 → 验签 → 原子替换（写临时文件 + rename + 保留上一版 `.prev`）。
+1. **产物签名**：release 资产 = 二进制 + `SHA256SUMS` + **cosign（或 minisign）签名**，签名公钥 **编译进二进制**（参考项目模式："a release is installed only when its signature matches the key built into the program"，`internal/update/` + `minisig/` + README 描述）；下载 → 校验 SHA256 → 验签 → 原子替换（写临时文件 + rename + 保留上一版 `.prev`）。
 2. **通道**：升级指令经 mTLS 控制流下发（`UpgradeAgent{version, url, sha256, sig}`），产物从 Central 内置的 release 缓存或 GitHub release 拉取——**URL 只接受 https 且域名白名单**（github.com / api.github.com / 自建）。
 3. **版本与能力协商**：Hello 带 `protocol_version` + `capabilities`；Central 派发前检查 op 兼容性（旧 agent 不接新 op）；**协议兼容窗口**：N/N-1 两个协议版本互操作（Phase 5 灰度时必需）。
 4. **迁移安全**：升级前 agent 自动备份三库（`task.db`/`metrics.db` 滚动 + `vesper.db` 快照）；schema 迁移 append-only（新迁移只追加，旧二进制读新库的**已知兼容规则**写进迁移规范：加列可、改语义需双写期）；迁移失败 = 保留 `.prev` 二进制 + 回滚库文件。

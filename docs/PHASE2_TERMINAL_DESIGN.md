@@ -191,7 +191,7 @@ rootd/internal/rootd/terminals.go（新文件）：
 
 `GET /api/v1/servers/{id}/terminal?lease=<token>`（gin + **coder/websocket**——TECH_STACK §45 建议，ADR-0010 已定 WS 桥）：
 
-1. **Origin 校验**：白名单（Central 自身 host + config 追加）——1Panel `middleware/websocket_origin.go` 同款；
+1. **Origin 校验**：白名单（Central 自身 host + config 追加）——同款 Origin 校验中间件；
 2. **CSRF**：WS 握手是 HTTP 请求——session cookie（SameSite=Lax）+ Origin 校验双保险（cookie 路径已是 HttpOnly）；
 3. **lease 消费**（T.2 原子 SQL）+ denied 审计；
 4. **帧上限**：入站单帧 ≤ 16KB（超大拒/分片由 xterm 侧保证——写入前切片）；出站无硬限（pty 输出天然块状）但 1MB/s 会话级软限速（超限打日志不杀——P2 观察值）；
@@ -200,7 +200,7 @@ rootd/internal/rootd/terminals.go（新文件）：
 
 ## T.9 前端（终端 dock）
 
-- **依赖**：`@xterm/xterm ^6` + `@xterm/addon-fit`（TECH_STACK §19 已定，1Panel 同款）；
+- **依赖**：`@xterm/xterm ^6` + `@xterm/addon-fit`（TECH_STACK §19 已定）；
 - **Zustand session store**（UI 状态——与 TanStack Query 服务器状态严格分家，AGENTS.md 纪律）：`sessions: Map<sessionId, {ws, term, lease}>`；
 - **dock 组件**：底部/侧边 dock，多会话 tab，**路由切换不死**（dock 挂 App 层非页面层——M11 原文）；
 - **lease 流程**：打开 tab → POST leases → WS 连接（带 token）→ onmessage 解帧写 xterm → xterm.onData → WS 发送；fit addon 监听 resize → 发 RESIZE 控制帧；

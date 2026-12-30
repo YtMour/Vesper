@@ -22,7 +22,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 | 字段方向 | 说明 |
 |---|---|
 | id (uuid pk)、name、display_name | 基础 |
-| password_hash | argon2id（替代方案 bcrypt，参考 mini-panel 用 ProtonMail bcrypt）|
+| password_hash | argon2id（替代方案 bcrypt，参考 参考项目用 ProtonMail bcrypt）|
 | totp_secret_enc | 加密（credential 信封密钥）；nullable |
 | status | active/disabled/locked |
 | last_login_at、last_login_ip、created_at、updated_at | |
@@ -38,10 +38,10 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 - 判定：`Can(user, perm, server)` = 全局角色命中 **或** 该服务器 grant 命中（RFC-001 §9：node_grants）。
 
 ### sessions
-- id（随机 32B，cookie 值 = 其 SHA-256 存储哈希——mini-panel webauth 模式）、user_id、csrf_token、created_at、last_seen_at、expires_at、ip、user_agent、remembered bool。
+- id（随机 32B，cookie 值 = 其 SHA-256 存储哈希——参考项目 webauth 模式）、user_id、csrf_token、created_at、last_seen_at、expires_at、ip、user_agent、remembered bool。
 
 ### api_keys
-- id、user_id、name、`key_id`（公开标识）、`secret_enc`（AES-GCM 信封加密，AAD 绑 key_id——1Panel `encrypt/api_key.go` 模式）、scopes[]、ip_allowlist、expires_at、last_used_at、revoked_at。
+- id、user_id、name、`key_id`（公开标识）、`secret_enc`（AES-GCM 信封加密，AAD 绑 key_id——参考项目 模式）、scopes[]、ip_allowlist、expires_at、last_used_at、revoked_at。
 - 调用签名：`HMAC-SHA256(secret, "vesper:"+unix_ts)` + 时间窗 + nonce 缓存防重放。
 
 ## 3. 资产：服务器与 Agent
@@ -84,7 +84,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 
 ### task_steps（可选实体，Phase 2 引入）
 - task_id fk、seq、alias、name、status、attempts、started/finished、error、rollback_of_step_id?。
-> Phase 1 可先只有 task 级 + agent 侧 step 日志；Central 侧 steps 表等批量/回滚可视化需求来了再加（1Panel SubTask 的中央镜像）。
+> Phase 1 可先只有 task 级 + agent 侧 step 日志；Central 侧 steps 表等批量/回滚可视化需求来了再加（SubTask 的中央镜像）。
 
 ### task_logs
 - task_id fk（索引）、seq、ts、level、stream（stdout/stderr/audit）、line。写入量大 → **按月分区** 或保留 30 天后归档删除。
@@ -168,7 +168,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 ### metrics.db
 - samples（metric、labels、ts、value；**环形保留**：默认 50 万行或 256MB 或 24h 先到先删）、upload_cursor（已上报位点，断网续传）。
 
-> Agent 三库各开独立连接，写锁互不干扰——1Panel `agent/init/db/db.go` 五库分域的收敛版。
+> Agent 三库各开独立连接，写锁互不干扰——参考项目 五库分域的收敛版。
 
 ### 8.1 三库职责边界（2026-12-22 R1 评审明确）
 
@@ -188,7 +188,7 @@ PostgreSQL（Central）                      SQLite（Agent，每节点）
 
 ### 8.3 迁移版本与磁盘限额
 
-- **迁移版本**：每库 `schema_migrations(version, name, checksum, applied_at)`，append-only（mini-panel 纪律："never edit an entry a release has already used"）；启动时：库版本 > 二进制支持版本 → **拒绝启动**（降级保护）；< → 顺序升级；checksum 不符 → 拒绝启动（防手改）。
+- **迁移版本**：每库 `schema_migrations(version, name, checksum, applied_at)`，append-only（参考项目纪律："never edit an entry a release has already used"）；启动时：库版本 > 二进制支持版本 → **拒绝启动**（降级保护）；< → 顺序升级；checksum 不符 → 拒绝启动（防手改）。
 - **磁盘限额与清理**（janitor 每日）：
 
 | 库/表 | 限额 | 清理 |

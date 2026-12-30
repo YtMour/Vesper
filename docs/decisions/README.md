@@ -21,6 +21,4 @@
 | [0014](ADR-0014-uuidv7-primary-keys.md) | 主键策略 | 全表 UUIDv7（PG + SQLite），proto/URL/日志以 string 传输 | Accepted |
 | [0015](ADR-0015-backup-storage-provider.md) | 备份存储抽象（R1 修订 + DP-3） | Storage Provider 接口先行；LocalStorage + S3Compatible 双实现；业务 Phase 4；**DP-3：key 即对象 ID + openat2/dirfd 内核 jail** | Accepted（R1+DP-3） |
 
-**配套工程规范**（落 ARCHITECTURE.md §10 + AGENTS.md §3）：proto 唯一契约源；断线恢复三件套（必应答/reconcile/幂等）；UUIDv7；三 module Go 版本统一；vendor 只读。
-
-> 研究材料说明：`vendor/`（mini-panel、1Panel 源码）与 `docs/architecture/REFERENCE_ANALYSIS.md`（源码级分析）为**本地研究材料，不入版本库**（gitignore）；其余文档内的 vendor 路径引用是证据标注，随文档提交。
+**配套工程规范**（落 ARCHITECTURE.md §10 + AGENTS.md §3）：proto 唯一契约源；断线恢复三件套（必应答/reconcile/幂等）；UUIDv7；三 module Go 版本统一。

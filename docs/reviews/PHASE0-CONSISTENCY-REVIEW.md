@@ -206,7 +206,6 @@
 ## 7. 遗留开放项（非发现，登记在案）
 
 - DATABASE_DESIGN §10 开放项 #2（task_steps 进 Central 时机）、#3（labels 建模已倾向 jsonb——本次已落实）、#4（audit 哈希链 P5）、#5（inventory_cache P3）——维持开放，Phase 1 不阻塞。
-- `REFERENCE_ANALYSIS.md` 为本地研究材料（gitignored），其 Part V 引用的 28.8 万算术保持原样（引用 RFC-001 原文口径）。
 - gorilla/websocket 维护状态复查 → P1 实现前（TECH_STACK §2 D10 行）。
 
 *审查执行：lead（富江），2026-12-22。*

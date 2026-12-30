@@ -6,7 +6,7 @@
 
 ## 背景
 
-两个参考项目都用 `sirupsen/logrus`（1Panel core/agent go.mod 直接依赖；mini-panel 经间接依赖）。Vesper 从零选择：Central 与 Agent 都需要结构化运行日志（JSON、request_id 关联、级别过滤），且 Agent 日志要进 journald 供 `diag` 打包。
+两个参考项目都用 `sirupsen/logrus`（参考项目core/agent go.mod 直接依赖；参考项目 经间接依赖）。Vesper 从零选择：Central 与 Agent 都需要结构化运行日志（JSON、request_id 关联、级别过滤），且 Agent 日志要进 journald 供 `diag` 打包。
 
 ## 决策
 
@@ -20,7 +20,7 @@
 - **零依赖**：标准库，免 logrus 的传递依赖与许可核对（TECH_STACK §6 清单项 -1）。
 - 结构化原生（Attrs），性能与 API 设计是 logrus 的换代方向；logrus 社区事实上的维护停滞。
 - 上下文关联（With/Handler）正好承载 Vesper 的 request_id/correlation_id 纪律。
-- 参考项目用 logrus 是历史（2010s 选型惯性），不是论证——vendor 只读规则下我们学设计不学依赖。
+- 参考项目用 logrus 是历史（2010s 选型惯性），不是论证——学设计不学依赖。
 
 ## 替代方案
 

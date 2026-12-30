@@ -6,7 +6,7 @@
 
 ## 背景
 
-Vesper 有三个 Go 编译单元：Central、Agent、api/gen（buf 产物）。1Panel 的先例是 core/agent 两个独立 module（各自 go.mod/go.sum）；代价是 dto/request/response 结构体在两侧各一份、依赖版本漂移。R1 评审要求：**统一 Central、Agent、api-gen 的 Go 版本及依赖管理**。
+Vesper 有三个 Go 编译单元：Central、Agent、api/gen（buf 产物）。参考项目的先例是 core/agent 两个独立 module（各自 go.mod/go.sum）；代价是 dto/request/response 结构体在两侧各一份、依赖版本漂移。R1 评审要求：**统一 Central、Agent、api-gen 的 Go 版本及依赖管理**。
 
 ## 决策
 
@@ -20,14 +20,14 @@ Vesper 有三个 Go 编译单元：Central、Agent、api/gen（buf 产物）。1
 
 - 独立 module = 依赖边界物理化：agent 不会被动吃进 central 的 PG 驱动；central 不会吃进 agent 的 docker SDK——go.mod 体积与 CVE 面都收窄。
 - go.work 解决多 module 本地开发体验（一次 build/test 全部）。
-- 1Panel 双 module 证明了可行性，也暴露了"无边界规则时类型复制"的痛点——Vesper 用 api/gen 唯一交换点补掉。
+- 参考项目双 module 证明了可行性，也暴露了"无边界规则时类型复制"的痛点——Vesper 用 api/gen 唯一交换点补掉。
 - 版本统一 + CI 校验是 R1 规范条文，check-versions.sh 是它的执行形态。
 
 ## 替代方案
 
 | 方案 | 否决理由 |
 |---|---|
-| 单 module 多 cmd（1Panel core 早期形态/ mini-panel 形态） | central 与 agent 依赖面混在一起（PG 驱动 + docker SDK 同树）；api/gen 产物与手写代码同 module 边界模糊 |
+| 单 module 多 cmd（参考项目core 早期形态/ 参考项目 形态） | central 与 agent 依赖面混在一起（PG 驱动 + docker SDK 同树）；api/gen 产物与手写代码同 module 边界模糊 |
 | go.work + 共享 `pkg/` 第四 module | 共享包会慢慢长成垃圾场（谁都想塞）；复制优于共享更干净 |
 | 单 git repo 多 module 无 go.work | 本地开发要逐 module cd，CI 矩阵翻倍脚本 |
 | Replace 指令互指 | 循环依赖隐患；go.work 是官方解 |

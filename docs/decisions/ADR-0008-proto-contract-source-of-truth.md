@@ -22,7 +22,7 @@
 ## 理由
 
 - 单一真源 = 变更只 review 一处；buf breaking 把"契约回退"从口头上升到 CI 拦截。
-- mini-panel 的教训与经验都在 `internal/ctl/request.go`：校验集中在 op 边界做一次做严（Argv 白名单），而不是散在传输层——Vesper 把"op 边界"定为 proto message + domain validator 双层。
+- 参考项目的教训与经验都在 `internal/ctl/request.go`：校验集中在 op 边界做一次做严（Argv 白名单），而不是散在传输层——Vesper 把"op 边界"定为 proto message + domain validator 双层。
 - Helper 二次校验要求"校验函数可独立调用"——proto 解码后调同一 validator，天然满足。
 
 ## 替代方案
@@ -32,7 +32,7 @@
 | Zod 双源（前后端各自维护 schema） | 两份 schema 漂移是必然；Zod 在前端可绕过，做安全边界是幻觉 |
 | OpenAPI-first（REST 定义契约，gRPC 附属） | Agent↔Central 不是 REST 语义；OpenAPI 管不了流式与双向消息 |
 | JSON Schema 统一 | 流式/双向/信封表达力弱于 proto；工具链（buf）更成熟 |
-| 纯手写 Go struct 校验（1Panel 模式） | 无契约层、无 breaking 检测、前后端类型靠复制 |
+| 纯手写 Go struct 校验（参考项目模式） | 无契约层、无 breaking 检测、前后端类型靠复制 |
 
 ## 影响
 

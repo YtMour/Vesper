@@ -128,28 +128,25 @@ Vesper/
 │   └── fixtures/                 # 测试用 compose 文件、证书、样例数据
 │
 ├── docs/
-│   ├── architecture/             # ★ 本次 9 份规划文档（REFERENCE_ANALYSIS.md 为本地研究材料，gitignored）
+│   ├── architecture/             # ★ 本次 8 份规划文档
 │   ├── decisions/                # ADR-0001..0015（Proposed，待签核）+ 索引 README
 │   ├── reviews/                  # 阶段审查与签署包（PHASE0-CONSISTENCY-REVIEW / PHASE0-SIGNOFF-PACKAGE）
 │   └── dev/                      # 开发笔记、运行手册（Phase 1 起）
 │
-└── vendor/                       # ★ 只读参考（gitignored）
-    ├── mini-panel/               # marixdev/mini-panel @ f6e6f82（2026-12-20）
-    └── 1panel/                   # 1Panel-dev/1Panel @ 6cfa0b4（2026-12-22）
 ```
 
 ## 2. 职责说明（为什么这么分）
 
 ### 2.1 `api/` 独立于两个 backend
 
-- Central 和 Agent **只经 `api/gen` 交换类型**，互不 import 对方 internal——1Panel 双 module 各带一份 dto 的重复是反面教材（core/agent 各一套 request/response 结构体）。
+- Central 和 Agent **只经 `api/gen` 交换类型**，互不 import 对方 internal——双 module 各带一份 dto 的重复是反面教材（core/agent 各一套 request/response 结构体）。
 - buf 管 lint + breaking change 检测：契约变更可 review、可 CI 拦截。
 - `ops/` 子包按域拆 proto 文件：Phase 2 起 op 数量爆炸（~100+），单文件会失控。
 
 ### 2.2 `backend/central/internal/` 的切分逻辑
 
-- **横切基座**（api/auth/rbac/audit/events/config）与**业务域**（task/monitor/alert/servers/credential/...）平级；业务域内部再分 service/repo（沿用 1Panel `app/{service,repo,model}` 分层，但 model/repo 上提到 internal 顶层避免三层嵌套过深）。
-- `bridge/` 是 Vesper 特有组件：1Panel 用"整体反代"把浏览器请求转给 agent（同机 socket），Vesper 跨机必须**把 REST 语义翻译成任务派发**，这个翻译层值得显式存在而不是散在 handler 里。
+- **横切基座**（api/auth/rbac/audit/events/config）与**业务域**（task/monitor/alert/servers/credential/...）平级；业务域内部再分 service/repo（沿用 参考项目 分层，但 model/repo 上提到 internal 顶层避免三层嵌套过深）。
+- `bridge/` 是 Vesper 特有组件：参考项目 用"整体反代"把浏览器请求转给 agent（同机 socket），Vesper 跨机必须**把 REST 语义翻译成任务派发**，这个翻译层值得显式存在而不是散在 handler 里。
 - `agentmgr/` 与 `grpcserver/` 分开：grpcserver 管连接生命周期，agentmgr 管"哪个 agent 在线、派发怎么路由"——重连风暴/双实例踢除等逻辑都在这。
 
 ### 2.3 `backend/agent/internal/` 的切分逻辑
@@ -157,12 +154,12 @@ Vesper/
 - **registry + executor + ops 三件套**是 Agent 的灵魂：registry 声明能力（元数据），executor 提供执行语义（步骤/锁/回滚），ops 提供实现。新模块 = 新增一个 `ops/<域>` 包 + 注册表条目，**不改 transport/executor**——这是 18 模块不烂掉的结构保证。
 - **rootd + helper 是 D11 双进程的两侧**：rootd 无业务（验 peer/二次校验/执行/审计四件事，`root-serve` 模式），executor 按注册表特权级透明路由——主进程代码不感知 op 跑在哪一侧；新 root op 只需注册表标 `privilege: root` + Helper 侧校验测试。
 - `execx/` 与 `safepath/` 是全 Agent **仅有的两个**对外作用出口（命令执行、路径访问），全部经它俩——安全审计时只需盯住两个包（SECURITY_DESIGN §7）。
-- `db/` 管三库初始化 + append-only 迁移（mini-panel `internal/store` 纪律 + 1Panel 分库思想；职责边界与运维策略见 DATABASE_DESIGN §8）。
+- `db/` 管三库初始化 + append-only 迁移（参考项目 纪律 + 参考项目 分库思想；职责边界与运维策略见 DATABASE_DESIGN §8）。
 
 ### 2.4 `frontend/src/features/` 与 18 模块 1:1
 
 - 每模块自包含 `api/`（query hooks + fetch 封装）、`hooks/`、`components/`、`types/`；跨模块只许 import 对方的 `index.ts` 导出（ESLint `import/no-restricted-paths` 强制）。
-- 参考 1Panel `frontend/src/views/` 的 15 域切分，但比 views 更彻底：API 调用也收进 feature，防止 axios 散落（1Panel `src/api/` 集中目录 + views 互调的耦合是它的痛点之一）。
+- 参考 参考项目 的 15 域切分，但比 views 更彻底：API 调用也收进 feature，防止 axios 散落（参考项目 集中目录 + views 互调的耦合是它的痛点之一）。
 
 ### 2.5 `tests/` 顶层 vs 包内
 
@@ -188,7 +185,6 @@ Vesper/
 | op 命名 | `<域>.<名词>.<动词>`：`docker.container.restart`、`file.read`、`ssl.acme.renew` |
 | 权限码 | `<域>:<动作>`：`servers:update`、`terminal:exec`、`files:write`、`*.destructive` |
 | feature 边界 | feature 间只 import `index.ts`；共享物下沉 `components/common` 或 `lib` |
-| vendor | 只读；引用格式 `vendor/<项目>/<路径>` 写进文档与注释 |
 
 ## 4. Phase 1 首批落地文件（骨架清单）
 

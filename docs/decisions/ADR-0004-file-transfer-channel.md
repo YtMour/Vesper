@@ -21,7 +21,7 @@ File Manager 有两类流量：高频小操作（ls/stat/mkdir/rename/chmod/读�
 - 小操作占 File Manager 请求量 95%+，走控制流省掉 stream 建立/清理/并发管理。
 - 大文件走独立 stream 避免 head-of-line blocking 卡住控制面（任务派发/心跳不被 GB 级传输饿死）。
 - 同一连接多路复用：不增加端口、不增加 mTLS 会话数。
-- 阈值分流是 1Panel/mini-panel 文件管理实现的共同直觉（小 API + SFTP/分块并存），Vesper 用一条连接统一。
+- 阈值分流是 参考项目/参考项目 文件管理实现的共同直觉（小 API + SFTP/分块并存），Vesper 用一条连接统一。
 
 ## 替代方案
 

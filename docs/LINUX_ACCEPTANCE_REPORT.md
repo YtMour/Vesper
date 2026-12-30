@@ -27,7 +27,7 @@
 
 | # | 检查 | 结果 | 判定 |
 |---|---|---|---|
-| A1 | repo review | 目录铁律（vendor 只读/api-gen 只生成/proto 唯一契约/三 module go.work）逐条过 | ✅ |
+| A1 | repo review | 目录铁律逐条过 | ✅ |
 | A2 | CI | proto / frontend / e2e / backend 四流水线；**run 7（f0d6467）首次全绿**；此后 run 8→13 连续绿 | ✅ |
 | A3 | E2E | Playwright 绿（CI e2e job） | ✅ |
 | A4 | Linux build | `GOOS=linux GOARCH=amd64` 交叉编译 ×3（agent/rootd/peerprobe，trimpath -s -w） | ✅ |

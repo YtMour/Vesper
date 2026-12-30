@@ -6,7 +6,7 @@
 
 ## 背景
 
-运维控制台是重路由 SPA：18 个模块 × 服务器 scope（URL 携带 `/s/:serverId/...`）× 嵌套布局（AppLayout + 终端 dock 槽）× 权限守卫（路由级 RBAC，1Panel `routers/index.ts` 的 `hasRouteAccess` 模式）。需要选定路由方案与使用模式。
+运维控制台是重路由 SPA：18 个模块 × 服务器 scope（URL 携带 `/s/:serverId/...`）× 嵌套布局（AppLayout + 终端 dock 槽）× 权限守卫（路由级 RBAC，参考项目 的 `hasRouteAccess` 模式）。需要选定路由方案与使用模式。
 
 ## 决策
 
@@ -19,7 +19,7 @@
 
 - 已定技术栈清单里就是 React Router；库模式心智负担最小、资料最多、与 Vite/TanStack Query 组合是社区主流。
 - scope-in-URL 是参考项目的教训（RFC-001 §10："每页 scope 在 URL 里，不只存 session"）——路由必须承载 scope，库模式的路径参数最直白。
-- 18 模块懒加载控制首屏体积（1Panel frontend 18M 的教训之一是无分包意识）。
+- 18 模块懒加载控制首屏体积（参考项目前端 18M 的教训之一是无分包意识）。
 
 ## 替代方案
 

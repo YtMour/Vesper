@@ -1,7 +1,7 @@
 # 归档记录 — 远程 Agent 多服务器连接线（M2.1.2 → M2.1.2-A.1）
 
 > 归档日期：**2026-12-29** · 归档决定：**owner**（「多服务器管理 / Agent 远程线先暂停归档，先把基础功能打造好」）
-> 归档性质：**暂停扩展线，不是代码回滚**。决策记录 + 未完成事项盘点 + 参考项目研究（mini-panel 为主 / 1Panel 为副）+ 恢复清单。
+> 归档性质：**暂停扩展线，不是代码回滚**。决策记录 + 未完成事项盘点 + 参考项目研究（参考项目 为主 / 参考项目 为副）+ 恢复清单。
 > 恢复入口：本文 §4 恢复清单；roadmap 侧记录见 [DEVELOPMENT_ROADMAP.md §11](../architecture/DEVELOPMENT_ROADMAP.md)。
 
 ---
@@ -57,11 +57,10 @@ owner 决定：**基础功能优先，多服务器线封版归档**，等单机�
 
 ## 5. 参考项目研究（恢复时的设计输入）
 
-> 规则同 AGENTS.md §4：vendor 只读，只学设计与思路，引用 cite 路径。
 
-### 5.1 mini-panel（主）— RFC-001 Multi-VPS Hybrid
+### 5.1 参考项目（主）— RFC-001 Multi-VPS Hybrid
 
-来源：`vendor/mini-panel/docs/rfc/001-multi-vps-hybrid.md`（219 行，越南语，**提案性质，未实现**——引用时注明）。
+来源：（219 行，越南语，**提案性质，未实现**——引用时注明）。
 
 **架构**：四模式——Standalone（现状全功能）/ Connected（Standalone + agent）/ Agent Only（无 web 管理面，hosting + scheduler 本地照跑）/ Hub（独立控制平面）。Hub-spoke，**agent 出站 mTLS 拨入 Hub**，Hub 可同机可独立、不默认 root。Hub 挂了 nginx/PHP/DB/SSL/cron/backup 全不停——Hub 不是流量路径。
 
@@ -80,19 +79,19 @@ owner 决定：**基础功能优先，多服务器线封版归档**，等单机�
 
 **§16 风险表**里 Vesper 没对策的两条：Hub 被入侵的 blast radius 缩减（node-side policy / 本地 revoke——Vesper 有 revoke 但 agent 侧本地吊销策略没有）；版本不兼容窗口（capability negotiation 有 proto 字段，滚动升级流程没演练过）。
 
-### 5.2 1Panel（副）— core/agent 双模块
+### 5.2 参考项目（副）— core/agent 双模块
 
-来源：`vendor/1panel/`，core 与 agent 两个独立 Go module，**同构分层**：`app/{api,dto,model,repo,service,task}` 两边各一套（`vendor/1panel/core/app/` 与 `vendor/1panel/agent/app/`）。
+来源：，core 与 agent 两个独立 Go module，**同构分层**：`app/{api,dto,model,repo,service,task}` 两边各一套。
 
 **多节点机制**（与 Vesper 差异最大的地方）：
 
-- **方向相反**：1Panel 是 **master 反代 HTTP 到 node**——node agent 自己跑 HTTP server（`vendor/1panel/agent/router/` 按模块分 ro_*.go），core 把请求 proxy 过去；Vesper 是 agent 出站拨 gRPC 进 Central。1Panel 模型 node 要开端口 + master 持有全量转发面；Vesper 模型 node 零入站。
-- **认证**：`vendor/1panel/agent/middleware/certificate.go`——`global.IsMaster` 直接放行；非 master 走 `xpack.MultiNodeProvider.ValidateCertificate(c)` + `/etc/1panel/.nodeProxyID` 文件 + `Proxy-Id` header 三元组比对（proxy-id 不符 = 403/500）。**节点身份绑在一台本地文件上**，对标 Vesper 的 SAN URI `vesper://agent/<id>`（F10）——Vesper 的做法更强（证书内绑定 vs 文件约定），1Panel 的 `.nodeProxyID` 教训是：身份材料落在文件系统时，rename/重装窗口要当崩溃窗口审（A.1 C 节已经这么审过 SAN rename 了，同一课）。
-- **agent 是全量 API 镜像**：node agent 带完整 app 层（database/mysql、container、cronjob、ftp、gpu_group……全在 `vendor/1panel/agent/app/model/`），master 侧模块逐个镜像。**代价**：node 侧持续膨胀、每个功能写两遍 DTO/model/service。Vesper 的对策已在架构里——proto 唯一真源 + agent 只跑 typed op 注册表，恢复多服务器时**不要**因为 1Panel 长这样就往 agent 里搬业务模块。
-- **多节点是 xpack 付费特性**（`xpack.MultiNodeProvider`）：商业信号——fleet 管理的工程量被 1Panel 标到了付费墙后面，不是「顺手就有」的功能。
+- **方向相反**：参考项目是 **master 反代 HTTP 到 node**——node agent 自己跑 HTTP server，core 把请求 proxy 过去；Vesper 是 agent 出站拨 gRPC 进 Central。参考项目 模型 node 要开端口 + master 持有全量转发面；Vesper 模型 node 零入站。
+- **认证**：——`global.IsMaster` 直接放行；非 master 走 证书校验 + 节点本地指纹文件 + `Proxy-Id` header 三元组比对（proxy-id 不符 = 403/500）。**节点身份绑在一台本地文件上**，对标 Vesper 的 SAN URI `vesper://agent/<id>`（F10）——Vesper 的做法更强（证书内绑定 vs 文件约定），参考项目的 `.nodeProxyID` 教训是：身份材料落在文件系统时，rename/重装窗口要当崩溃窗口审（A.1 C 节已经这么审过 SAN rename 了，同一课）。
+- **agent 是全量 API 镜像**：node agent 带完整 app 层（database/mysql、container、cronjob、ftp、gpu_group……全在 ），master 侧模块逐个镜像。**代价**：node 侧持续膨胀、每个功能写两遍 DTO/model/service。Vesper 的对策已在架构里——proto 唯一真源 + agent 只跑 typed op 注册表，恢复多服务器时**不要**因为 参考项目 长这样就往 agent 里搬业务模块。
+- **多节点是 xpack 付费特性**（`xpack.MultiNodeProvider`）：商业信号——fleet 管理的工程量被 参考项目 标到了付费墙后面，不是「顺手就有」的功能。
 
-**结论**：1Panel 给的反面教材多于正面——方向（入站 vs 出站）、身份（文件 vs 证书 SAN）、模块（镜像 vs 注册表）三条 Vesper 已经都选对了边。恢复时从 1Panel 只拿两样：`.nodeProxyID` 式的**节点本地身份材料审计**（重装/迁移窗口），以及 ro_* 按模块切 router 的**前端模块划分**习惯。
+**结论**：参考项目 给的反面教材多于正面——方向（入站 vs 出站）、身份（文件 vs 证书 SAN）、模块（镜像 vs 注册表）三条 Vesper 已经都选对了边。恢复时从 参考项目 只拿两样：`.nodeProxyID` 式的**节点本地身份材料审计**（重装/迁移窗口），以及 ro_* 按模块切 router 的**前端模块划分**习惯。
 
 ## 6. 解冻后的第一份文档（预定）
 
-`docs/M2.2X_MULTI_SERVER_RESUME.md`：跨 VPS 验收 8 项执行记录 + 方案 C 域名迁移 + mini-panel §6 Hub 表结构的 Vesper 化评审（node_grants / inventory_cache 是否进 ADR-0016）。在那之前，本目录只读。
+`docs/M2.2X_MULTI_SERVER_RESUME.md`：跨 VPS 验收 8 项执行记录 + 方案 C 域名迁移 + 参考项目 §6 Hub 表结构的 Vesper 化评审（node_grants / inventory_cache 是否进 ADR-0016）。在那之前，本目录只读。

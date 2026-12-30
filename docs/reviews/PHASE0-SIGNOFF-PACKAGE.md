@@ -53,10 +53,9 @@ docs/decisions/
 | 层 | 文件 | 说明 |
 |---|---|---|
 | 门面 | `README.md` | 定位、文档索引（含 decisions）、仓库布局、许可、品牌色板 |
-| 协作 | `AGENTS.md` | 目录铁律、工程约定（七要素/三件套）、vendor 规则、R1 决策快照 |
+| 协作 | `AGENTS.md` | 目录铁律、工程约定（七要素/三件套）、R1 决策快照 |
 | 许可 | `LICENSE` | AGPL-3.0 |
-| 架构 ×9 | `docs/architecture/` | PRODUCT / ARCHITECTURE / TECH_STACK / DATABASE_DESIGN / MODULE_DESIGN / DEVELOPMENT_ROADMAP / SECURITY_DESIGN / DIRECTORY_STRUCTURE（8 份入库）+ REFERENCE_ANALYSIS（第 9 份，本地研究材料） |
-| 研究材料 | `docs/architecture/REFERENCE_ANALYSIS.md` | **本地研究文档（gitignored）**，与 vendor/ 配套 |
+| 架构 ×8 | `docs/architecture/` | PRODUCT / ARCHITECTURE / TECH_STACK / DATABASE_DESIGN / MODULE_DESIGN / DEVELOPMENT_ROADMAP / SECURITY_DESIGN / DIRECTORY_STRUCTURE |
 | ADR ×16 | `docs/decisions/` | 15 ADR + 索引（§1） |
 | 审查 ×2 | `docs/reviews/` | PHASE0-CONSISTENCY-REVIEW.md（34 项）+ 本签署包 |
 | 骨架 | `api/ backend/ frontend/ deployments/ scripts/ tests/` | .gitkeep 目录骨架 + go.work 预留 |
@@ -152,9 +151,9 @@ docs/decisions/
 | `49996cb` | **DP-1/DP-2/DP-3 决议 + 容量保护 + 10 文档同步** | 10 文件 +84/−54 |
 | 本包 | PHASE0-DP-RESOLUTION.md + 签署包更新 | 2 文件 |
 
-> 注：docs/architecture/ 共 9 个 .md = 8 份入库规划文档 + REFERENCE_ANALYSIS.md（第 9 份，gitignored 本地研究材料，与 vendor/ 配套）。
+> 注：docs/architecture/ 的规划文档 8 份入库；研究分析文档为本地材料（gitignored）。
 
-**累计**：15 个文档/ADR 文件被签署轮触碰（+701/−104 至 `49996cb`，加决议记录与本包约 +830 行）；**零代码、零 vendor 触碰、零新依赖**——Phase 0 边界守住。
+**累计**：15 个文档/ADR 文件被签署轮触碰（+701/−104 至 `49996cb`，加决议记录与本包约 +830 行）；**零代码、零参考项目触碰、零新依赖**——Phase 0 边界守住。
 
 ---
 

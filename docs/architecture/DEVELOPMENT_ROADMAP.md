@@ -104,7 +104,7 @@
 | 技术依赖 | lego（ACME）、DNS provider SDK（Cloudflare 先行）、git CLI、mysqldump/pg_dump/redis-cli |
 | 交付物 | 四模块 + 站点迁移文档 + 证书续期演练脚本 |
 | 验收标准 | ① 新域名 10 分钟出 HTTPS 站点 ② 证书 30 天窗口自动续期且失败有告警(站内) ③ webhook push → 自动部署 → 故意失败 → 一键回滚 ④ 数据库备份可恢复演练通过 ⑤ vhost 写坏被 `nginx -t` 拦住不上线 |
-| 主要风险 | DNS provider 碎片化（对策：先 CF + 通用 RFC2136，其余排期）；ACME 续期边缘情况（对策：lego 成熟度 + 到期双保险告警）；nginx 发行版差异（对策：Debian/Ubuntu 先行，EL 跟进；mini-panel 的钉版本策略参考）；回滚语义（对策：文件级快照先行，不承诺万能回滚） |
+| 主要风险 | DNS provider 碎片化（对策：先 CF + 通用 RFC2136，其余排期）；ACME 续期边缘情况（对策：lego 成熟度 + 到期双保险告警）；nginx 发行版差异（对策：Debian/Ubuntu 先行，EL 跟进；参考项目的钉版本策略参考）；回滚语义（对策：文件级快照先行，不承诺万能回滚） |
 
 ## Phase 4 — 可靠性（Reliability）
 
@@ -155,14 +155,14 @@
 | D7 | 前端路由 | React Router 7 **库模式** | TanStack Router | 前端骨架 |
 | D8 | 参数校验源 | **proto 为准**，Zod 仅 UI 层 | Zod 双源 | 契约纪律 |
 | D9 | 日志库 | **slog**（标准库） | logrus（两家参考同款） | 全局依赖 |
-| D10 | WS 库 | coder/websocket | gorilla/websocket（1Panel 同款） | 终端模块 |
+| D10 | WS 库 | coder/websocket | gorilla/websocket（参考项目同款） | 终端模块 |
 | D11 | Agent 权限模型（R1 修订） | **低权限主进程 + root Helper 双进程**：UDS gRPC + SO_PEERCRED 白名单 + 固定 typed op + Helper 侧二次校验 + root 审计；分阶段迁入（P1 骨架/P2 docker 等/P3 web 域/P4 backup/P5 精细化） | root 单进程 + 注册表（R0 原案）；net/rpc+JSON 通道 | Agent 架构、安装、安全叙事、Phase 1 工时 |
 | D12 | Go 工程形态 | **go.work 聚合三 module**（central/agent/api-gen），统一 go+toolchain 版本 | 单 module 多 cmd | 依赖边界 |
 | D13 | MVP 切面 | Phase 1+2 = MVP（Docker/Compose/Files/Services/Terminal/Monitoring/Dashboard） | 更小（砍 Terminal）或更大（+Nginx 基础） | 首版交付时间 |
 | D14 | 数据库 id | **UUIDv7** 全表统一（PG+SQLite），proto 以 string 传输 | bigint 序列 | 全表主键风格 |
-| D15 | 备份远端（R1 修订） | **Storage Provider 接口先行**（`Put/Get/List/Delete/Stat`+能力探测），实现 `LocalStorage` + `S3Compatible`（S3 SDK 首选）；接口 P1 定型、Local P2、S3+业务 P4。**DP-3 决议（2026-12-22）**：key 即对象 ID；LocalStorage 用 openat2 RESOLVE_BENEATH（回退 dirfd+O_NOFOLLOW） | rclone 全量（mini-panel 路线）；直接写死 S3 | 依赖树、可测试性、ADR-0015 |
+| D15 | 备份远端（R1 修订） | **Storage Provider 接口先行**（`Put/Get/List/Delete/Stat`+能力探测），实现 `LocalStorage` + `S3Compatible`（S3 SDK 首选）；接口 P1 定型、Local P2、S3+业务 P4。**DP-3 决议（2026-12-22）**：key 即对象 ID；LocalStorage 用 openat2 RESOLVE_BENEATH（回退 dirfd+O_NOFOLLOW） | rclone 全量（参考项目路线）；直接写死 S3 | 依赖树、可测试性、ADR-0015 |
 
-**配套工程规范**（R1 补充，落 ARCHITECTURE §10 + AGENTS.md）：proto 唯一契约源 + Buf breaking check 进 CI；断线恢复三件套（DispatchTask 必应答 / journal reconcile / 幂等执行，at-least-once + effective exactly-once）；UUIDv7；三 module Go 版本统一 + check-versions.sh；vendor 只读铁律。
+**配套工程规范**（R1 补充，落 ARCHITECTURE §10 + AGENTS.md）：proto 唯一契约源 + Buf breaking check 进 CI；断线恢复三件套（DispatchTask 必应答 / journal reconcile / 幂等执行，at-least-once + effective exactly-once）；UUIDv7；三 module Go 版本统一 + check-versions.sh。
 
 ADR 全部确认 → Phase 1 开工。
 ## 8. Phase 1 验收状态（2026-12-23，Linux 单机验收专项）
@@ -546,7 +546,7 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 ## 11. 多服务器 / 远程 Agent 线归档决定（2026-12-29，owner）
 
-> owner 原话要旨：「参考 mini-panel（主）、1Panel（副），多服务器管理 / Agent 这些先暂停归档，等完善好了再来——现在先把基础功能打造好。」
+> owner 原话要旨：「参考项目为主次两路，多服务器管理 / Agent 这些先暂停归档，等完善好了再来——现在先把基础功能打造好。」
 
 ### 11.1 决定
 
@@ -557,8 +557,8 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 ### 11.2 参考项目结论（详见归档 README §5）
 
-- **mini-panel RFC-001**（`vendor/mini-panel/docs/rfc/001-multi-vps-hybrid.md`，提案非实现）：Vesper 已覆盖且更深——外连方向（ADR-0001）、token→CSR + SAN 身份（ADR-0002）、typed op + journal/reconcile（ADR-0011 + 任务引擎）。**真正的增量四块**，解冻时捡：①§6 Hub 表结构（`node_grants` 按 node×action 授权、`inventory_cache` 带 revision/observed_at）②§10 UI ServerContext 纪律（scope 进 URL、切 node 取消在途请求、offline 锁写）③§11 监控三层保留矩阵 + RSS 预算（对齐 ADR-0006 P2 rollup）④§2/§13「Central 挂了本机不停」验收 + Agent Only 模式。
-- **1Panel core/agent**（`vendor/1panel/`）：反面教材多于正面——方向相反（master 反代 HTTP 入站 vs Vesper agent 出站拨入）、身份绑文件（`agent/middleware/certificate.go` 的 `.nodeProxyID` + `Proxy-Id` vs Vesper SAN URI）、agent 全量 API 镜像（node 侧持续膨胀、功能写两遍）。Vesper 三条都选对了边，**解冻时不许因为 1Panel 长这样就往 agent 搬业务模块**。只拿两样：节点本地身份材料的重装/迁移窗口审计，`ro_*` 按模块切 router 的前端划分习惯。多节点在 1Panel 是 xpack 付费特性——fleet 管理的工程量参照系。
+- **多机 RFC-001 提案**：Vesper 已覆盖且更深——外连方向（ADR-0001）、token→CSR + SAN 身份（ADR-0002）、typed op + journal/reconcile（ADR-0011 + 任务引擎）。**真正的增量四块**，解冻时捡：①§6 Hub 表结构（`node_grants` 按 node×action 授权、`inventory_cache` 带 revision/observed_at）②§10 UI ServerContext 纪律（scope 进 URL、切 node 取消在途请求、offline 锁写）③§11 监控三层保留矩阵 + RSS 预算（对齐 ADR-0006 P2 rollup）④§2/§13「Central 挂了本机不停」验收 + Agent Only 模式。
+- **参考项目 core/agent 形态**：反面教材多于正面——方向相反（master 反代 HTTP 入站 vs Vesper agent 出站拨入）、身份绑文件（`agent/middleware/certificate.go` 的 `.nodeProxyID` + `Proxy-Id` vs Vesper SAN URI）、agent 全量 API 镜像（node 侧持续膨胀、功能写两遍）。Vesper 三条都选对了边，**解冻时不许因为参考项目长这样就往 agent 搬业务模块**。只拿两样：节点本地身份材料的重装/迁移窗口审计，`ro_*` 按模块切 router 的前端划分习惯。多节点在参考项目是付费特性——fleet 管理的工程量参照系。
 
 ### 11.3 归档轮附带收账
 

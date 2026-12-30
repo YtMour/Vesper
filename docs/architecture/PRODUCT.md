@@ -8,7 +8,7 @@
 
 三条产品原则（从参考项目分析反推）：
 
-1. **节点自治，中心协调**（借自 mini-panel RFC-001 与 1Panel 实践）：Central 挂了，各服务器上的 nginx、容器、证书续期、cron、备份照常运行；Central 只是控制台和调度器，不是数据面。节点上的 Agent 是资源状态的真相源，Central 存副本/缓存并标注 `last_seen`/`stale`。
+1. **节点自治，中心协调**（借自 参考项目 RFC-001 与 参考项目实践）：Central 挂了，各服务器上的 nginx、容器、证书续期、cron、备份照常运行；Central 只是控制台和调度器，不是数据面。节点上的 Agent 是资源状态的真相源，Central 存副本/缓存并标注 `last_seen`/`stale`。
 2. **节点不开管理端口**：Agent 主动外连 Central（gRPC + mTLS 双向流），防火墙只需要放行 Central 的 443/8443 入站。新服务器接入 = 一条 enrollment 命令。
 3. **一切变更是类型化操作，不是 shell**：Agent 侧只有 typed operation 注册表（无通用 exec），Central 侧只有 REST/gRPC 契约，杜绝"面板 = 远程 root shell 按钮"的审计黑洞。
 
@@ -81,13 +81,13 @@ MVP 明确**不**含：Websites/Nginx、SSL、Git Deploy、Databases、Backups�
 | 功能 | 理由 |
 |---|---|
 | Kubernetes | 参考项目都没有成功先例；单机 Docker 场景先吃透 |
-| 应用商店 | 1Panel 的 appstore 是重资产（165+ 应用资源）；Git Deploy + Compose 覆盖 80% 需求 |
+| 应用商店 | 参考项目的 appstore 是重资产（165+ 应用资源）；Git Deploy + Compose 覆盖 80% 需求 |
 | 多 Central / HA | 单点 + 备份恢复先行（RFC-001 同判断） |
-| SSO（OIDC/LDAP/SAML） | 1Panel 放在 xpack 的位置；本地账号 + Passkey 先行 |
-| 邮件服务器 / WAF / fail2ban 管理 | mini-panel 的深水区，非多机运维主线 |
+| SSO（OIDC/LDAP/SAML） | 参考项目 放在 xpack 的位置；本地账号 + Passkey 先行 |
+| 邮件服务器 / WAF / fail2ban 管理 | 参考项目的深水区，非多机运维主线 |
 | 计费 / 多租户 | 独立开发项目，自托管为主 |
 | 移动端原生 App | 响应式 Web 先行 |
-| AI 集成 | 1Panel v2 的 MCP 方向；等平台稳定后再议 |
+| AI 集成 | 参考项目 v2 的 MCP 方向；等平台稳定后再议 |
 
 ## 6. 产品级风险
 
