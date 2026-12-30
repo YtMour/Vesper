@@ -18,6 +18,9 @@ func registerSecurityOpsRoutes(s *Server, api *gin.RouterGroup) {
 	sg.GET("/fail2ban", func(c *gin.Context) {
 		runScopedOp(s, c, "fail2ban.status", map[string]any{}, 90)
 	})
+	sg.GET("/certs", func(c *gin.Context) {
+		runScopedOp(s, c, "cert.list", map[string]any{}, 90)
+	})
 
 	sgAdmin := sg.Group("", authsvc.Require(authsvc.PermSecAdmin))
 	sgAdmin.POST("/sshd/validate", func(c *gin.Context) {
@@ -30,6 +33,15 @@ func registerSecurityOpsRoutes(s *Server, api *gin.RouterGroup) {
 		}
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "sshd.action", map[string]any{"action": body.Action, "force": body.Force}, 90)
+	})
+	sgAdmin.POST("/certs/issue", func(c *gin.Context) {
+		var body struct {
+			Domain  string `json:"domain"`
+			Email   string `json:"email"`
+			Staging string `json:"staging"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "cert.issue", map[string]any{"domain": body.Domain, "email": body.Email, "staging": body.Staging}, 330)
 	})
 	sgAdmin.POST("/fail2ban/action", func(c *gin.Context) {
 		var body struct {
