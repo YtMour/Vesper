@@ -33,6 +33,7 @@ func main() {
 		fwDir    = flag.String("firewall-dir", envOr("VESPER_ROOTD_FIREWALL_DIR", ""), "firewall state directory (default: <audit-dir parent>/firewall)")
 		fwPanel  = flag.String("firewall-panel-ports", envOr("VESPER_FW_PANEL_PORTS", "30081,30080,38443"), "firewall locked panel ports (comma separated)")
 		cronLog  = flag.String("cron-log-dir", envOr("VESPER_CRON_LOG_DIR", "/var/log/vesper/cron"), "cronjob log directory")
+		snapDir  = flag.String("snapshot-dir", envOr("VESPER_ROOTD_SNAPSHOT_DIR", ""), "snapshot backup root (default: <audit-dir parent>/backups)")
 		allowed  = flag.String("allowed-uids", envOr("VESPER_ROOTD_ALLOWED_UIDS", ""), "comma-separated peer uid:gid whitelist (empty = any)")
 		rotation = flag.Int64("rotation-bytes", rootd.DefaultRotationBytes, "JSONL rotation size")
 		reserve  = flag.Int64("reserve-bytes", rootd.DefaultReserveBytes, "minimum free bytes before audit_capacity")
@@ -66,6 +67,7 @@ func main() {
 		RotationBytes: *rotation, ReserveBytes: *reserve, AdmissionQuota: *quota,
 		DockerSocket: *dockerSock, Version: Version,
 		FirewallDir: *fwDir, PanelPorts: parsePorts(*fwPanel), CronLogDir: *cronLog,
+		SnapshotDir: *snapDir,
 	})
 	if err != nil {
 		slog.Error("rootd", "error", err)

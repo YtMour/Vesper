@@ -69,6 +69,9 @@ const (
 	// unit actions. Viewer gets read (browsing processes is not risky).
 	PermProcRead  = "process:read"
 	PermProcAdmin = "process:admin"
+	// Snapshots (M2.3): read = list/manifest; admin = create/delete.
+	PermSnapshotRead  = "snapshot:read"
+	PermSnapshotAdmin = "snapshot:admin"
 )
 
 // BuiltinRole is one built-in role's permission set. The union rule: a user
@@ -99,6 +102,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermCronRead, PermCronAdmin,
 			PermFileRead, PermFileAdmin,
 			PermProcRead, PermProcAdmin,
+			PermSnapshotRead, PermSnapshotAdmin,
 		},
 	},
 	{
@@ -115,6 +119,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermCronRead, PermCronAdmin,
 			PermFileRead, PermFileAdmin,
 			PermProcRead, PermProcAdmin,
+			PermSnapshotRead, PermSnapshotAdmin,
 		},
 	},
 	{
@@ -129,6 +134,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermCronRead, PermCronAdmin,
 			PermFileRead, PermFileAdmin,
 			PermProcRead, PermProcAdmin,
+			PermSnapshotRead, PermSnapshotAdmin,
 		},
 	},
 	{
@@ -136,7 +142,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermAgentsRead, PermTasksRead,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
-			PermDockerRead, PermComposeRead, PermFirewallRead, PermCronRead, PermFileRead, PermProcRead,
+			PermDockerRead, PermComposeRead, PermFirewallRead, PermCronRead, PermFileRead, PermProcRead, PermSnapshotRead,
 		},
 	},
 }

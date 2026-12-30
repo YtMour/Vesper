@@ -12,6 +12,7 @@ import { FirewallPage } from "./pages/FirewallPage";
 import { CronjobPage } from "./pages/CronjobPage";
 import { FilesPage } from "./pages/FilesPage";
 import { ProcessPage } from "./pages/ProcessPage";
+import { SnapshotsPage } from "./pages/SnapshotsPage";
 import { TaskDetailPage, TasksPage } from "./pages/TasksPage";
 import { AuditPage } from "./pages/AuditPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="/cronjobs" element={<CronjobPage />} />
             <Route path="/files" element={<FilesPage />} />
             <Route path="/process" element={<ProcessPage />} />
+            <Route path="/snapshots" element={<SnapshotsPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/tasks/:id" element={<TaskDetailPage />} />
             <Route path="/audit" element={<AuditPage />} />

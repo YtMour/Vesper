@@ -67,6 +67,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerCronjobOps(r)
 	registerFileOps(r)
 	registerProcOps(r)
+	registerSnapshotOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -342,4 +343,23 @@ func registerProcOps(r *opregistry.Registry) {
 	decl("process.kill", "write", "process", &vespercv1.ProcessKillRequest{}, &vespercv1.ProcessKillResponse{})
 	decl("unit.list", "read", "", &vespercv1.UnitListRequest{}, &vespercv1.UnitListResponse{})
 	decl("unit.action", "write", "unit", &vespercv1.UnitActionRequest{}, &vespercv1.UnitActionResponse{})
+}
+
+// registerSnapshotOps mirrors the four M2.3 snapshot ops into the agent op
+// registry. Privilege root. create/delete take the "snapshot" lock;
+// list/manifest are lockless reads.
+func registerSnapshotOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("snapshot op routed to rootd")
+			},
+		})
+	}
+	decl("snapshot.create", "write", "snapshot", &vespercv1.SnapshotCreateRequest{}, &vespercv1.SnapshotCreateResponse{})
+	decl("snapshot.list", "read", "", &vespercv1.SnapshotListRequest{}, &vespercv1.SnapshotListResponse{})
+	decl("snapshot.delete", "write", "snapshot", &vespercv1.SnapshotDeleteRequest{}, &vespercv1.SnapshotDeleteResponse{})
+	decl("snapshot.manifest", "read", "", &vespercv1.SnapshotManifestRequest{}, &vespercv1.SnapshotManifestResponse{})
 }

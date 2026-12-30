@@ -17,6 +17,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/fileops"
 	"github.com/vesper/vesper/backend/agent/internal/firewallops"
 	"github.com/vesper/vesper/backend/agent/internal/procops"
+	"github.com/vesper/vesper/backend/agent/internal/snapshotops"
 )
 
 // RunConfig configures the helper process.
@@ -34,6 +35,9 @@ type RunConfig struct {
 	// never opens it. A missing socket does not stop rootd — the first op
 	// answers docker_daemon_unavailable.
 	DockerSocket string
+	// SnapshotDir is the snapshot op family's backup root (M2.3;
+	// empty = <audit dir's parent>/backups).
+	SnapshotDir string
 	// FirewallDir is the firewall op family's state directory (M2.3;
 	// empty = <audit dir's parent>/firewall). PanelPorts are the ports
 	// locked open beside SSH (empty = 30081/30080/38443).
@@ -133,6 +137,19 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	// Process & unit op family (M2.3): /proc walks, ss, systemctl JSON;
 	// the lockout guards (panel/SSH/init) live in procops.
 	if err := RegisterProcOps(reg, procops.NewSysBackend()); err != nil {
+		return err
+	}
+	// Snapshot op family (M2.3): stamp dirs under the backup root, manifest
+	// last; the MAC key lives beside them. Filesystem is the state.
+	snapDir := cfg.SnapshotDir
+	if snapDir == "" {
+		snapDir = filepath.Join(filepath.Dir(cfg.AuditDir), "backups")
+	}
+	defaultDirs := []string{filepath.Dir(cfg.AuditDir)}
+	if _, err := os.Stat("/etc/vesper"); err == nil {
+		defaultDirs = append(defaultDirs, "/etc/vesper")
+	}
+	if err := RegisterSnapshotOps(reg, snapshotops.NewFileBackend(snapDir, defaultDirs)); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

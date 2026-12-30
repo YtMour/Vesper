@@ -351,6 +351,27 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.UnitActionRequest{},
 			ResultProto:  &vespercv1.UnitActionResponse{},
 		},
+		// M2.3 — snapshot family (stamp dirs, manifest last, MAC signed).
+		"snapshot.create": {
+			Name: "snapshot.create", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SnapshotCreateRequest{},
+			ResultProto:  &vespercv1.SnapshotCreateResponse{},
+		},
+		"snapshot.list": {
+			Name: "snapshot.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SnapshotListRequest{},
+			ResultProto:  &vespercv1.SnapshotListResponse{},
+		},
+		"snapshot.delete": {
+			Name: "snapshot.delete", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SnapshotDeleteRequest{},
+			ResultProto:  &vespercv1.SnapshotDeleteResponse{},
+		},
+		"snapshot.manifest": {
+			Name: "snapshot.manifest", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SnapshotManifestRequest{},
+			ResultProto:  &vespercv1.SnapshotManifestResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

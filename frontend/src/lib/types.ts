@@ -501,3 +501,15 @@ export interface UnitItem {
   description: string;
   state: string;
 }
+
+// ---- snapshots (M2.3) ---------------------------------------------------------
+
+export interface SnapshotItem {
+  stamp: string;
+  name: string;
+  created: string;
+  size: string; // protojson int64
+  files: string; // protojson int64
+  hasManifest: boolean;
+  macValid: boolean;
+}

@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Snapshot typed-op contracts (M2.3, 双 vendor 精华吸纳轮 — 最后一块).
+//
+// Four ops, all privilege: root (the agent state directory holds agent.db,
+// the mTLS material and the rootd state — only root reads them cleanly).
+//
+// Skeleton from the mini-panel school: a snapshot is a stamp directory
+// under the backup root holding files.tar.gz and a MANIFEST written LAST
+// (a directory without a manifest is an unfinished snapshot, never a
+// candidate for deletion or restore). The manifest carries a SHA-256 per
+// file and ends with an HMAC-SHA256 line keyed by the snapshot key file —
+// a snapshot coming back from off-site storage is only trusted when the
+// MAC is right, so whoever can write to the storage cannot hand the server
+// a snapshot of their own.
+//
+// The 1Panel school's remote upload (storage providers) and the recover/
+// rollback flow are M2.4+: they belong to ADR-0015's storage-provider
+// interface on the central side, not to rootd.
+//
+//   snapshot.create  — tar the include set into a stamp dir + manifest
+//   snapshot.list    — stamp dirs with manifest info (mac validity)
+//   snapshot.delete  — one stamp dir (validated stamp shape, no traversal)
+//   snapshot.manifest— the manifest text of one stamp
+//
+// Error codes: snapshot_error, validation_failed, not_found, guard.
+// ---------------------------------------------------------------------------
+
+// ---- snapshot.create ---------------------------------------------------------
+
+message SnapshotCreateRequest {
+  string name = 1;         // optional human label recorded in the manifest
+  repeated string dirs = 2; // include set (absolute dirs); default: the agent state dir (+ /etc/vesper when present)
+  int64 max_bytes = 3;      // safety cap on the tarball, 0 = unlimited
+}
+
+message SnapshotCreateResponse {
+  string stamp = 1;   // 20261230-131500 form
+  string path = 2;    // stamp dir
+  int64 size = 3;     // tarball bytes
+  int64 files = 4;    // files in the tarball
+  string manifest = 5; // mac validity: "signed" | "unsigned"
+}
+
+// ---- snapshot.list -----------------------------------------------------------
+
+message SnapshotItem {
+  string stamp = 1;
+  string name = 2;      // from the manifest
+  string created = 3;   // from the manifest
+  int64 size = 4;       // tarball bytes
+  int64 files = 5;
+  bool has_manifest = 6;  // false = unfinished, refused by delete/manifest
+  bool mac_valid = 7;     // signature verifies against the key file
+}
+
+message SnapshotListRequest {}
+
+message SnapshotListResponse {
+  repeated SnapshotItem snapshots = 1;
+}
+
+// ---- snapshot.delete ----------------------------------------------------------
+
+message SnapshotDeleteRequest {
+  string stamp = 1;
+}
+
+message SnapshotDeleteResponse {
+  string stamp = 1;
+  int64 freed_bytes = 2;
+}
+
+// ---- snapshot.manifest ---------------------------------------------------------
+
+message SnapshotManifestRequest {
+  string stamp = 1;
+}
+
+message SnapshotManifestResponse {
+  string stamp = 1;
+  string content = 2;
+}
