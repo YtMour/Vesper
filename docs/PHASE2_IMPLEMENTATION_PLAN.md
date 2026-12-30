@@ -172,6 +172,18 @@ VPS E2E（2026-12-30）：add 443 → lockout 探针拒绝（deny tcp 22 无来�
 
 VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒绝（validation_failed）→ run 试跑（exit 0，6ms，输出回传）→ toggle off/on（cron.d 行消失/回归）→ **真 cron */2 触发两次，logs API 返回 `fired 05:00:01` / `fired 05:02:01`** → remove（文件回归空表头）。md5 核对部署，三服务 active。
 
+### M2.3 文件管理（2026-12-30 交付）
+
+判定：**机制吸 1Panel**（root 全机文件管理器，2023 行 service 的面），**路径纪律吸 mini-panel**（fm.go 的 Abs 学派——web 来的路径含 `..`、反斜杠、控制字符**直接拒**，不是悄悄 Clean；MaxEntries 5000；目录在前）。safedir 的 openat 不跟随链那套留给站点场景，Vesper 是全机 root 面板，纪律做在请求形状上。
+
+八 op（全 privilege root）：file.list（目录在前、5000 截断）/ file.stat / **file.read**（≤64KB 文本，前 512 字节 NUL 探测拒二进制）/ **file.write**（≤1MB，父目录必须存在）/ file.mkdir（MkdirAll 语义）/ **file.remove**（文件或**空目录**——递归 rm 留 M2.4 配自己的守卫故事）/ **file.move**（rename，EXDEV 退化 copy+remove，跨设备目录留 M2.4）/ file.chmod（八进制 0-07777）。无状态文件——文件系统即状态，纪律只在路径和上限。
+
+链：fileops.proto → gen → fileops 引擎（ValidatePath/ValidName/ParseMode/ModeString 纯函数）+ OSBackend → rootd register_fileops.go（每 handler 先过 ValidatePath）→ agent opregistry（8 decls，写类锁 "fileops"）→ central taskengine + REST（GET list/stat/content，POST write/mkdir/remove/move/chmod）→ RBAC file:read/file:admin（viewer 可浏览+读，与 1Panel 同姿态）。前端「文件」页：面包屑 + 目录在前表格 + 查看/编辑对话框 + 新建/重命名/权限对话框 + 空目录删除守卫。
+
+**VPS E2E（2026-12-30，12 项）**：list /var/lib/vesper（rootd 目录在最前）→ mkdir → write 20 字节 → read 回读 UTF-8 原样 → **`..` 逃逸拒绝**（`/tmp/vesper-e2e/../..` → validation_failed「含 .. 段」）→ move → chmod 600（384）→ 删文件+删空目录 → 主机核对消失 → **非空目录守卫**（is_dir「先清空」）→ **二进制拒绝**（/usr/bin/ls → binary_file）。
+
+**PrivateTmp 插曲（记录）**：rootd unit 有 `PrivateTmp=true`（ADR-0011 的），rootd 眼里的 /tmp 是私有的——E2E 首轮在 /tmp 建删，主机 ls 看不到、shell 建的文件 rootd 也看不到。不是 fileops 的 bug，是沙箱按设计工作；E2E 换 /opt 后主机双向可见。教训：**rootd 侧 E2E 别用 /tmp**。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
