@@ -16,6 +16,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/dockerops"
 	"github.com/vesper/vesper/backend/agent/internal/fileops"
 	"github.com/vesper/vesper/backend/agent/internal/firewallops"
+	"github.com/vesper/vesper/backend/agent/internal/procops"
 )
 
 // RunConfig configures the helper process.
@@ -127,6 +128,11 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	// File manager op family (M2.3): the whole filesystem, root-level;
 	// path discipline lives in fileops.ValidatePath (no state of its own).
 	if err := RegisterFileOps(reg, fileops.NewOSBackend()); err != nil {
+		return err
+	}
+	// Process & unit op family (M2.3): /proc walks, ss, systemctl JSON;
+	// the lockout guards (panel/SSH/init) live in procops.
+	if err := RegisterProcOps(reg, procops.NewSysBackend()); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

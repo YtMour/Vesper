@@ -1,0 +1,133 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Process & unit typed-op contracts (M2.3, 双 vendor 精华吸纳轮).
+//
+// Six ops, all privilege: root — /proc of every process and the systemd
+// system bus need it.
+//
+// The action surface is the 1Panel school (process list, listening ports,
+// per-PID detail, kill). The action set and the lockout philosophy are the
+// mini-panel school: start/stop/restart/reload per unit, and the rule that
+// "stopping the panel itself, SSH or the firewall locks the operator out"
+// becomes Vesper's guard — vesper-rootd / vesper-agent / vesper-central /
+// sshd / PID 1 refuse kill and unit stop/disable unless force is set.
+//
+//   process.list  — running processes from /proc (pid, user, cpu, mem, cmd)
+//   process.ports — listening TCP/UDP ports → owning processes (ss)
+//   process.info  — one PID in detail (cmdline, status, cwd, exe)
+//   process.kill  — signal by PID (TERM default, KILL option) + guards
+//   unit.list     — systemd service units (systemctl JSON)
+//   unit.action   — start/stop/restart/reload/enable/disable + guards
+//
+// Error codes: proc_error, validation_failed, not_found, guard (locked out),
+// unit_error.
+// ---------------------------------------------------------------------------
+
+// ---- process.list ----------------------------------------------------------
+
+message ProcessItem {
+  int64 pid = 1;
+  string name = 2;
+  string user = 3;
+  double cpu_percent = 4;   // instantaneous-ish (delta-free: utime+stime / clock)
+  int64 mem_rss = 5;        // bytes
+  string cmd = 6;           // full command line, NUL → space
+  string started = 7;       // RFC3339
+}
+
+message ProcessListRequest {
+  int32 limit = 1; // default 200, max 1000
+}
+
+message ProcessListResponse {
+  repeated ProcessItem processes = 1;
+  int64 total = 2; // processes seen before the cap
+}
+
+// ---- process.ports ---------------------------------------------------------
+
+message PortItem {
+  string proto = 1;  // tcp / tcp6 / udp / udp6
+  int32 port = 2;
+  string address = 3; // listen address ("*", "0.0.0.0", "::", "127.0.0.1")
+  int64 pid = 4;      // 0 when unknown (no permission or kernel socket)
+  string process = 5; // process name
+}
+
+message ProcessPortsRequest {}
+
+message ProcessPortsResponse {
+  repeated PortItem ports = 1;
+}
+
+// ---- process.info ----------------------------------------------------------
+
+message ProcessInfoRequest {
+  int64 pid = 1;
+}
+
+message ProcessInfoResponse {
+  int64 pid = 1;
+  string name = 2;
+  string user = 3;
+  string cmd = 4;
+  string exe = 5;      // /proc/pid/exe ("" when unreadable)
+  string cwd = 6;      // /proc/pid/cwd ("" when unreadable)
+  string state = 7;    // R/S/D/Z/...
+  int64 vm_rss = 8;    // bytes
+  int64 threads = 9;
+  string started = 10; // RFC3339
+}
+
+// ---- process.kill ----------------------------------------------------------
+
+message ProcessKillRequest {
+  int64 pid = 1;
+  string signal = 2; // TERM (default) / KILL / HUP / INT / USR1 / USR2 — bare names
+  bool force = 3;    // bypass the lockout guards
+}
+
+message ProcessKillResponse {
+  int64 pid = 1;
+  string signal = 2;
+  bool forced = 3; // a guard was overridden
+}
+
+// ---- unit.list -------------------------------------------------------------
+
+message UnitItem {
+  string name = 1;      // e.g. nginx.service
+  string load = 2;      // loaded / not-found / masked / ...
+  string active = 3;    // active / inactive / ...
+  string sub = 4;       // running / exited / ...
+  string description = 5;
+  string state = 6;     // active|activating|inactive|failed (derived)
+}
+
+message UnitListRequest {
+  bool all = 1; // include inactive units
+}
+
+message UnitListResponse {
+  repeated UnitItem units = 1;
+}
+
+// ---- unit.action -----------------------------------------------------------
+
+message UnitActionRequest {
+  string name = 1; // unit file name, e.g. nginx.service
+  string action = 2; // start/stop/restart/reload/enable/disable
+  bool force = 3;    // bypass the lockout guards
+}
+
+message UnitActionResponse {
+  string name = 1;
+  string action = 2;
+  bool forced = 3;
+  string output = 4; // systemctl's stderr/stdout tail ("" when clean)
+}

@@ -466,6 +466,7 @@ export function ConfirmDialog({
   confirmLabel,
   tone = "danger",
   busy,
+  extra,
 }: {
   open: boolean;
   onClose: () => void;
@@ -475,6 +476,8 @@ export function ConfirmDialog({
   confirmLabel: string;
   tone?: "danger" | "primary";
   busy?: boolean;
+  /** optional controls rendered under the description (force checkboxes, action pickers) */
+  extra?: ReactNode;
 }) {
   return (
     <Dialog
@@ -493,7 +496,10 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className="text-sm text-secondary-text">{description}</div>
+      <div className="space-y-3">
+        <div className="text-sm text-secondary-text">{description}</div>
+        {extra}
+      </div>
     </Dialog>
   );
 }

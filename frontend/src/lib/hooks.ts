@@ -37,6 +37,9 @@ import type {
   CronjobRunResult,
   FileListResult,
   FileReadResult,
+  PortItem,
+  ProcessItem,
+  UnitItem,
   FirewallRulesResult,
   FirewallStatus,
   DockerStats,
@@ -957,6 +960,80 @@ export function useFilePost(serverId: string | undefined) {
     onSuccess: () => {
       if (serverId) {
         void qc.invalidateQueries({ queryKey: ["files", serverId] });
+      }
+    },
+  });
+}
+
+// ---- process & unit manager (M2.3) -------------------------------------------
+
+export function useProcessList(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["proc", serverId, "list"],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ processes: ProcessItem[]; total: string }>>(
+        `/api/v1/servers/${serverId}/process`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+    refetchInterval: 5000,
+  });
+}
+
+export function useProcessPorts(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["proc", serverId, "ports"],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ ports: PortItem[] }>>(
+        `/api/v1/servers/${serverId}/process/ports`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useUnitList(serverId: string | undefined, all: boolean) {
+  return useQuery({
+    queryKey: ["proc", serverId, "units", all],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ units: UnitItem[] }>>(
+        `/api/v1/servers/${serverId}/process/units?all=${all}`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useProcPost(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { url: string; body?: unknown }): Promise<unknown> => {
+      if (!serverId) throw new Error("no server");
+      const r = await api.post<DockerOpResponse<unknown>>(`/api/v1/servers/${serverId}${p.url}`, p.body ?? {});
+      if (r.status === "succeeded" && r.result !== undefined) return r.result;
+      if (r.status !== "succeeded" && (r.error || r.error_code)) {
+        throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+      }
+      const taskId = r.task_id;
+      for (let i = 0; i < 120; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: unknown };
+          return res.result !== undefined ? res.result : t.result;
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      throw new ApiError(200, "任务未在 120s 内完成，可在任务中心查看", "");
+    },
+    onSuccess: () => {
+      if (serverId) {
+        void qc.invalidateQueries({ queryKey: ["proc", serverId] });
       }
     },
   });

@@ -472,3 +472,32 @@ export interface FileReadResult {
   truncated: boolean;
   modTime: string;
 }
+
+// ---- process & unit manager (M2.3) ------------------------------------------
+
+export interface ProcessItem {
+  pid: string; // protojson int64
+  name: string;
+  user: string;
+  cpuPercent: number;
+  memRss: string; // protojson int64
+  cmd: string;
+  started: string;
+}
+
+export interface PortItem {
+  proto: string;
+  port: number;
+  address: string;
+  pid: string;
+  process: string;
+}
+
+export interface UnitItem {
+  name: string;
+  load: string;
+  active: string;
+  sub: string;
+  description: string;
+  state: string;
+}

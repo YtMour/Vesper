@@ -65,6 +65,10 @@ const (
 	// 1Panel: a root file manager is visible to every operator).
 	PermFileRead  = "file:read"
 	PermFileAdmin = "file:admin"
+	// Process & units (M2.3): read = list/ports/info; admin = kill and
+	// unit actions. Viewer gets read (browsing processes is not risky).
+	PermProcRead  = "process:read"
+	PermProcAdmin = "process:admin"
 )
 
 // BuiltinRole is one built-in role's permission set. The union rule: a user
@@ -94,6 +98,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermFirewallRead, PermFirewallAdmin,
 			PermCronRead, PermCronAdmin,
 			PermFileRead, PermFileAdmin,
+			PermProcRead, PermProcAdmin,
 		},
 	},
 	{
@@ -109,6 +114,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermFirewallRead, PermFirewallAdmin,
 			PermCronRead, PermCronAdmin,
 			PermFileRead, PermFileAdmin,
+			PermProcRead, PermProcAdmin,
 		},
 	},
 	{
@@ -122,6 +128,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermFirewallRead, PermFirewallAdmin,
 			PermCronRead, PermCronAdmin,
 			PermFileRead, PermFileAdmin,
+			PermProcRead, PermProcAdmin,
 		},
 	},
 	{
@@ -129,7 +136,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermAgentsRead, PermTasksRead,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
-			PermDockerRead, PermComposeRead, PermFirewallRead, PermCronRead, PermFileRead,
+			PermDockerRead, PermComposeRead, PermFirewallRead, PermCronRead, PermFileRead, PermProcRead,
 		},
 	},
 }

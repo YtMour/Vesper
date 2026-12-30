@@ -11,6 +11,7 @@ import {
   Settings,
   User as UserIcon,
   CalendarClock,
+  Activity,
   FolderOpen,
   ShieldCheck,
   X } from "lucide-react";
@@ -31,6 +32,7 @@ const NAV = [
   { to: "/firewall", label: "防火墙", perm: "firewall:read", icon: ShieldCheck },
   { to: "/cronjobs", label: "计划任务", perm: "cronjob:read", icon: CalendarClock },
   { to: "/files", label: "文件", perm: "file:read", icon: FolderOpen },
+  { to: "/process", label: "进程", perm: "process:read", icon: Activity },
   { to: "/tasks", label: "任务", perm: "tasks:read", icon: ListChecks },
   { to: "/audit", label: "审计日志", perm: "audit:read", icon: ScrollText },
   { to: "/settings", label: "设置", perm: "", icon: Settings },
@@ -46,6 +48,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/firewall/, "防火墙"],
   [/^\/cronjobs/, "计划任务"],
   [/^\/files/, "文件"],
+  [/^\/process/, "进程"],
   [/^\/tasks\/[^/]+$/, "任务详情"],
   [/^\/tasks/, "任务"],
   [/^\/audit/, "审计日志"],

@@ -66,6 +66,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerFirewallOps(r)
 	registerCronjobOps(r)
 	registerFileOps(r)
+	registerProcOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -320,4 +321,25 @@ func registerFileOps(r *opregistry.Registry) {
 	decl("file.remove", "write", "fileops", &vespercv1.FileRemoveRequest{}, &vespercv1.FileRemoveResponse{})
 	decl("file.move", "write", "fileops", &vespercv1.FileMoveRequest{}, &vespercv1.FileMoveResponse{})
 	decl("file.chmod", "write", "fileops", &vespercv1.FileChmodRequest{}, &vespercv1.FileChmodResponse{})
+}
+
+// registerProcOps mirrors the six M2.3 procops into the agent op registry.
+// Privilege root. Kill takes the "process" lock, unit actions the "unit"
+// lock; list/ports/info are lockless reads.
+func registerProcOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("proc op routed to rootd")
+			},
+		})
+	}
+	decl("process.list", "read", "", &vespercv1.ProcessListRequest{}, &vespercv1.ProcessListResponse{})
+	decl("process.ports", "read", "", &vespercv1.ProcessPortsRequest{}, &vespercv1.ProcessPortsResponse{})
+	decl("process.info", "read", "", &vespercv1.ProcessInfoRequest{}, &vespercv1.ProcessInfoResponse{})
+	decl("process.kill", "write", "process", &vespercv1.ProcessKillRequest{}, &vespercv1.ProcessKillResponse{})
+	decl("unit.list", "read", "", &vespercv1.UnitListRequest{}, &vespercv1.UnitListResponse{})
+	decl("unit.action", "write", "unit", &vespercv1.UnitActionRequest{}, &vespercv1.UnitActionResponse{})
 }

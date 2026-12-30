@@ -320,6 +320,37 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.FileChmodRequest{},
 			ResultProto:  &vespercv1.FileChmodResponse{},
 		},
+		// M2.3 — process & unit family (/proc, ss, systemctl).
+		"process.list": {
+			Name: "process.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ProcessListRequest{},
+			ResultProto:  &vespercv1.ProcessListResponse{},
+		},
+		"process.ports": {
+			Name: "process.ports", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ProcessPortsRequest{},
+			ResultProto:  &vespercv1.ProcessPortsResponse{},
+		},
+		"process.info": {
+			Name: "process.info", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.ProcessInfoRequest{},
+			ResultProto:  &vespercv1.ProcessInfoResponse{},
+		},
+		"process.kill": {
+			Name: "process.kill", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.ProcessKillRequest{},
+			ResultProto:  &vespercv1.ProcessKillResponse{},
+		},
+		"unit.list": {
+			Name: "unit.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.UnitListRequest{},
+			ResultProto:  &vespercv1.UnitListResponse{},
+		},
+		"unit.action": {
+			Name: "unit.action", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.UnitActionRequest{},
+			ResultProto:  &vespercv1.UnitActionResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).
