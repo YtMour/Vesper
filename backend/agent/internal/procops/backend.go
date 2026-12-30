@@ -228,11 +228,14 @@ func signalNumber(s string) (int, bool) {
 
 // ---- unit.list / unit.action ------------------------------------------------
 
+// systemctlUnit is one element of systemctl list-units --output=json, which
+// wraps rows in {"units":[...],"summary":...} and uses LOWERCASE keys with
+// "unit" (not "name") for the unit file name.
 type systemctlUnit struct {
-	Name        string `json:"name"`
-	LoadState   string `json:"loadState"`
-	ActiveState string `json:"activeState"`
-	SubState    string `json:"subState"`
+	Unit        string `json:"unit"`
+	Load        string `json:"load"`
+	Active      string `json:"active"`
+	Sub         string `json:"sub"`
 	Description string `json:"description"`
 }
 
@@ -246,15 +249,23 @@ func (b *SysBackend) Units(all bool) ([]Unit, error) {
 	if err != nil {
 		return nil, &CodeError{Code: CodeUnit, Msg: fmt.Sprintf("systemctl: %v", err)}
 	}
-	var raw []systemctlUnit
-	if err := json.Unmarshal(out, &raw); err != nil {
-		return nil, &CodeError{Code: CodeUnit, Msg: "systemctl JSON 解析失败"}
+	// systemd 255 prints a bare top-level array; older builds wrap in
+	// {"units":[...]}. Accept both.
+	var rows []systemctlUnit
+	if err := json.Unmarshal(out, &rows); err != nil {
+		var wrapped struct {
+			Units []systemctlUnit `json:"units"`
+		}
+		if err2 := json.Unmarshal(out, &wrapped); err2 != nil {
+			return nil, &CodeError{Code: CodeUnit, Msg: "systemctl JSON 解析失败"}
+		}
+		rows = wrapped.Units
 	}
 	var units []Unit
-	for _, u := range raw {
+	for _, u := range rows {
 		units = append(units, Unit{
-			Name: u.Name, Load: u.LoadState, Active: u.ActiveState,
-			Sub: u.SubState, Description: u.Description, State: u.ActiveState,
+			Name: u.Unit, Load: u.Load, Active: u.Active,
+			Sub: u.Sub, Description: u.Description, State: u.Active,
 		})
 	}
 	return units, nil

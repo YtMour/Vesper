@@ -184,6 +184,18 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 **PrivateTmp 插曲（记录）**：rootd unit 有 `PrivateTmp=true`（ADR-0011 的），rootd 眼里的 /tmp 是私有的——E2E 首轮在 /tmp 建删，主机 ls 看不到、shell 建的文件 rootd 也看不到。不是 fileops 的 bug，是沙箱按设计工作；E2E 换 /opt 后主机双向可见。教训：**rootd 侧 E2E 别用 /tmp**。
 
+### M2.3 进程与单元（2026-12-30 交付）
+
+判定：**动作面吸 1Panel**（process.list/ports/info/kill——/proc 走、ss 监听端口、PID 详情、信号杀），**动作集和锁出哲学吸 mini-panel**（start/stop/restart/reload 单元 + 「面板自己/SSH/防火墙不进清单，停了就锁死自己」的规则——翻译成 Vesper 的 force 语义：vesper-rootd/agent/central、sshd、PID 1 拒绝 kill 和 unit stop/disable，除非带 force）。
+
+六 op（全 privilege root）：process.list（/proc 走，200/1000 cap）/ process.ports（ss -tlnup，State 列容错）/ process.info（PID 详情）/ process.kill（TERM 默认，信号白名单）/ unit.list（systemctl JSON）/ unit.action（六动作 + 锁出守卫）。
+
+链：procops.proto → gen → procops 引擎（ParseStat 括号 comm 陷阱、ParseSSLine、守卫谓词、信号/动作/单元名校验）+ SysBackend（/proc、ss、systemctl，kill/uid 走 build-tag 平台缝）→ rootd register_procops.go → agent opregistry（process/unit 锁）→ central taskengine + REST → RBAC process:read/process:admin（viewer 可读）。前端「进程」页：进程表（kill）+ 监听端口表 + 服务单元表（动作对话框 + 守卫锁图标）。
+
+**VPS E2E（2026-12-30，8 项）**：list 158 进程 → ports（nginx 30081/443、vesper-central 30080、systemd-resolve 53，进程名全解析）→ info PID 1（systemd）→ sleep 300 kill（TERM，进程消失）→ **guard kill rootd**（`vesper-rootd 是面板自身或 SSH`，rootd 存活）→ unit.list（68 单元，vesper 三个可见）→ unit.action restart cron（active）→ **guard stop vesper-rootd.service**（`stop 它会断掉面板`，单元 active）→ 坏单元名（`../../etc/passwd` → validation_failed）。
+
+**systemctl JSON 两代格式**：255 吐顶层数组，老版本包 `{"units":[...]}`——解析双吃。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
