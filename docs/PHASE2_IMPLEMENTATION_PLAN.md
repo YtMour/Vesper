@@ -211,6 +211,18 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 **递归包含坑（记录）**：默认包含集最初算的是 Dir(AuditDir)——rootd 自己的目录，而备份根就在它**里面**（rootd/backups），第二快照会把第一快照的 tarball 打进去。修复：walk 无条件跳过快照根子树 + 默认集改成 agent 状态目录（AuditDir 的祖父）。
 
 **protojson 坑（第三次）**：bool false / int64 0 默认值省略——list 的 macValid=false 直接消失。前端和脚本都得用 .get 带默认。
+### M2.3 主机工具（2026-12-30 交付）
+
+五个 op（全 privilege root）：sysinfo.overview（主机名/os-release/内核/uptime/负载/内存/根磁盘）/ sysinfo.disks（df -kP + findmnt 类型富化）/ sysinfo.network（ip -j -d addr + 默认路由 + resolv.conf）/ sysinfo.journal（journalctl 尾部，unit/grep 过滤，256KB 尾截断）/ sysinfo.clean（journal vacuum 200M / docker system prune / apt clean，「clean」锁）。
+
+纯函数面（单测全覆盖）：meminfo、loadavg、os-release、cpuinfo、btime、df 行（6 列 + 挂载点含空格）、ip 地址 JSON、路由、resolv.conf、journal 截断。
+
+链：sysinfo.proto → gen → sysinfoops 引擎 + SysBackend → rootd RegisterSysinfoOps → agent opregistry（5 decls）→ central taskengine + REST（/servers/:id/sysinfo/*）→ RBAC system:read/system:admin。前端「系统」页：概览统计卡 + 内存条、磁盘表（使用率徽章）、网络卡、日志查看器、清理目标清单。
+
+**VPS E2E（2026-12-30，8 项）**：overview（Ubuntu 24.04.5，2 核，负载 0.06/0.08/0.03）→ disks（vda1/vda16/vda15，overlay 已滤）→ network（enp3s0 UP，MAC 00:cf:80:d4:68:53，默认路由 147.125.241.2）→ journal（5 行 1213B）→ journal grep（25 行）→ clean apt（ok=true）→ clean 坏目标（validation_failed「不是 journal/docker/apt 之一」）→ 路由 RBAC。
+
+**三个坑**：① protojson 第四次——float/int64 的 0 默认值省略，load1=0 时 JSON 里直接没有，前端 `?? 0` 兜底；② iproute2 新版 `ip -j -d addr show` 的键是 `operstate`（不是 `oper_state`），MAC 在顶层 `address` 字段配 `link_type` 判断，旧版 info/attributes 形状留作 fallback；③ df -kP 是 6 列不是 7 列（fs/blocks/used/avail/capacity/mount），第一版按 7 列写全偏了。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
