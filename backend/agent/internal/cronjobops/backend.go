@@ -78,7 +78,7 @@ func NewFileBackend(dir, cronDir, logDir string) *FileBackend {
 func (b *FileBackend) statePath() string { return filepath.Join(b.Dir, "state.json") }
 func (b *FileBackend) cronPath() string  { return filepath.Join(b.CronDir, "vesper") }
 func (b *FileBackend) logPath(id int64) string {
-	return filepath.Join(b.LogDir, fmt.Sprintf("%d.log", id))
+	return LogPath(b.LogDir, id)
 }
 
 func (b *FileBackend) load() (State, error) {
@@ -118,7 +118,7 @@ func (b *FileBackend) save(st State) error {
 // only read by cron at minute ticks, so a plain write is atomic enough; the
 // tmp+rename keeps a mid-write tick from seeing a partial file.
 func (b *FileBackend) writeCron(st State) error {
-	content := Render(st.Jobs)
+	content := Render(st.Jobs, b.LogDir)
 	if err := os.MkdirAll(b.CronDir, 0o755); err != nil {
 		return err
 	}
@@ -136,9 +136,9 @@ func (b *FileBackend) fileSynced(st State) bool {
 	raw, err := os.ReadFile(b.cronPath())
 	if err != nil {
 		// No file yet: synced only when there is nothing to write.
-		return Render(st.Jobs) == ""
+		return Render(st.Jobs, b.LogDir) == ""
 	}
-	return string(raw) == Render(st.Jobs)
+	return string(raw) == Render(st.Jobs, b.LogDir)
 }
 
 // List implements Backend.

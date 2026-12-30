@@ -172,8 +172,10 @@ func ValidName(n string) error {
 func Escape(c string) string { return strings.ReplaceAll(c, "%", `\%`) }
 
 // Render makes the content of /etc/cron.d/vesper from the enabled jobs.
-// user runs them (root for now — the jobs are root ops by definition).
-func Render(jobs []Job) string {
+// root runs them (the jobs are root ops by definition) and every line's
+// output is redirected into the job's log file so cronjob.logs has
+// something to tail — without the redirect a cron tick leaves no trace.
+func Render(jobs []Job, logDir string) string {
 	var b strings.Builder
 	b.WriteString("# Made by vesper. Changes made here are overwritten; use the panel.\n")
 	b.WriteString("SHELL=/bin/sh\n")
@@ -183,7 +185,13 @@ func Render(jobs []Job) string {
 		if !j.Enabled {
 			continue
 		}
-		fmt.Fprintf(&b, "%s root %s\n", j.Spec, Escape(j.Command))
+		fmt.Fprintf(&b, "%s root %s >> %s 2>&1\n", j.Spec, Escape(j.Command), LogPath(logDir, j.ID))
 	}
 	return b.String()
+}
+
+// LogPath is the job's output log (created by cron's redirect on first run).
+// Forward slashes regardless of host: these paths only ever exist on Linux.
+func LogPath(logDir string, id int64) string {
+	return strings.TrimRight(logDir, "/") + "/" + fmt.Sprintf("%d.log", id)
 }

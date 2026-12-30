@@ -76,12 +76,12 @@ func TestRender(t *testing.T) {
 		{ID: 1, Name: "备份", Spec: "0 2 * * *", Command: "echo %Y backup", Enabled: true},
 		{ID: 2, Name: "禁用", Spec: "*/5 * * * *", Command: "echo disabled", Enabled: false},
 	}
-	out := Render(jobs)
+	out := Render(jobs, "/var/log/vesper/cron")
 	for _, want := range []string{
 		"# Made by vesper.",
 		"SHELL=/bin/sh",
 		`MAILTO=""`,
-		`0 2 * * * root echo \%Y backup`, // % escaped
+		`0 2 * * * root echo \%Y backup >> /var/log/vesper/cron/1.log 2>&1`, // % escaped + redirect
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("render missing %q:\n%s", want, out)
@@ -117,7 +117,7 @@ func TestStateFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "0 2 * * * root echo hi") {
+	if !strings.Contains(string(raw), "0 2 * * * root echo hi >> "+logDir+"/1.log 2>&1") {
 		t.Errorf("cron.d content:\n%s", raw)
 	}
 
@@ -132,7 +132,7 @@ func TestStateFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ = os.ReadFile(filepath.Join(cronDir, "vesper"))
-	if strings.Contains(string(raw), "root echo hi") {
+	if strings.Contains(string(raw), "root echo hi >> ") {
 		t.Error("disabled job still in cron.d")
 	}
 
@@ -141,7 +141,7 @@ func TestStateFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ = os.ReadFile(filepath.Join(cronDir, "vesper"))
-	if !strings.Contains(string(raw), "root echo hi") {
+	if !strings.Contains(string(raw), "root echo hi >> ") {
 		t.Error("re-enabled job missing")
 	}
 
@@ -150,7 +150,7 @@ func TestStateFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ = os.ReadFile(filepath.Join(cronDir, "vesper"))
-	if !strings.Contains(string(raw), "*/10 * * * * root echo v2") {
+	if !strings.Contains(string(raw), "*/10 * * * * root echo v2 >> ") {
 		t.Errorf("update not rendered:\n%s", raw)
 	}
 

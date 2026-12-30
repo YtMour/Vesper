@@ -158,6 +158,20 @@ lockout 守卫：无来源限定的 deny 若覆盖锁端口 → add 时拒绝（
 
 VPS E2E（2026-12-30）：add 443 → lockout 探针拒绝（deny tcp 22 无来源）→ apply → `nft list table inet vesper_fw` 全链核对（policy drop + 锁端口集 + 443）→ remove → apply → 重加 → status `tableExists=true, ufwActive=true`，审计 JSONL 落账。ufw 与 Vesper 表并存（ufw 放行 22/443/30081/38443 与本表锁端口一致），前端冲突横幅会亮——预期行为，收口时二选一。
 
+### M2.3 计划任务（2026-12-30 交付）
+
+判定：**1Panel 吸模型面**（持久 job + 启停 + 立即运行 + 日志记录），**mini-panel 吸执行机制**（/etc/cron.d 声明式渲染 + 纯函数校验器 + % 转义）。1Panel 的 model 是 38 字段大杂烩（备份/URL/脚本库/告警全塞一张表）——只吸 {id, name, spec, command, enabled} 骨架；执行记录不建表，cron 行尾 `>> /var/log/vesper/cron/<id>.log 2>&1` 重定向，日志文件即记录。
+
+七 op（全 privilege root）：cronjob.list（含 file_synced）/ create / update / toggle / remove / **run**（sh -c 立即试跑，300s 上限，输出 64KB 截断）/ logs（1MB 读窗 + tail N）。状态 `/var/lib/vesper/rootd/cronjobs/state.json`；每次变更整表重渲染 `/etc/cron.d/vesper`（tmp+rename），调度器就是系统 cron——面板重启不丢任务，Vesper 不养调度循环。校验：五字段 + 宏 + 逗号列表/范围/步长（ValidSchedule）、单行 ≤1000（ValidCommand）、% → \%（Escape）。RBAC：cron:read（list/logs）/ cronjob:admin（其余五 op）。前端「计划任务」页：任务表（启停 toggle/试跑/编辑/删除）+ 新建/编辑对话框 + 日志对话框。
+
+**踩坑记录（VPS 实测）**：
+1. rootd 的 `ProtectSystem=strict` 把 /etc 也冻了——writeCron 报 `read-only file system`。unit 的 ReadWritePaths 加 `/etc/cron.d`（和防火墙轮 ufw.lock 是同一个沙箱，第二次踩）；
+2. Render 首版忘拼日志重定向——cron 跑了但零痕迹。cron 行必须 `>> log 2>&1`，否则输出走 mail（MAILTO="" 直接蒸发）；
+3. Windows 开发机上 `filepath.Join` 把 cron.d 里的 Linux 路径拼成反斜杠——LogPath 固定正斜杠；
+4. 测试端 curl JSON 里 `\\%` 预转义一层 + Escape 再转 → `\\%` → cron 把第二个 % 当换行，截断段丢掉重定向。syslog 里 `CMD (echo fired $(date +\)` 一眼识破——代码没错，测试端自己转义了两次。
+
+VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒绝（validation_failed）→ run 试跑（exit 0，6ms，输出回传）→ toggle off/on（cron.d 行消失/回归）→ **真 cron */2 触发两次，logs API 返回 `fired 05:00:01` / `fired 05:02:01`** → remove（文件回归空表头）。md5 核对部署，三服务 active。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
