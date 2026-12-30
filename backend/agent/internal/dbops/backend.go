@@ -50,6 +50,9 @@ type Backend interface {
 	Create(ctx context.Context, engine, name string) error
 	Drop(ctx context.Context, engine, name string) error
 	Dump(ctx context.Context, engine, name string) (DumpInfo, error)
+	Query(ctx context.Context, engine, database, sql string) (string, error)
+	UserCreate(ctx context.Context, engine, name, password string) error
+	UserDrop(ctx context.Context, engine, name string) error
 }
 
 // DbBackend is the production Backend. Dir is the dump directory.
@@ -338,6 +341,109 @@ func (b *DbBackend) Drop(ctx context.Context, engine, name string) error {
 	return nil
 }
 
+// ---- query (SQL console) ----------------------------------------------------------------
+
+func (b *DbBackend) Query(ctx context.Context, engine, database, sql string) (string, error) {
+	eng, err := NormalizeEngine(engine)
+	if err != nil {
+		return "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	sql = strings.TrimSpace(sql)
+	if sql == "" {
+		return "", &CodeError{Code: CodeValidation, Msg: "SQL 为空"}
+	}
+	if len(sql) > MaxQueryBytes {
+		return "", &CodeError{Code: CodeValidation, Msg: "SQL 超过 64KB"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
+	defer cancel()
+	var out []byte
+	switch eng {
+	case EnginePostgres:
+		if database == "" {
+			return "", &CodeError{Code: CodeValidation, Msg: "database 必填"}
+		}
+		out, err = exec.CommandContext(ctx, "sudo", "-u", "postgres", "psql", "-X", "-d", database, "-c", sql).CombinedOutput()
+		if len(out) == 0 && err != nil {
+			out, err = exec.CommandContext(ctx, "psql", "-X", "-U", "postgres", "-h", "127.0.0.1", "-d", database, "-c", sql).CombinedOutput()
+		}
+	case EngineMySQL:
+		if database == "" {
+			return "", &CodeError{Code: CodeValidation, Msg: "database 必填"}
+		}
+		out, err = exec.CommandContext(ctx, "mysql", database, "-e", sql).CombinedOutput()
+		if len(out) == 0 && err != nil {
+			out, err = exec.CommandContext(ctx, "sudo", "mysql", database, "-e", sql).CombinedOutput()
+		}
+	case EngineRedis:
+		out, err = exec.CommandContext(ctx, "redis-cli", sql).CombinedOutput()
+	}
+	if err != nil && len(out) == 0 {
+		return "", &CodeError{Code: CodeDb, Msg: fmt.Sprintf("query: %v", err)}
+	}
+	text := string(out)
+	if len(text) > MaxQueryOutput {
+		text = text[len(text)-MaxQueryOutput:]
+	}
+	return text, nil
+}
+
+// ---- user create / drop -------------------------------------------------------------------
+
+func (b *DbBackend) UserCreate(ctx context.Context, engine, name, password string) error {
+	eng, err := NormalizeEngine(engine)
+	if err != nil {
+		return &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if err := ValidDbUserName(eng, name); err != nil {
+		return &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if password == "" || len(password) < 8 {
+		return &CodeError{Code: CodeValidation, Msg: "密码至少 8 位"}
+	}
+	if IsSystemUser(eng, name) {
+		return &CodeError{Code: CodeGuard, Msg: "系统用户 " + name}
+	}
+	esc := EscapeSQLStr(password)
+	switch eng {
+	case EnginePostgres:
+		stmt := `CREATE ROLE "` + name + `" LOGIN PASSWORD '` + esc + `'`
+		if err := b.pgExec(stmt); err != nil {
+			return &CodeError{Code: CodeDb, Msg: err.Error()}
+		}
+	case EngineMySQL:
+		stmt := "CREATE USER IF NOT EXISTS '" + name + "'@'localhost' IDENTIFIED BY '" + esc + "'"
+		if err := b.mysqlExec(stmt); err != nil {
+			return &CodeError{Code: CodeDb, Msg: err.Error()}
+		}
+	}
+	return nil
+}
+
+func (b *DbBackend) UserDrop(ctx context.Context, engine, name string) error {
+	eng, err := NormalizeEngine(engine)
+	if err != nil {
+		return &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if err := ValidDbUserName(eng, name); err != nil {
+		return &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if IsSystemUser(eng, name) {
+		return &CodeError{Code: CodeGuard, Msg: "系统用户 " + name + " 不允许 drop"}
+	}
+	switch eng {
+	case EnginePostgres:
+		if err := b.pgExec(`DROP ROLE "` + name + `"`); err != nil {
+			return &CodeError{Code: CodeDb, Msg: err.Error()}
+		}
+	case EngineMySQL:
+		if err := b.mysqlExec("DROP USER IF EXISTS '" + name + "'@'localhost'"); err != nil {
+			return &CodeError{Code: CodeDb, Msg: err.Error()}
+		}
+	}
+	return nil
+}
+
 // ---- dump ------------------------------------------------------------------------------
 
 func (b *DbBackend) Dump(ctx context.Context, engine, name string) (DumpInfo, error) {
@@ -349,7 +455,7 @@ func (b *DbBackend) Dump(ctx context.Context, engine, name string) (DumpInfo, er
 		return DumpInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
 	}
 	if eng == EngineRedis {
-		return DumpInfo{}, &CodeError{Code: CodeValidation, Msg: "redis dump 未实现（BGSAVE 路线留后续）"}
+		return b.redisDump()
 	}
 	if err := os.MkdirAll(b.Dir, 0o755); err != nil {
 		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: err.Error()}
@@ -387,6 +493,49 @@ func (b *DbBackend) Dump(ctx context.Context, engine, name string) (DumpInfo, er
 		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: err.Error()}
 	}
 	return DumpInfo{File: file, Size: int64(len(data))}, nil
+}
+
+// redisDump triggers BGSAVE and copies the RDB into the dump directory.
+func (b *DbBackend) redisDump() (DumpInfo, error) {
+	if err := os.MkdirAll(b.Dir, 0o755); err != nil {
+		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: err.Error()}
+	}
+	if _, err := b.redisCmd("bgsave"); err != nil {
+		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: "bgsave: " + err.Error()}
+	}
+	// wait for the save to finish
+	for i := 0; i < 50; i++ {
+		info, err := b.redisCmd("info", "persistence")
+		if err == nil && strings.Contains(info, "rdb_bgsave_in_progress:0") {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	dirOut, err := b.redisCmd("config", "get", "dir")
+	if err != nil {
+		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: "config get dir: " + err.Error()}
+	}
+	nameOut, err := b.redisCmd("config", "get", "dbfilename")
+	if err != nil {
+		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: "config get dbfilename: " + err.Error()}
+	}
+	dir := strings.TrimSpace(strings.SplitN(dirOut, " ", 2)[1])
+	dbfile := strings.TrimSpace(strings.SplitN(nameOut, " ", 2)[1])
+	src := filepath.Join(dir, dbfile)
+	stamp := time.Now().UTC().Format("20060102-150405")
+	dst := filepath.Join(b.Dir, "redis-"+stamp+".rdb")
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: "读 rdb: " + err.Error()}
+	}
+	tmp := dst + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: err.Error()}
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		return DumpInfo{}, &CodeError{Code: CodeDb, Msg: err.Error()}
+	}
+	return DumpInfo{File: dst, Size: int64(len(data))}, nil
 }
 
 // ---- typed errors ------------------------------------------------------------------------

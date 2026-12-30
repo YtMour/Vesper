@@ -185,3 +185,60 @@ func ParseAclList(text string) []string {
 	}
 	return out
 }
+// MaxQueryBytes caps one SQL statement.
+const MaxQueryBytes = 64 * 1024
+
+// MaxQueryOutput caps one query response.
+const MaxQueryOutput = 256 * 1024
+
+// ValidDbUserName: postgres roles [a-z_][a-z0-9_]* ≤63; mysql users
+// [A-Za-z0-9_-] ≤32.
+func ValidDbUserName(engine, name string) error {
+	switch engine {
+	case EnginePostgres:
+		if name == "" || len(name) > 63 {
+			return fmt.Errorf("用户名无效")
+		}
+		for i, r := range name {
+			ok := (r >= 'a' && r <= 'z') || r == '_' || (r >= '0' && r <= '9' && i > 0)
+			if !ok {
+				return fmt.Errorf("用户名 %q 含非法字符（postgres 小写 + _ + 数字非首字符）", name)
+			}
+		}
+	case EngineMySQL:
+		if name == "" || len(name) > 32 {
+			return fmt.Errorf("用户名无效")
+		}
+		for _, r := range name {
+			ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-'
+			if !ok {
+				return fmt.Errorf("用户名 %q 含非法字符（mysql）", name)
+			}
+		}
+	}
+	return nil
+}
+
+// IsSystemUser refuses drops against built-in accounts.
+func IsSystemUser(engine, name string) bool {
+	switch engine {
+	case EnginePostgres:
+		if name == "postgres" {
+			return true
+		}
+		// pg_* reserved roles
+		return strings.HasPrefix(name, "pg_")
+	case EngineMySQL:
+		switch name {
+		case "root", "mysql.sys", "debian-sys-maint", "mysql.session", "repl", "rdsadmin":
+			return true
+		}
+	}
+	return false
+}
+
+// EscapeSQLStr escapes a string literal for single-quote SQL contexts
+// (doubling the quote). Used for passwords in CREATE ROLE/USER.
+func EscapeSQLStr(s string) string {
+	return strings.ReplaceAll(s, "'", "''")
+}

@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Database as DbIcon, Play, RefreshCw, Trash2 } from "lucide-react";
+import { Database as DbIcon, Play, RefreshCw, SquareTerminal, Trash2, UserPlus } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useDbDatabases, useDbList, useDbPost, useDbUsers, useLocalServer } from "../lib/hooks";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../lib/api";
 import type { DbDatabaseInfo, DbEngineInstance, DbUserInfo } from "../lib/types";
 import { useUi } from "../stores/ui";
 import {
@@ -15,6 +17,7 @@ import {
   Input,
   Mono,
   PageHeader,
+  Select,
   Spinner,
   Table,
   Td,
@@ -51,9 +54,16 @@ export function DatabasePage() {
   const [newName, setNewName] = useState("");
   const [dropping, setDropping] = useState<DbDatabaseInfo | null>(null);
   const [dumping, setDumping] = useState<DbDatabaseInfo | null>(null);
+  const [consoleSql, setConsoleSql] = useState("select version();");
+  const [consoleOut, setConsoleOut] = useState<string | null>(null);
+  const [addingUser, setAddingUser] = useState(false);
+  const [newUser, setNewUser] = useState("");
+  const [newPass, setNewPass] = useState("");
+  const [droppingUser, setDroppingUser] = useState<DbUserInfo | null>(null);
 
   const dbs = useDbDatabases(sid, selected);
   const users = useDbUsers(sid, selected);
+  const [consoleDb, setConsoleDb] = useState("");
 
   const engines: DbEngineInstance[] = list.data ?? [];
   const active = engines.find((e) => e.engine === selected);
@@ -90,6 +100,41 @@ export function DatabasePage() {
       };
       toast(`dump 完成：${r.file}（${fmtBytes(r.size ?? "0")}）`);
       setDumping(null);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doRunQuery = async () => {
+    try {
+      const r = await api.get<{ status: string; result?: { result?: { output?: string } } }>(
+        `/api/v1/servers/${sid}/databases/query?engine=${selected}&database=${encodeURIComponent(consoleDb)}&sql=${encodeURIComponent(consoleSql)}`,
+      );
+      const inner = (r.result?.result ?? r.result) as { output?: string } | undefined;
+      setConsoleOut(inner?.output ?? "(无输出)");
+    } catch (e) {
+      setConsoleOut("错误：" + errMessage(e));
+    }
+  };
+
+  const doAddUser = async () => {
+    try {
+      await post.mutateAsync({ url: "/databases/user/create", body: { engine: selected, name: newUser, password: newPass } });
+      toast(`用户 ${newUser} 已创建`);
+      setAddingUser(false);
+      setNewUser("");
+      setNewPass("");
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doDropUser = async () => {
+    if (!droppingUser) return;
+    try {
+      await post.mutateAsync({ url: "/databases/user/drop", body: { engine: selected, name: droppingUser.name } });
+      toast(`用户 ${droppingUser.name} 已删除`);
+      setDroppingUser(null);
     } catch (e) {
       toast(errMessage(e), "error");
     }
@@ -211,6 +256,11 @@ export function DatabasePage() {
           )}
           {tab === "users" && (
             <>
+              <div className="flex justify-end px-4 pt-3">
+                <Button size="sm" onClick={() => setAddingUser(true)}>
+                  <UserPlus className="size-3.5" /> 新建用户
+                </Button>
+              </div>
               {users.isLoading && <div className="p-4"><Spinner /></div>}
               {users.isError && <div className="p-4"><ErrorState error={users.error} onRetry={() => void users.refetch()} /></div>}
               {users.data && (
@@ -219,6 +269,7 @@ export function DatabasePage() {
                     <tr>
                       <Th>用户</Th>
                       {selected === "mysql" && <Th>主机</Th>}
+                      <Th className="text-right">操作</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -226,6 +277,16 @@ export function DatabasePage() {
                       <Tr key={u.name + u.host}>
                         <Td><Mono>{u.name}</Mono></Td>
                         {selected === "mysql" && <Td><Mono>{u.host}</Mono></Td>}
+                        <Td className="text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={["postgres", "root", "mysql.sys", "debian-sys-maint", "mysql.session"].includes(u.name) || u.name.startsWith("pg_")}
+                            onClick={() => setDroppingUser(u)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </Td>
                       </Tr>
                     ))}
                   </tbody>
@@ -233,6 +294,37 @@ export function DatabasePage() {
               )}
             </>
           )}
+        </Card>
+      )}
+
+      {/* SQL console */}
+      {selected && active?.running && selected !== "redis" && (
+        <Card>
+          <CardHeader title={`SQL console（${selected}）`} />
+          <div className="space-y-2 px-4 pb-4">
+            <div className="flex gap-2">
+              <Select
+                value={consoleDb}
+                onChange={(e) => setConsoleDb(e.target.value)}
+              >
+                {(dbs.data ?? []).map((d) => (
+                  <option key={d.name} value={d.name}>{d.name}</option>
+                ))}
+              </Select>
+              <Button size="sm" disabled={!consoleDb || post.isPending} onClick={() => void doRunQuery()}>
+                <SquareTerminal className="size-3.5" /> 执行
+              </Button>
+            </div>
+            <textarea
+              className="h-32 w-full rounded border border-border bg-muted/30 p-2 font-mono text-xs"
+              value={consoleSql}
+              onChange={(e) => setConsoleSql(e.target.value)}
+              placeholder="SQL…"
+            />
+            {consoleOut !== null && (
+              <pre className="max-h-64 overflow-auto bg-muted/40 p-2 text-xs leading-5">{consoleOut}</pre>
+            )}
+          </div>
         </Card>
       )}
 
@@ -263,6 +355,28 @@ export function DatabasePage() {
         busy={post.isPending}
         onConfirm={() => void doDrop()}
         onClose={() => setDropping(null)}
+      />
+
+      <Dialog open={addingUser} onClose={() => setAddingUser(false)} title="新建用户">
+        <div className="space-y-3">
+          <Input placeholder="用户名" value={newUser} onChange={(e) => setNewUser(e.target.value)} autoFocus />
+          <Input placeholder="密码（≥8 位）" type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setAddingUser(false)}>取消</Button>
+            <Button size="sm" disabled={!newUser || newPass.length < 8 || post.isPending} onClick={() => void doAddUser()}>创建</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!droppingUser}
+        title={`删除用户 ${droppingUser?.name ?? ""}`}
+        description="DROP USER / DROP ROLE 不可撤销。"
+        confirmLabel="删除"
+        tone="danger"
+        busy={post.isPending}
+        onConfirm={() => void doDropUser()}
+        onClose={() => setDroppingUser(null)}
       />
 
       <ConfirmDialog

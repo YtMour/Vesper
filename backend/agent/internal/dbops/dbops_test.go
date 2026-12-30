@@ -97,3 +97,53 @@ func TestParseAclList(t *testing.T) {
 		t.Fatalf("got %v", out)
 	}
 }
+
+func TestValidDbUserName(t *testing.T) {
+	ok := []struct{ eng, name string }{
+		{EnginePostgres, "vesper_app"},
+		{EnginePostgres, "_x"},
+		{EngineMySQL, "app-user"},
+		{EngineMySQL, "App"},
+	}
+	for _, c := range ok {
+		if err := ValidDbUserName(c.eng, c.name); err != nil {
+			t.Errorf("%s/%s: %v", c.eng, c.name, err)
+		}
+	}
+	bad := []struct{ eng, name string }{
+		{EnginePostgres, "Vesper"},     // uppercase
+		{EnginePostgres, "1x"},         // digit first
+		{EnginePostgres, "a'b"},        // quote injection
+		{EngineMySQL, "a@b"},           // at
+		{EnginePostgres, ""},           // empty
+	}
+	for _, c := range bad {
+		if err := ValidDbUserName(c.eng, c.name); err == nil {
+			t.Errorf("%s/%q accepted", c.eng, c.name)
+		}
+	}
+}
+
+func TestIsSystemUser(t *testing.T) {
+	yes := []struct{ eng, name string }{
+		{EnginePostgres, "postgres"}, {EnginePostgres, "pg_monitor"},
+		{EngineMySQL, "root"}, {EngineMySQL, "mysql.sys"}, {EngineMySQL, "debian-sys-maint"},
+	}
+	for _, c := range yes {
+		if !IsSystemUser(c.eng, c.name) {
+			t.Errorf("%s/%s should be system", c.eng, c.name)
+		}
+	}
+	if IsSystemUser(EnginePostgres, "vesper") {
+		t.Fatal("vesper is not system")
+	}
+}
+
+func TestEscapeSQLStr(t *testing.T) {
+	if EscapeSQLStr("ab'cd") != "ab''cd" {
+		t.Fatal("quote not doubled")
+	}
+	if EscapeSQLStr("plain") != "plain" {
+		t.Fatal("plain changed")
+	}
+}

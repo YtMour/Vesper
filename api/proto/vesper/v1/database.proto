@@ -13,6 +13,7 @@ option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
 //
 //   db.list      — engine detection (postgres / mysql / redis): installed,
 //                  running, version, port
+//   db.query     — SQL console: one statement through the client CLI
 //   db.databases — databases of one engine with sizes
 //   db.users     — database users of one engine
 //   db.create    — create a database
@@ -88,6 +89,42 @@ message DbDropRequest {
 }
 
 message DbDropResponse {
+  string engine = 1;
+  string name = 2;
+}
+
+// ---- db.query (SQL console) --------------------------------------------------------
+
+message DbQueryRequest {
+  string engine = 1;
+  string database = 2; // postgres/mysql database name; redis ignores
+  string sql = 3;      // one statement or script; ≤64KB
+}
+
+message DbQueryResponse {
+  string engine = 1;
+  string output = 2; // raw client output (psql table / mysql table / redis reply), ≤256KB
+}
+
+// ---- db.user.create / db.user.drop ----------------------------------------------------
+
+message DbUserCreateRequest {
+  string engine = 1;
+  string name = 2;
+  string password = 3;
+}
+
+message DbUserCreateResponse {
+  string engine = 1;
+  string name = 2;
+}
+
+message DbUserDropRequest {
+  string engine = 1;
+  string name = 2;
+}
+
+message DbUserDropResponse {
   string engine = 1;
   string name = 2;
 }

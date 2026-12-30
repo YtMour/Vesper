@@ -114,6 +114,52 @@ func RegisterDatabaseOps(reg *RootRegistry, b dbops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "db.query",
+		Params: &vespercv1.DbQueryRequest{},
+		Result: &vespercv1.DbQueryResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.DbQueryRequest)
+			out, err := b.Query(ctx, r.GetEngine(), r.GetDatabase(), r.GetSql())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.DbQueryResponse{Engine: r.GetEngine(), Output: out}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "db.user.create",
+		Params: &vespercv1.DbUserCreateRequest{},
+		Result: &vespercv1.DbUserCreateResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.DbUserCreateRequest)
+			if err := b.UserCreate(ctx, r.GetEngine(), r.GetName(), r.GetPassword()); err != nil {
+				return nil, err
+			}
+			return &vespercv1.DbUserCreateResponse{Engine: r.GetEngine(), Name: r.GetName()}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "db.user.drop",
+		Params: &vespercv1.DbUserDropRequest{},
+		Result: &vespercv1.DbUserDropResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.DbUserDropRequest)
+			if err := b.UserDrop(ctx, r.GetEngine(), r.GetName()); err != nil {
+				return nil, err
+			}
+			return &vespercv1.DbUserDropResponse{Engine: r.GetEngine(), Name: r.GetName()}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "db.dump",
 		Params: &vespercv1.DbDumpRequest{},
 		Result: &vespercv1.DbDumpResponse{},

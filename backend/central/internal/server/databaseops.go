@@ -22,7 +22,28 @@ func registerDatabaseOpsRoutes(s *Server, api *gin.RouterGroup) {
 		runScopedOp(s, c, "db.users", map[string]any{"engine": c.Query("engine")}, 90)
 	})
 
+	dg.GET("/query", func(c *gin.Context) {
+		runScopedOp(s, c, "db.query", map[string]any{"engine": c.Query("engine"), "database": c.Query("database"), "sql": c.Query("sql")}, 150)
+	})
+
 	dgAdmin := dg.Group("", authsvc.Require(authsvc.PermDbAdmin))
+	dgAdmin.POST("/user/create", func(c *gin.Context) {
+		var body struct {
+			Engine   string `json:"engine"`
+			Name     string `json:"name"`
+			Password string `json:"password"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "db.user.create", map[string]any{"engine": body.Engine, "name": body.Name, "password": body.Password}, 90)
+	})
+	dgAdmin.POST("/user/drop", func(c *gin.Context) {
+		var body struct {
+			Engine string `json:"engine"`
+			Name   string `json:"name"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "db.user.drop", map[string]any{"engine": body.Engine, "name": body.Name}, 90)
+	})
 	dgAdmin.POST("/create", func(c *gin.Context) {
 		var body struct {
 			Engine string `json:"engine"`

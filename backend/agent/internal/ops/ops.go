@@ -408,6 +408,9 @@ func registerDatabaseOps(r *opregistry.Registry) {
 	decl("db.create", "write", "dbops", &vespercv1.DbCreateRequest{}, &vespercv1.DbCreateResponse{})
 	decl("db.drop", "write", "dbops", &vespercv1.DbDropRequest{}, &vespercv1.DbDropResponse{})
 	decl("db.dump", "write", "dbops", &vespercv1.DbDumpRequest{}, &vespercv1.DbDumpResponse{})
+	decl("db.query", "write", "dbops", &vespercv1.DbQueryRequest{}, &vespercv1.DbQueryResponse{})
+	decl("db.user.create", "write", "dbops", &vespercv1.DbUserCreateRequest{}, &vespercv1.DbUserCreateResponse{})
+	decl("db.user.drop", "write", "dbops", &vespercv1.DbUserDropRequest{}, &vespercv1.DbUserDropResponse{})
 }
 
 // registerSecurityOps mirrors the five M2.3 security ops into the agent op
