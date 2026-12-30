@@ -291,6 +291,14 @@ RenderVhostSSL 纯函数：两个 server 块——80 的 `return 301 https://$ho
 
 **VPS E2E（2026-12-30，10 项）**：query select version() → datname 两行表 → user.create e2euser → users 三用户 → drop → 回两用户 → **drop 系统用户 postgres → guard** → **注入用户名 `a"; drop role postgres; --` → validation_failed** → 空 SQL → validation_failed → 坏库名 → psql 报错文本当 output（console 语义）。
 
+### M2.3 站点补全（2026-12-30，batch 8）
+
+两个 op：site.update（整文件编辑——非空、花括号配对、必须含 server 块、≤64KB，写 sites-available + nginx -t + reload，失败恢复原文件）/ site.logs（解析 vhost 的 access_log 指令——off 和 http 级默认都处理——tail ≤256KB）。
+
+前端：站点页每行加编辑（textarea 对话框，预填 site.read）和日志按钮。
+
+**VPS E2E（2026-12-30，8 项）**：fixture vhost（带 access_log）→ update 改 listen 8092 + add_header → vhosts 确认 → **http 8092 → 200 + X-E2E-Updated: yes**（配置真生效）→ logs 369B 有请求 → 花括号不配对 → validation_failed → 无 server 块 → validation_failed → 不存在域名 ×2 → not_found。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
