@@ -12,6 +12,7 @@ import (
 
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/agent/internal/composeops"
+	"github.com/vesper/vesper/backend/agent/internal/cronjobops"
 	"github.com/vesper/vesper/backend/agent/internal/dockerops"
 	"github.com/vesper/vesper/backend/agent/internal/firewallops"
 )
@@ -36,7 +37,12 @@ type RunConfig struct {
 	// locked open beside SSH (empty = 30081/30080/38443).
 	FirewallDir string
 	PanelPorts  []int
-	Version     string
+	// CronDir is the cronjob state directory (M2.3; empty =
+	// <audit dir's parent>/cronjobs). CronLogDir is where job logs land
+	// (empty = /var/log/vesper/cron).
+	CronDir    string
+	CronLogDir string
+	Version    string
 }
 
 // Run boots the root Helper: audit writer -> registry (canary) -> UDS
@@ -105,6 +111,16 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	}
 	firewallBackend := firewallops.NewNFTBackend(firewallDir, cfg.PanelPorts)
 	if err := RegisterFirewallOps(reg, firewallBackend); err != nil {
+		return err
+	}
+	// Cronjob op family (M2.3): jobs in rootd's state, rendered into
+	// /etc/cron.d/vesper; the system cron is the scheduler.
+	cronDir := cfg.CronDir
+	if cronDir == "" {
+		cronDir = filepath.Join(filepath.Dir(cfg.AuditDir), "cronjobs")
+	}
+	cronBackend := cronjobops.NewFileBackend(cronDir, "/etc/cron.d", cfg.CronLogDir)
+	if err := RegisterCronjobOps(reg, cronBackend); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

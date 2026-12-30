@@ -32,6 +32,9 @@ import type {
   DockerNetwork,
   DockerNetworkInspect,
   DockerOpResponse,
+  CronjobListResult,
+  CronjobLogsResult,
+  CronjobRunResult,
   FirewallRulesResult,
   FirewallStatus,
   DockerStats,
@@ -821,4 +824,73 @@ export function useFirewallRules(serverId: string | undefined) {
 export function useFirewallPost(serverId: string | undefined) {
   const post = useDockerPost(serverId, [["firewall", serverId ?? ""]]);
   return post;
+}
+
+// ---- cronjob (M2.3) ----------------------------------------------------------
+
+export function useCronjobs(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["cronjob", "list", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<CronjobListResult>>(
+        `/api/v1/servers/${serverId}/cronjobs`,
+      );
+      return dockerResult(r);
+    },
+    refetchInterval: 30_000,
+    enabled: !!serverId,
+  });
+}
+
+export function useCronjobLogs(serverId: string | undefined, jobId: string | undefined, tail = 200) {
+  return useQuery({
+    queryKey: ["cronjob", "logs", serverId, jobId, tail],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<CronjobLogsResult>>(
+        `/api/v1/servers/${serverId}/cronjobs/${jobId}/logs?tail=${tail}`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId && !!jobId,
+  });
+}
+
+/** 计划任务写侧 mutation（create/update/toggle/remove/run 共用，带 method）。 */
+export function useCronjobPost(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { path: string; body?: unknown; method?: "POST" | "PUT" | "DELETE" }): Promise<unknown> => {
+      if (!serverId) throw new Error("no server");
+      const url = `/api/v1/servers/${serverId}${p.path}`;
+      const method = p.method ?? "POST";
+      const r =
+        method === "DELETE"
+          ? await api.del<DockerOpResponse<unknown>>(url)
+          : method === "PUT"
+            ? await api.put<DockerOpResponse<unknown>>(url, p.body ?? {})
+            : await api.post<DockerOpResponse<unknown>>(url, p.body ?? {});
+      if (r.status === "succeeded" && r.result !== undefined) return r.result;
+      if (r.status !== "succeeded" && (r.error || r.error_code)) {
+        throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+      }
+      const taskId = r.task_id;
+      for (let i = 0; i < 120; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: unknown };
+          return res.result !== undefined ? res.result : t.result;
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      throw new ApiError(200, "任务未在 120s 内完成，可在任务中心查看", "");
+    },
+    onSuccess: () => {
+      if (serverId) {
+        void qc.invalidateQueries({ queryKey: ["cronjob", serverId] });
+      }
+    },
+  });
 }

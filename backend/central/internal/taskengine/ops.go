@@ -243,6 +243,42 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.FirewallResetRequest{},
 			ResultProto:  &vespercv1.FirewallResetResponse{},
 		},
+		// M2.3 — cronjob family (rootd state + /etc/cron.d/vesper render).
+		"cronjob.list": {
+			Name: "cronjob.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.CronjobListRequest{},
+			ResultProto:  &vespercv1.CronjobListResponse{},
+		},
+		"cronjob.create": {
+			Name: "cronjob.create", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.CronjobCreateRequest{},
+			ResultProto:  &vespercv1.CronjobCreateResponse{},
+		},
+		"cronjob.update": {
+			Name: "cronjob.update", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.CronjobUpdateRequest{},
+			ResultProto:  &vespercv1.CronjobUpdateResponse{},
+		},
+		"cronjob.toggle": {
+			Name: "cronjob.toggle", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.CronjobToggleRequest{},
+			ResultProto:  &vespercv1.CronjobToggleResponse{},
+		},
+		"cronjob.remove": {
+			Name: "cronjob.remove", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.CronjobRemoveRequest{},
+			ResultProto:  &vespercv1.CronjobRemoveResponse{},
+		},
+		"cronjob.run": {
+			Name: "cronjob.run", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.CronjobRunRequest{},
+			ResultProto:  &vespercv1.CronjobRunResponse{},
+		},
+		"cronjob.logs": {
+			Name: "cronjob.logs", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.CronjobLogsRequest{},
+			ResultProto:  &vespercv1.CronjobLogsResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

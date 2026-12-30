@@ -63,9 +63,14 @@ func registerFirewallRoutes(s *Server, api *gin.RouterGroup) {
 	})
 }
 
-// runFirewallOp is runDockerOp with the firewall budget: rules are instant,
-// apply/reset load one nft script — 60s is generous.
 func runFirewallOp(s *Server, c *gin.Context, op string, params map[string]any) {
+	runScopedOp(s, c, op, params, 60)
+}
+
+// runScopedOp is the task wrapper: create the typed op scoped to the
+// server, poll to the budget, answer with the terminal result (or the
+// task id for browser polling).
+func runScopedOp(s *Server, c *gin.Context, op string, params map[string]any, budget int) {
 	serverID := c.Param("id")
 	var cnt int64
 	if err := s.db.Model(&db.Server{}).Where("id = ?", serverID).Count(&cnt).Error; err != nil || cnt == 0 {
@@ -81,7 +86,7 @@ func runFirewallOp(s *Server, c *gin.Context, op string, params map[string]any) 
 		Op:            op,
 		ParamsJSON:    paramsJSON,
 		CreatedBy:     authsvc.PrincipalFrom(c).Name,
-		TimeoutSec:    60,
+		TimeoutSec:    budget,
 	})
 	if err != nil {
 		code := http.StatusInternalServerError
@@ -91,7 +96,7 @@ func runFirewallOp(s *Server, c *gin.Context, op string, params map[string]any) 
 		c.JSON(code, gin.H{"error": err.Error()})
 		return
 	}
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(time.Duration(budget) * time.Second)
 	for time.Now().Before(deadline) {
 		select {
 		case <-c.Request.Context().Done():

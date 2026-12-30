@@ -9,6 +9,7 @@ import { ServerDetailPage } from "./pages/ServerDetailPage";
 import { ContainerDetailPage, DockerPage } from "./pages/DockerPage";
 import { ComposePage } from "./pages/ComposePage";
 import { FirewallPage } from "./pages/FirewallPage";
+import { CronjobPage } from "./pages/CronjobPage";
 import { TaskDetailPage, TasksPage } from "./pages/TasksPage";
 import { AuditPage } from "./pages/AuditPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="/docker" element={<DockerPage />} />
             <Route path="/compose" element={<ComposePage />} />
             <Route path="/firewall" element={<FirewallPage />} />
+            <Route path="/cronjobs" element={<CronjobPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/tasks/:id" element={<TaskDetailPage />} />
             <Route path="/audit" element={<AuditPage />} />

@@ -412,3 +412,37 @@ export interface FirewallRulesResult {
   rules: FirewallRule[];
   pendingChanges: boolean;
 }
+
+// ---- cronjob (M2.3) ---------------------------------------------------------
+
+/** 计划任务（rootd 状态文件里的行）。 */
+export interface Cronjob {
+  id: string; // protojson int64 → string
+  name: string;
+  spec: string;
+  command: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface CronjobListResult {
+  jobs: Cronjob[];
+  fileSynced: boolean;
+  nextId: string;
+}
+
+export interface CronjobRunResult {
+  id: string;
+  exitCode: number;
+  output: string;
+  truncated: boolean;
+  durationMs: string;
+}
+
+export interface CronjobLogsResult {
+  id: string;
+  lines: string[];
+  truncated: boolean;
+  sizeBytes: string;
+  modifiedAt: string;
+}

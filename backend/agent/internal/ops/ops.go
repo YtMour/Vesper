@@ -64,6 +64,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerDockerOps(r)
 	registerComposeOps(r)
 	registerFirewallOps(r)
+	registerCronjobOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -271,4 +272,28 @@ func registerFirewallOps(r *opregistry.Registry) {
 	decl("firewall.rules.remove", "write", "firewall", &vespercv1.FirewallRuleRemoveRequest{}, &vespercv1.FirewallRuleRemoveResponse{})
 	decl("firewall.apply", "destructive", "firewall", &vespercv1.FirewallApplyRequest{}, &vespercv1.FirewallApplyResponse{})
 	decl("firewall.reset", "destructive", "firewall", &vespercv1.FirewallResetRequest{}, &vespercv1.FirewallResetResponse{})
+}
+
+// registerCronjobOps mirrors the seven M2.3 cronjob ops into the agent op
+// registry. Privilege root — the state and /etc/cron.d/vesper are
+// root-owned. Mutations take the coarse "cronjob" lock (whole-file render
+// serializes anyway); run is write (a command about to execute now), logs
+// and list are reads.
+func registerCronjobOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("cronjob op routed to rootd")
+			},
+		})
+	}
+	decl("cronjob.list", "read", "", &vespercv1.CronjobListRequest{}, &vespercv1.CronjobListResponse{})
+	decl("cronjob.create", "write", "cronjob", &vespercv1.CronjobCreateRequest{}, &vespercv1.CronjobCreateResponse{})
+	decl("cronjob.update", "write", "cronjob", &vespercv1.CronjobUpdateRequest{}, &vespercv1.CronjobUpdateResponse{})
+	decl("cronjob.toggle", "write", "cronjob", &vespercv1.CronjobToggleRequest{}, &vespercv1.CronjobToggleResponse{})
+	decl("cronjob.remove", "write", "cronjob", &vespercv1.CronjobRemoveRequest{}, &vespercv1.CronjobRemoveResponse{})
+	decl("cronjob.run", "write", "cronjob", &vespercv1.CronjobRunRequest{}, &vespercv1.CronjobRunResponse{})
+	decl("cronjob.logs", "read", "", &vespercv1.CronjobLogsRequest{}, &vespercv1.CronjobLogsResponse{})
 }

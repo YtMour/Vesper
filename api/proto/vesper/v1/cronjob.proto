@@ -1,0 +1,131 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Cronjob typed-op contracts (M2.3, 双 vendor 精华吸纳轮).
+//
+// Seven ops, all privilege: root: the job state lives under rootd's
+// directory and the rendered file is /etc/cron.d/vesper (root-owned). The
+// scheduler is the SYSTEM cron — Vesper owns no scheduler loop. Every
+// mutation re-renders the whole file in one write (delete-safe, no partial
+// state): enabled jobs become lines "spec user command >> log 2>&1", with
+// every % escaped the way cron demands. Disabled jobs stay in the state
+// file but drop out of the rendered file.
+//
+// Execution logs: each job's cron line redirects stdout+stderr into
+// /var/log/vesper/cron/<id>.log; cronjob.logs tails that file. cronjob.run
+// executes a job immediately (sh -c, bounded) for testing a schedule before
+// waiting for it — same trust level as the cron.d entry itself.
+//
+//   cronjob.list    — jobs + file sync state
+//   cronjob.create  — validate + persist + re-render
+//   cronjob.update  — full replace of name/spec/command
+//   cronjob.toggle  — enable/disable (re-render)
+//   cronjob.remove  — drop the job (logs kept)
+//   cronjob.run     — execute now, capture output (bounded)
+//   cronjob.logs    — tail of the job's log file
+//
+// Schedule: five fields (minute hour day month weekday) or @hourly/@daily/
+// @weekly/@monthly/@yearly. Command: one line, ≤1000 chars.
+//
+// Error codes: cronjob_error, validation_failed, job_not_found.
+// ---------------------------------------------------------------------------
+
+// ---- shared ---------------------------------------------------------------
+
+message Cronjob {
+  int64 id = 1;
+  string name = 2;
+  string spec = 3; // schedule
+  string command = 4;
+  bool enabled = 5;
+  string created_at = 6; // RFC3339
+}
+
+// ---- cronjob.list ----------------------------------------------------------
+
+message CronjobListRequest {}
+
+message CronjobListResponse {
+  repeated Cronjob jobs = 1;
+  bool file_synced = 2; // /etc/cron.d/vesper matches the render
+  int64 next_id = 3;
+}
+
+// ---- cronjob.create --------------------------------------------------------
+
+message CronjobCreateRequest {
+  string name = 1;
+  string spec = 2;
+  string command = 3;
+}
+
+message CronjobCreateResponse {
+  Cronjob job = 1;
+}
+
+// ---- cronjob.update --------------------------------------------------------
+
+message CronjobUpdateRequest {
+  int64 id = 1;
+  string name = 2;
+  string spec = 3;
+  string command = 4;
+}
+
+message CronjobUpdateResponse {
+  Cronjob job = 1;
+}
+
+// ---- cronjob.toggle --------------------------------------------------------
+
+message CronjobToggleRequest {
+  int64 id = 1;
+  bool enabled = 2;
+}
+
+message CronjobToggleResponse {
+  Cronjob job = 1;
+}
+
+// ---- cronjob.remove --------------------------------------------------------
+
+message CronjobRemoveRequest {
+  int64 id = 1;
+}
+
+message CronjobRemoveResponse {
+  int64 id = 1;
+}
+
+// ---- cronjob.run -----------------------------------------------------------
+
+message CronjobRunRequest {
+  int64 id = 1;
+}
+
+message CronjobRunResponse {
+  int64 id = 1;
+  int32 exit_code = 2;
+  string output = 3;    // stdout+stderr, tail-capped at 64KB
+  bool truncated = 4;   // output was capped
+  int64 duration_ms = 5;
+}
+
+// ---- cronjob.logs ----------------------------------------------------------
+
+message CronjobLogsRequest {
+  int64 id = 1;
+  int32 tail = 2; // last N lines (default 200, max 2000)
+}
+
+message CronjobLogsResponse {
+  int64 id = 1;
+  repeated string lines = 2;
+  bool truncated = 3;   // earlier lines dropped (file bigger than the read window)
+  int64 size_bytes = 4;
+  string modified_at = 5; // RFC3339, "" when the log does not exist
+}
