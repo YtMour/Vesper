@@ -237,6 +237,16 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 **protojson 第五次**：bool false 省略——mysql/redis 的 installed/running=false 在 JSON 里直接消失。前端 `e.running ? … : e.installed ? … : "未安装"` 天然兜底（undefined falsy），脚本用 .get。
 
+### M2.3 安全（2026-12-30 交付，batch 3）
+
+五个 op（全 privilege root）：sshd.config（主文件 + sshd_config.d/*.conf + Include glob，last-wins effective map）/ sshd.validate（sshd -t）/ sshd.action（reload 免费，restart 要 force 且先跑 sshd -t——坏配置 + 重启 = 把自己锁在 SSH 外面）/ fail2ban.status（jail 计数器 + 封禁 IP 列表，未安装给诚实 absent 行）/ fail2ban.action（ban/unban 单 IP）。
+
+校验面：jail 名 [A-Za-z0-9_-]（`sshd; rm -rf /` 这种注入直接拒）+ IP 走 net.ParseIP + 动作白名单——全部在 exec 之前，fail2ban-client 不在场也拦得住。
+
+链：security.proto → gen → secops 引擎（ParseSSHDConfig 行内注释/tab 分隔、EffectiveSSHD、ParseF2BJailList 方括号 jail、ParseF2BJailStatus 计数器+Banned IP list）+ SysBackend（config walk、sshd -t、systemctl ssh/sshd 双 unit 探测、fail2ban-client）→ rootd RegisterSecurityOps → agent opregistry（5 decls，"sshd"/"fail2ban" 锁）→ central taskengine + REST（/servers/:id/security*）→ RBAC security:read/security:admin。前端「安全」页：sshd 指令表（来源文件列）+ validate/reload/restart，fail2ban jail 表 + 封禁/解封。
+
+**VPS E2E（2026-12-30，8 项）**：sshd.config（10 条指令跨 3 文件，effective permitrootlogin=yes）→ validate ok → **restart 无 force → guard** → reload ok → fail2ban absent（未安装）→ **坏 IP → validation_failed** → **jail 注入 → validation_failed** → **sshd stop → validation_failed**。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
