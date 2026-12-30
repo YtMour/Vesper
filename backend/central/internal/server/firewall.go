@@ -47,8 +47,8 @@ func registerFirewallRoutes(s *Server, api *gin.RouterGroup) {
 			"comment": body.Comment,
 		})
 	})
-	fwAdmin.DELETE("/rules/:id", func(c *gin.Context) {
-		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	fwAdmin.DELETE("/rules/:ruleId", func(c *gin.Context) {
+		id, err := strconv.ParseInt(c.Param("ruleId"), 10, 64)
 		if err != nil || id < 1 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "规则 id 无效"})
 			return
@@ -71,6 +71,9 @@ func runFirewallOp(s *Server, c *gin.Context, op string, params map[string]any) 
 	if err := s.db.Model(&db.Server{}).Where("id = ?", serverID).Count(&cnt).Error; err != nil || cnt == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
 		return
+	}
+	if params == nil {
+		params = map[string]any{} // protojson chokes on a bare null body
 	}
 	paramsJSON, _ := json.Marshal(params)
 	task, _, err := s.tasks.CreateTask(c.Request.Context(), taskengine.CreateRequest{

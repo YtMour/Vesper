@@ -143,20 +143,20 @@ func (b *NFTBackend) Status(ctx context.Context) (Status, error) {
 		RuleCount:       len(st.Rules),
 		SSHPorts:        SSHPorts(),
 		PanelPorts:      b.PanelPorts,
-		UFWActive:       b.backendActive(ctx, "ufw", "status", "Status: active"),
-		FirewalldActive: b.backendActive(ctx, "systemctl", "is-active", "firewalld", "active"),
+		UFWActive:       b.ufwActive(),
+		FirewalldActive: b.backendActive(ctx, "active", "systemctl", "is-active", "firewalld"),
 		NextID:          st.NextID,
 	}, nil
 }
 
 // backendActive runs a probe and looks for the want substring in its output
 // (a non-nil error just means "not installed" → false).
-func (b *NFTBackend) backendActive(ctx context.Context, name string, args ...string) bool {
+func (b *NFTBackend) backendActive(ctx context.Context, want, name string, args ...string) bool {
 	out, err := b.run(ctx, name, args...)
 	if err != nil {
 		return false
 	}
-	return strings.Contains(string(out), args[len(args)-1])
+	return strings.Contains(string(out), want)
 }
 
 // List implements Backend.
@@ -321,6 +321,26 @@ func SSHPorts() []int {
 		add(22)
 	}
 	return out
+}
+
+// ufwActive detects a running ufw without probing the ufw binary: inside
+// rootd's systemd sandbox /run is read-only and `ufw status` dies writing
+// /run/ufw.lock. Two file-based signals instead: ENABLED=yes in
+// /etc/ufw/ufw.conf, or ufw's own chains present in the nft ruleset (ufw
+// inserts ufw-before-input on enable and removes it on disable).
+func (b *NFTBackend) ufwActive() bool {
+	if raw, err := os.ReadFile("/etc/ufw/ufw.conf"); err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			if strings.TrimSpace(line) == "ENABLED=yes" {
+				return true
+			}
+		}
+	}
+	out, err := exec.Command("nft", "list", "ruleset").Output()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(out), "ufw-before-input")
 }
 
 // ---- typed errors -------------------------------------------------------------

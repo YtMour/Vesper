@@ -134,6 +134,30 @@ roadmap §9 完结段 + markers 更新（#8 闭合、新 marker 入账：down or
 
 ---
 
+### M2.3 防火墙（2026-12-30 交付）
+
+设计取**声明式 nftables 单表**路线（参考项目的 mini-panel 学派，非 ufw/firewalld 后端切换派）：Vesper 拥有自己的表 `inet vesper_fw`，规则存 rootd 状态文件（`/var/lib/vesper/rootd/firewall/state.json`），apply 时整表渲染 + 一次 `nft -f`（delete + recreate 同文件，无半应用态）。链 policy drop；回环 / established / ICMP / DHCP 客户端恒放行；SSH（sshd_config 探测）与面板端口（30081/30080/38443，`VESPER_FW_PANEL_PORTS` 可覆盖）**锁开**——不是规则，删不掉。
+
+六 op（全 privilege root，rootd 侧二次校验）：
+
+| op | 风险 | 说明 |
+|---|---|---|
+| firewall.status | read | 表状态 + 锁端口 + 冲突后端 + pending |
+| firewall.rules.list | read | 规则表 |
+| firewall.rules.add | write | 校验 + **lockout 守卫** + 落盘（pending） |
+| firewall.rules.remove | write | 按 id 删（pending） |
+| firewall.apply | destructive | 渲染 + nft -f（审计 intent-first 对） |
+| firewall.reset | destructive | 删表——被锁在门外的逃生门 |
+
+lockout 守卫：无来源限定的 deny 若覆盖锁端口 → add 时拒绝（`validation_failed`）。校验器纯函数（ValidPort/ParseSource/ValidRule/CheckLockout/Render），firewallops 包内 14 组单测。RBAC：`firewall:read`（viewer 也有）/ `firewall:admin`（owner/admin/operator）。前端「防火墙」页：状态卡 + 锁端口卡 + 规则表 + 添加对话框 + apply/reset。
+
+**踩坑记录（VPS 实测）**：
+1. 空参数 op 的 `json.Marshal(nil)` 产出 `null`，protojson 拒收——runFirewallOp 里 nil → `{}`；
+2. gin 路由 `/servers/:id/firewall/rules/:id` 两个 `:id`，`c.Param("id")` 取第一个（服务器 UUID）——路由参数改 `:ruleId`；
+3. **rootd systemd 沙箱 `/run` 只读**：`ufw status` 要写 `/run/ufw.lock`，EROFS 崩溃 exit 1——ufw 探测改文件信号（`/etc/ufw/ufw.conf` ENABLED=yes + ruleset 里 `ufw-before-input` 链），不放宽沙箱。
+
+VPS E2E（2026-12-30）：add 443 → lockout 探针拒绝（deny tcp 22 无来源）→ apply → `nft list table inet vesper_fw` 全链核对（policy drop + 锁端口集 + 443）→ remove → apply → 重加 → status `tableExists=true, ufwActive=true`，审计 JSONL 落账。ufw 与 Vesper 表并存（ufw 放行 22/443/30081/38443 与本表锁端口一致），前端冲突横幅会亮——预期行为，收口时二选一。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
