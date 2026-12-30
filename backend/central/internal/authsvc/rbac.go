@@ -60,6 +60,11 @@ const (
 	// remove/run. Viewer keeps read-only visibility.
 	PermCronRead  = "cronjob:read"
 	PermCronAdmin = "cronjob:admin"
+	// File manager (M2.3): read = list/stat/read; admin = write/mkdir/
+	// remove/move/chmod. Viewer keeps read-only browsing (same stance as
+	// 1Panel: a root file manager is visible to every operator).
+	PermFileRead  = "file:read"
+	PermFileAdmin = "file:admin"
 )
 
 // BuiltinRole is one built-in role's permission set. The union rule: a user
@@ -88,6 +93,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermComposeRead, PermComposeAdmin,
 			PermFirewallRead, PermFirewallAdmin,
 			PermCronRead, PermCronAdmin,
+			PermFileRead, PermFileAdmin,
 		},
 	},
 	{
@@ -102,6 +108,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermDockerRead, PermDockerAdmin,
 			PermFirewallRead, PermFirewallAdmin,
 			PermCronRead, PermCronAdmin,
+			PermFileRead, PermFileAdmin,
 		},
 	},
 	{
@@ -114,6 +121,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermComposeRead, PermComposeAdmin,
 			PermFirewallRead, PermFirewallAdmin,
 			PermCronRead, PermCronAdmin,
+			PermFileRead, PermFileAdmin,
 		},
 	},
 	{
@@ -121,7 +129,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermAgentsRead, PermTasksRead,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
-			PermDockerRead, PermComposeRead, PermFirewallRead, PermCronRead,
+			PermDockerRead, PermComposeRead, PermFirewallRead, PermCronRead, PermFileRead,
 		},
 	},
 }

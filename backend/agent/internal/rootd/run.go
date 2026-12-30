@@ -14,6 +14,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/composeops"
 	"github.com/vesper/vesper/backend/agent/internal/cronjobops"
 	"github.com/vesper/vesper/backend/agent/internal/dockerops"
+	"github.com/vesper/vesper/backend/agent/internal/fileops"
 	"github.com/vesper/vesper/backend/agent/internal/firewallops"
 )
 
@@ -121,6 +122,11 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	}
 	cronBackend := cronjobops.NewFileBackend(cronDir, "/etc/cron.d", cfg.CronLogDir)
 	if err := RegisterCronjobOps(reg, cronBackend); err != nil {
+		return err
+	}
+	// File manager op family (M2.3): the whole filesystem, root-level;
+	// path discipline lives in fileops.ValidatePath (no state of its own).
+	if err := RegisterFileOps(reg, fileops.NewOSBackend()); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

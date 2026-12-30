@@ -446,3 +446,29 @@ export interface CronjobLogsResult {
   sizeBytes: string;
   modifiedAt: string;
 }
+
+// ---- file manager (M2.3) ----------------------------------------------------
+
+export interface FileEntry {
+  name: string;
+  isDir: boolean;
+  isLink: boolean;
+  size: string; // protojson int64
+  mode: number;
+  modTime: string;
+}
+
+export interface FileListResult {
+  path: string;
+  parent: string;
+  entries: FileEntry[];
+  truncated: boolean;
+}
+
+export interface FileReadResult {
+  path: string;
+  content: string;
+  size: string;
+  truncated: boolean;
+  modTime: string;
+}

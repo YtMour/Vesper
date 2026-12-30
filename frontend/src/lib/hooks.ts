@@ -35,6 +35,8 @@ import type {
   CronjobListResult,
   CronjobLogsResult,
   CronjobRunResult,
+  FileListResult,
+  FileReadResult,
   FirewallRulesResult,
   FirewallStatus,
   DockerStats,
@@ -890,6 +892,71 @@ export function useCronjobPost(serverId: string | undefined) {
     onSuccess: () => {
       if (serverId) {
         void qc.invalidateQueries({ queryKey: ["cronjob", serverId] });
+      }
+    },
+  });
+}
+
+// ---- file manager (M2.3) -----------------------------------------------------
+
+export function useFileList(serverId: string | undefined, path: string) {
+  return useQuery({
+    queryKey: ["files", serverId, path],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<FileListResult>>(
+        `/api/v1/servers/${serverId}/files?path=${encodeURIComponent(path)}`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useFileRead(serverId: string | undefined, path: string | undefined) {
+  return useQuery({
+    queryKey: ["files", "content", serverId, path],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<FileReadResult>>(
+        `/api/v1/servers/${serverId}/files/content?path=${encodeURIComponent(path ?? "")}`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId && !!path,
+  });
+}
+
+/** 文件管理写侧 mutation（write/mkdir/remove/move/chmod 共用，带 method）。 */
+export function useFilePost(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { path: string; body?: unknown; method?: "POST" | "DELETE" }): Promise<unknown> => {
+      if (!serverId) throw new Error("no server");
+      const url = `/api/v1/servers/${serverId}${p.path}`;
+      const r =
+        p.method === "DELETE"
+          ? await api.del<DockerOpResponse<unknown>>(url)
+          : await api.post<DockerOpResponse<unknown>>(url, p.body ?? {});
+      if (r.status === "succeeded" && r.result !== undefined) return r.result;
+      if (r.status !== "succeeded" && (r.error || r.error_code)) {
+        throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+      }
+      const taskId = r.task_id;
+      for (let i = 0; i < 120; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: unknown };
+          return res.result !== undefined ? res.result : t.result;
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      throw new ApiError(200, "任务未在 120s 内完成，可在任务中心查看", "");
+    },
+    onSuccess: () => {
+      if (serverId) {
+        void qc.invalidateQueries({ queryKey: ["files", serverId] });
       }
     },
   });

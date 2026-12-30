@@ -1,0 +1,209 @@
+package rootd
+
+// register_fileops.go — the M2.3 file manager op family. Eight typed ops
+// (list/stat/read/write/mkdir/remove/move/chmod), all privilege: root: the
+// panel manages the whole filesystem. Every handler runs the web-supplied
+// path through fileops.ValidatePath FIRST — the mini-panel discipline: ".."
+// elements, backslashes and control characters fail loudly instead of being
+// cleaned away.
+
+import (
+	"context"
+
+	"google.golang.org/protobuf/proto"
+
+	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
+	"github.com/vesper/vesper/backend/agent/internal/fileops"
+)
+
+// RegisterFileOps installs the eight fileops on the root registry.
+func RegisterFileOps(reg *RootRegistry, b fileops.Backend) error {
+	entryDTO := func(e fileops.Entry) *vespercv1.FileEntry {
+		return &vespercv1.FileEntry{
+			Name: e.Name, IsDir: e.IsDir, IsLink: e.IsLink, Size: e.Size,
+			Mode: e.Mode, ModTime: e.ModTime.UTC().Format("2006-01-02T15:04:05Z07:00"),
+		}
+	}
+	if err := reg.Register(&RootSpec{
+		Name:   "file.list",
+		Params: &vespercv1.FileListRequest{},
+		Result: &vespercv1.FileListResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			p, err := fileops.ValidatePath(req.(*vespercv1.FileListRequest).GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			res, err := b.List(p)
+			if err != nil {
+				return nil, err
+			}
+			out := &vespercv1.FileListResponse{Path: res.Path, Parent: res.Parent, Truncated: res.Truncated}
+			for _, e := range res.Entries {
+				out.Entries = append(out.Entries, entryDTO(e))
+			}
+			return out, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.stat",
+		Params: &vespercv1.FileStatRequest{},
+		Result: &vespercv1.FileStatResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			p, err := fileops.ValidatePath(req.(*vespercv1.FileStatRequest).GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			e, err := b.Stat(p)
+			if err != nil {
+				return nil, err
+			}
+			e.Name = pathBase(p)
+			return &vespercv1.FileStatResponse{Path: p, Entry: entryDTO(e)}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.read",
+		Params: &vespercv1.FileReadRequest{},
+		Result: &vespercv1.FileReadResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			p, err := fileops.ValidatePath(req.(*vespercv1.FileReadRequest).GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			res, err := b.Read(p)
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileReadResponse{
+				Path: p, Content: res.Content, Size: res.Size, Truncated: res.Truncated,
+				ModTime: res.ModTime.UTC().Format("2006-01-02T15:04:05Z07:00"),
+			}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.write",
+		Params: &vespercv1.FileWriteRequest{},
+		Result: &vespercv1.FileWriteResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileWriteRequest)
+			p, err := fileops.ValidatePath(r.GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			n, err := b.Write(p, r.GetContent())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileWriteResponse{Path: p, Size: n}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.mkdir",
+		Params: &vespercv1.FileMkdirRequest{},
+		Result: &vespercv1.FileMkdirResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			p, err := fileops.ValidatePath(req.(*vespercv1.FileMkdirRequest).GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			if err := b.Mkdir(p); err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileMkdirResponse{Path: p}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.remove",
+		Params: &vespercv1.FileRemoveRequest{},
+		Result: &vespercv1.FileRemoveResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			p, err := fileops.ValidatePath(req.(*vespercv1.FileRemoveRequest).GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			if err := b.Remove(p); err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileRemoveResponse{Path: p}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.move",
+		Params: &vespercv1.FileMoveRequest{},
+		Result: &vespercv1.FileMoveResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileMoveRequest)
+			from, err := fileops.ValidatePath(r.GetFrom())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			to, err := fileops.ValidatePath(r.GetTo())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			if err := b.Move(from, to); err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileMoveResponse{From: from, To: to}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.chmod",
+		Params: &vespercv1.FileChmodRequest{},
+		Result: &vespercv1.FileChmodResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileChmodRequest)
+			p, err := fileops.ValidatePath(r.GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			mode, err := fileops.ParseMode(r.GetMode())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			mode, err = b.Chmod(p, mode)
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileChmodResponse{Path: p, Mode: mode}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// pathBase is the last element of an absolute path.
+func pathBase(p string) string {
+	if i := len(p) - 1; i >= 0 && p[i] == '/' {
+		p = p[:i]
+	}
+	for i := len(p) - 1; i >= 0; i-- {
+		if p[i] == '/' {
+			return p[i+1:]
+		}
+	}
+	return p
+}

@@ -279,6 +279,47 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.CronjobLogsRequest{},
 			ResultProto:  &vespercv1.CronjobLogsResponse{},
 		},
+		// M2.3 — file manager family (whole filesystem, root-level).
+		"file.list": {
+			Name: "file.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.FileListRequest{},
+			ResultProto:  &vespercv1.FileListResponse{},
+		},
+		"file.stat": {
+			Name: "file.stat", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.FileStatRequest{},
+			ResultProto:  &vespercv1.FileStatResponse{},
+		},
+		"file.read": {
+			Name: "file.read", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.FileReadRequest{},
+			ResultProto:  &vespercv1.FileReadResponse{},
+		},
+		"file.write": {
+			Name: "file.write", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileWriteRequest{},
+			ResultProto:  &vespercv1.FileWriteResponse{},
+		},
+		"file.mkdir": {
+			Name: "file.mkdir", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileMkdirRequest{},
+			ResultProto:  &vespercv1.FileMkdirResponse{},
+		},
+		"file.remove": {
+			Name: "file.remove", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileRemoveRequest{},
+			ResultProto:  &vespercv1.FileRemoveResponse{},
+		},
+		"file.move": {
+			Name: "file.move", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileMoveRequest{},
+			ResultProto:  &vespercv1.FileMoveResponse{},
+		},
+		"file.chmod": {
+			Name: "file.chmod", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileChmodRequest{},
+			ResultProto:  &vespercv1.FileChmodResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

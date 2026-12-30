@@ -1,0 +1,64 @@
+package server
+
+// fileops.go — the M2.3 file manager REST surface. Same task-wrapper shape.
+// file:read gates list/stat/read (viewer included); file:admin narrows the
+// mutations. Paths travel as query parameters or JSON bodies — never both.
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"github.com/vesper/vesper/backend/central/internal/authsvc"
+)
+
+func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
+	fo := api.Group("/servers/:id/files", authsvc.Require(authsvc.PermFileRead))
+	fo.GET("", func(c *gin.Context) {
+		runScopedOp(s, c, "file.list", map[string]any{"path": c.Query("path")}, 60)
+	})
+	fo.GET("/stat", func(c *gin.Context) {
+		runScopedOp(s, c, "file.stat", map[string]any{"path": c.Query("path")}, 60)
+	})
+	fo.GET("/content", func(c *gin.Context) {
+		runScopedOp(s, c, "file.read", map[string]any{"path": c.Query("path")}, 60)
+	})
+
+	foAdmin := fo.Group("", authsvc.Require(authsvc.PermFileAdmin))
+	foAdmin.POST("", func(c *gin.Context) {
+		var body struct {
+			Path    string `json:"path"`
+			Content string `json:"content"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.write", map[string]any{"path": body.Path, "content": body.Content}, 60)
+	})
+	foAdmin.POST("/mkdir", func(c *gin.Context) {
+		var body struct {
+			Path string `json:"path"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.mkdir", map[string]any{"path": body.Path}, 60)
+	})
+	foAdmin.POST("/remove", func(c *gin.Context) {
+		var body struct {
+			Path string `json:"path"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.remove", map[string]any{"path": body.Path}, 60)
+	})
+	foAdmin.POST("/move", func(c *gin.Context) {
+		var body struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.move", map[string]any{"from": body.From, "to": body.To}, 60)
+	})
+	foAdmin.POST("/chmod", func(c *gin.Context) {
+		var body struct {
+			Path string `json:"path"`
+			Mode string `json:"mode"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.chmod", map[string]any{"path": body.Path, "mode": body.Mode}, 60)
+	})
+}

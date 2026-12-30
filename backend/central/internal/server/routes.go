@@ -677,6 +677,10 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 	// Same task-wrapper discipline. See cronjob.go.
 	registerCronjobRoutes(s, api)
 
+	// ---- File manager REST (M2.3) --------------------------------------------
+	// Same task-wrapper discipline. See fileops.go.
+	registerFileOpsRoutes(s, api)
+
 	// SSE event stream.
 	if bus != nil {
 		api.GET("/events", authsvc.Require(authsvc.PermEventsRead), func(c *gin.Context) {

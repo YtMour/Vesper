@@ -65,6 +65,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerComposeOps(r)
 	registerFirewallOps(r)
 	registerCronjobOps(r)
+	registerFileOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -296,4 +297,27 @@ func registerCronjobOps(r *opregistry.Registry) {
 	decl("cronjob.remove", "write", "cronjob", &vespercv1.CronjobRemoveRequest{}, &vespercv1.CronjobRemoveResponse{})
 	decl("cronjob.run", "write", "cronjob", &vespercv1.CronjobRunRequest{}, &vespercv1.CronjobRunResponse{})
 	decl("cronjob.logs", "read", "", &vespercv1.CronjobLogsRequest{}, &vespercv1.CronjobLogsResponse{})
+}
+
+// registerFileOps mirrors the eight M2.3 fileops into the agent op registry.
+// Privilege root — the whole filesystem. Mutations take the coarse "fileops"
+// lock; read/list are lockless (Lstat is cheap).
+func registerFileOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("file op routed to rootd")
+			},
+		})
+	}
+	decl("file.list", "read", "", &vespercv1.FileListRequest{}, &vespercv1.FileListResponse{})
+	decl("file.stat", "read", "", &vespercv1.FileStatRequest{}, &vespercv1.FileStatResponse{})
+	decl("file.read", "read", "", &vespercv1.FileReadRequest{}, &vespercv1.FileReadResponse{})
+	decl("file.write", "write", "fileops", &vespercv1.FileWriteRequest{}, &vespercv1.FileWriteResponse{})
+	decl("file.mkdir", "write", "fileops", &vespercv1.FileMkdirRequest{}, &vespercv1.FileMkdirResponse{})
+	decl("file.remove", "write", "fileops", &vespercv1.FileRemoveRequest{}, &vespercv1.FileRemoveResponse{})
+	decl("file.move", "write", "fileops", &vespercv1.FileMoveRequest{}, &vespercv1.FileMoveResponse{})
+	decl("file.chmod", "write", "fileops", &vespercv1.FileChmodRequest{}, &vespercv1.FileChmodResponse{})
 }

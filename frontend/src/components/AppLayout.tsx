@@ -11,6 +11,7 @@ import {
   Settings,
   User as UserIcon,
   CalendarClock,
+  FolderOpen,
   ShieldCheck,
   X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -29,6 +30,7 @@ const NAV = [
   { to: "/compose", label: "Compose", perm: "compose:read", icon: Layers },
   { to: "/firewall", label: "防火墙", perm: "firewall:read", icon: ShieldCheck },
   { to: "/cronjobs", label: "计划任务", perm: "cronjob:read", icon: CalendarClock },
+  { to: "/files", label: "文件", perm: "file:read", icon: FolderOpen },
   { to: "/tasks", label: "任务", perm: "tasks:read", icon: ListChecks },
   { to: "/audit", label: "审计日志", perm: "audit:read", icon: ScrollText },
   { to: "/settings", label: "设置", perm: "", icon: Settings },
@@ -43,6 +45,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/compose/, "Compose"],
   [/^\/firewall/, "防火墙"],
   [/^\/cronjobs/, "计划任务"],
+  [/^\/files/, "文件"],
   [/^\/tasks\/[^/]+$/, "任务详情"],
   [/^\/tasks/, "任务"],
   [/^\/audit/, "审计日志"],

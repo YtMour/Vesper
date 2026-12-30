@@ -1,0 +1,279 @@
+package fileops
+
+// backend.go — the side-effecting half: the os calls behind the seven file
+// ops. Runs as root inside rootd. No state file: the filesystem is the
+// state; only paths and caps need discipline.
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"sort"
+	"strings"
+)
+
+// Backend is the surface register_fileops.go drives.
+type Backend interface {
+	List(p string) (Result, error)
+	Stat(p string) (Entry, error)
+	Read(p string) (ReadResult, error)
+	Write(p, content string) (int64, error)
+	Mkdir(p string) error
+	Remove(p string) error
+	Move(from, to string) error
+	Chmod(p string, mode uint32) (uint32, error)
+}
+
+// OSBackend is the production Backend (plain os calls).
+type OSBackend struct{}
+
+func NewOSBackend() *OSBackend { return &OSBackend{} }
+
+func (b *OSBackend) Stat(p string) (Entry, error) {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Entry{}, &CodeError{Code: CodeNotFound, Msg: "不存在"}
+		}
+		return Entry{}, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	return entryOf(fi), nil
+}
+
+func entryOf(fi os.FileInfo) Entry {
+	return Entry{
+		Name:    fi.Name(),
+		IsDir:   fi.IsDir(),
+		IsLink:  fi.Mode()&fs.ModeSymlink != 0,
+		Size:    fi.Size(),
+		Mode:    uint32(fi.Mode().Perm()),
+		ModTime: fi.ModTime(),
+	}
+}
+
+// List implements Backend: directories first, then names; capped at
+// MaxEntries with the cut flagged.
+func (b *OSBackend) List(p string) (Result, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Result{}, &CodeError{Code: CodeNotFound, Msg: "目录不存在"}
+		}
+		return Result{}, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	defer f.Close()
+	names, err := f.Readdirnames(-1)
+	if err != nil {
+		return Result{}, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	truncated := len(names) > MaxEntries
+	if truncated {
+		names = names[:MaxEntries]
+	}
+	type pair struct {
+		e Entry
+		d bool
+	}
+	pairs := make([]pair, 0, len(names))
+	for _, n := range names {
+		fi, err := os.Lstat(path.Join(p, n))
+		if err != nil {
+			continue // raced away between readdir and lstat
+		}
+		e := entryOf(fi)
+		e.Name = n
+		pairs = append(pairs, pair{e, fi.IsDir()})
+	}
+	sort.SliceStable(pairs, func(i, j int) bool {
+		if pairs[i].d != pairs[j].d {
+			return pairs[i].d
+		}
+		return strings.ToLower(pairs[i].e.Name) < strings.ToLower(pairs[j].e.Name)
+	})
+	out := Result{Path: p, Parent: DirParent(p)}
+	for _, pr := range pairs {
+		out.Entries = append(out.Entries, pr.e)
+	}
+	out.Truncated = truncated
+	return out, nil
+}
+
+// Read implements Backend: text file, ≤MaxReadBytes, NUL in the probe means
+// binary.
+func (b *OSBackend) Read(p string) (ReadResult, error) {
+	fi, err := os.Stat(p)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ReadResult{}, &CodeError{Code: CodeNotFound, Msg: "不存在"}
+		}
+		return ReadResult{}, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	if fi.IsDir() {
+		return ReadResult{}, &CodeError{Code: CodeIsDir, Msg: "是目录——用 list"}
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return ReadResult{}, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	defer f.Close()
+	probe := make([]byte, BinaryProbe)
+	n, _ := f.Read(probe)
+	if bytes.IndexByte(probe[:n], 0) >= 0 {
+		return ReadResult{}, &CodeError{Code: CodeBinary, Msg: "二进制文件——文本视图读不了"}
+	}
+	rest, err := io.ReadAll(io.LimitReader(f, MaxReadBytes))
+	if err != nil {
+		return ReadResult{}, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	truncated := false
+	if fi.Size() > int64(n+MaxReadBytes) {
+		truncated = true
+	}
+	return ReadResult{
+		Content:   string(probe[:n]) + string(rest),
+		Size:      fi.Size(),
+		Truncated: truncated,
+		ModTime:   fi.ModTime(),
+	}, nil
+}
+
+// Write implements Backend: create or overwrite, parent must exist.
+func (b *OSBackend) Write(p, content string) (int64, error) {
+	if len(content) > MaxWriteBytes {
+		return 0, &CodeError{Code: CodeTooBig, Msg: fmt.Sprintf("内容超过 %d 字节", MaxWriteBytes)}
+	}
+	parent := path.Dir(p)
+	if fi, err := os.Lstat(parent); err != nil || !fi.IsDir() {
+		return 0, &CodeError{Code: CodeNotFound, Msg: "父目录不存在：" + parent}
+	}
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	defer f.Close()
+	n, err := f.WriteString(content)
+	if err != nil {
+		return int64(n), &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	return int64(n), nil
+}
+
+// Mkdir implements Backend: MkdirAll semantics, mode 0755.
+func (b *OSBackend) Mkdir(p string) error {
+	if err := os.MkdirAll(p, 0o755); err != nil {
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	return nil
+}
+
+// Remove implements Backend: a file, or an EMPTY directory. No recursive rm
+// — that is an M2.4+ op with its own guard story.
+func (b *OSBackend) Remove(p string) error {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return &CodeError{Code: CodeNotFound, Msg: "不存在"}
+		}
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	if !fi.IsDir() {
+		if err := os.Remove(p); err != nil {
+			return &CodeError{Code: CodeFS, Msg: err.Error()}
+		}
+		return nil
+	}
+	ents, err := os.ReadDir(p)
+	if err != nil {
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	if len(ents) > 0 {
+		return &CodeError{Code: CodeIsDir, Msg: "目录非空——先清空（递归删除留 M2.4）"}
+	}
+	if err := os.Remove(p); err != nil {
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	return nil
+}
+
+// Move implements Backend: rename, falling back to copy+remove when the
+// rename fails with EXDEV (cross-device). A cross-device directory move is
+// M2.4+ — files only for now.
+func (b *OSBackend) Move(from, to string) error {
+	err := os.Rename(from, to)
+	if err == nil {
+		return nil
+	}
+	var linkErr *os.LinkError
+	if !errors.As(err, &linkErr) || !errors.Is(linkErr.Err, os.ErrInvalid) {
+		// Not EXDEV: a real failure (missing source, permissions…).
+		if errors.Is(err, os.ErrNotExist) {
+			return &CodeError{Code: CodeNotFound, Msg: "源不存在"}
+		}
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	// Cross-device: copy then remove.
+	src, err := os.Open(from)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return &CodeError{Code: CodeNotFound, Msg: "源不存在"}
+		}
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	defer src.Close()
+	sfi, err := src.Stat()
+	if err != nil {
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	if sfi.IsDir() {
+		return &CodeError{Code: CodeIsDir, Msg: "跨设备移动目录留 M2.4（先文件）"}
+	}
+	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, sfi.Mode().Perm())
+	if err != nil {
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		dst.Close()
+		return &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	dst.Close()
+	if err := os.Remove(from); err != nil {
+		return &CodeError{Code: CodeFS, Msg: "复制成功但删源失败：" + err.Error()}
+	}
+	return nil
+}
+
+// Chmod implements Backend.
+func (b *OSBackend) Chmod(p string, mode uint32) (uint32, error) {
+	if err := os.Chmod(p, fs.FileMode(mode)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, &CodeError{Code: CodeNotFound, Msg: "不存在"}
+		}
+		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	return mode, nil
+}
+
+// ---- typed errors -----------------------------------------------------------
+
+const (
+	CodeFS       = "fs_error"
+	CodeNotFound = "not_found"
+	CodeExists   = "exists"
+	CodeIsDir    = "is_dir"
+	CodeTooBig   = "too_big"
+	CodeBinary   = "binary_file"
+)
+
+// CodeError is a typed fileops error (rootd unwraps VesperErrorCode).
+type CodeError struct {
+	Code string
+	Msg  string
+}
+
+func (e *CodeError) Error() string           { return e.Msg }
+func (e *CodeError) Unwrap() error           { return nil }
+func (e *CodeError) VesperErrorCode() string { return e.Code }

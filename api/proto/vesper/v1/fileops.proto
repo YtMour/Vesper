@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// File manager typed-op contracts (M2.3, 双 vendor 精华吸纳轮).
+//
+// Seven ops, all privilege: root — the panel manages the whole filesystem,
+// which is what a root ops panel means. The mechanism is 1Panel's (full-host
+// root file manager); the path discipline is the mini-panel school's: a
+// web-supplied path is refused loudly, never silently tidied — ".." elements,
+// backslashes and control characters fail validation instead of being
+// cleaned away, so a request that tries to escape fails instead of sneaking.
+//
+//   file.list   — directory entries (dirs first, capped at 5000)
+//   file.read   — text file content (≤64KB; binary files refused)
+//   file.write  — create or overwrite (≤1MB)
+//   file.mkdir  — create directory (parents allowed)
+//   file.remove — file or EMPTY directory (no recursive rm)
+//   file.move   — rename; cross-device falls back to copy+remove
+//   file.chmod  — octal mode (0-07777)
+//
+// Upload/download, chown, compress/decompress and batch delete are M2.4+
+// (streaming needs its own contract shape).
+//
+// Error codes: fs_error, validation_failed, not_found, exists, is_dir,
+// too_big, binary_file, too_many_entries.
+// ---------------------------------------------------------------------------
+
+// ---- shared ---------------------------------------------------------------
+
+message FileEntry {
+  string name = 1;
+  bool is_dir = 2;
+  bool is_link = 3;
+  int64 size = 4;
+  uint32 mode = 5;      // permission bits (rwxrwxrwx)
+  string mod_time = 6;  // RFC3339
+}
+
+// ---- file.list -------------------------------------------------------------
+
+message FileListRequest {
+  string path = 1; // absolute; "" means "/"
+}
+
+message FileListResponse {
+  string path = 1;      // resolved (normalized, trailing slash gone)
+  string parent = 2;    // "" at root
+  repeated FileEntry entries = 3;
+  bool truncated = 4;   // entries were cut at the cap
+}
+
+// ---- file.stat (folded into list; kept for single-path callers) ------------
+
+message FileStatRequest {
+  string path = 1;
+}
+
+message FileStatResponse {
+  string path = 1;
+  FileEntry entry = 2;
+}
+
+// ---- file.read --------------------------------------------------------------
+
+message FileReadRequest {
+  string path = 1;
+}
+
+message FileReadResponse {
+  string path = 1;
+  string content = 2;
+  int64 size = 3;      // full size (content may be capped)
+  bool truncated = 4;  // content was cut at the cap
+  string mod_time = 5; // RFC3339
+}
+
+// ---- file.write -------------------------------------------------------------
+
+message FileWriteRequest {
+  string path = 1;
+  string content = 2; // ≤1MB
+}
+
+message FileWriteResponse {
+  string path = 1;
+  int64 size = 2; // bytes written
+}
+
+// ---- file.mkdir -------------------------------------------------------------
+
+message FileMkdirRequest {
+  string path = 1;
+}
+
+message FileMkdirResponse {
+  string path = 1;
+}
+
+// ---- file.remove -------------------------------------------------------------
+
+message FileRemoveRequest {
+  string path = 1;
+}
+
+message FileRemoveResponse {
+  string path = 1;
+}
+
+// ---- file.move ----------------------------------------------------------------
+
+message FileMoveRequest {
+  string from = 1;
+  string to = 2;
+}
+
+message FileMoveResponse {
+  string from = 1;
+  string to = 2;
+}
+
+// ---- file.chmod ---------------------------------------------------------------
+
+message FileChmodRequest {
+  string path = 1;
+  string mode = 2; // octal digits, e.g. "755" or "0755"
+}
+
+message FileChmodResponse {
+  string path = 1;
+  uint32 mode = 2;
+}
