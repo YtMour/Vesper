@@ -525,6 +525,17 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SiteSSLOffRequest{},
 			ResultProto:  &vespercv1.SiteSSLOffResponse{},
 		},
+		// M2.3 batch 9 — network family (netplan read/apply).
+		"net.read": {
+			Name: "net.read", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.NetReadRequest{},
+			ResultProto:  &vespercv1.NetReadResponse{},
+		},
+		"net.apply": {
+			Name: "net.apply", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.NetApplyRequest{},
+			ResultProto:  &vespercv1.NetApplyResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

@@ -19,6 +19,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/procops"
 	"github.com/vesper/vesper/backend/agent/internal/snapshotops"
 	"github.com/vesper/vesper/backend/agent/internal/dbops"
+	"github.com/vesper/vesper/backend/agent/internal/netops"
 	"github.com/vesper/vesper/backend/agent/internal/nginxops"
 	"github.com/vesper/vesper/backend/agent/internal/siteops"
 	"github.com/vesper/vesper/backend/agent/internal/secops"
@@ -186,6 +187,10 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	// render + sites-available/enabled management. The unit carries a
 	// ReadWritePaths drop-in for the two site dirs.
 	if err := RegisterSiteOps(reg, siteops.NewSiteBackend()); err != nil {
+		return err
+	}
+	// Network op family (M2.3 batch 9): netplan read + apply — all root.
+	if err := RegisterNetworkOps(reg, netops.NewSysBackend()); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

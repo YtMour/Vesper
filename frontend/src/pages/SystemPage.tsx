@@ -3,12 +3,15 @@ import { RefreshCw, Trash2 } from "lucide-react";
 import { errMessage } from "../lib/api";
 import {
   useLocalServer,
+  useNetApply,
+  useNetRead,
   useSysinfoClean,
   useSysinfoDisks,
   useSysinfoJournal,
   useSysinfoNetwork,
   useSysinfoOverview,
 } from "../lib/hooks";
+import type { NetIfaceSummary } from "../lib/types";
 import type { DiskItem } from "../lib/types";
 import { useUi } from "../stores/ui";
 import {
@@ -81,6 +84,9 @@ export function SystemPage() {
   const network = useSysinfoNetwork(sid);
   const journal = useSysinfoJournal(sid, { lines: 500, unit: journalUnit || undefined, grep: journalGrep || undefined });
   const clean = useSysinfoClean(sid);
+  const net = useNetRead(sid);
+  const netApply = useNetApply(sid);
+  const [applyingNet, setApplyingNet] = useState(false);
 
   const doClean = async () => {
     try {
@@ -121,6 +127,7 @@ export function SystemPage() {
           { id: "network", label: "网络" },
           { id: "journal", label: "日志" },
           { id: "clean", label: "清理" },
+          { id: "net", label: "网络" },
         ]}
         value={tab}
         onChange={setTab}
@@ -331,6 +338,86 @@ export function SystemPage() {
           </div>
         </Card>
       )}
+
+      {tab === "net" && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader
+              title="netplan"
+              action={
+                <span className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => void net.refetch()}>
+                    <RefreshCw className="size-3.5" />
+                  </Button>
+                  <Button size="sm" onClick={() => setApplyingNet(true)} disabled={netApply.isPending}>
+                    apply
+                  </Button>
+                </span>
+              }
+            />
+            {net.isLoading && <div className="p-4"><Spinner /></div>}
+            {net.isError && <div className="p-4"><ErrorState error={net.error} onRetry={() => void net.refetch()} /></div>}
+            {net.data && net.data.files.length === 0 && (
+              <div className="p-4 text-sm text-muted-foreground">/etc/netplan 里没有 yaml。</div>
+            )}
+            {net.data && net.data.files.length > 0 && (
+              <div className="space-y-3 px-4 pb-4">
+                {net.data.files.map((f) => (
+                  <div key={f.path}>
+                    <Mono className="text-xs text-muted-foreground">{f.path}</Mono>
+                    <pre className="mt-1 max-h-48 overflow-auto bg-muted/40 p-2 text-xs leading-5">{f.content}</pre>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+          {net.data && net.data.interfaces.length > 0 && (
+            <Card>
+              <CardHeader title="接口摘要" />
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>接口</Th>
+                    <Th>段</Th>
+                    <Th>地址</Th>
+                    <Th>网关</Th>
+                    <Th>DHCP</Th>
+                    <Th>MTU</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {net.data.interfaces.map((itf: NetIfaceSummary) => (
+                    <Tr key={itf.section + "/" + itf.name}>
+                      <Td><Mono>{itf.name}</Mono>{itf.matchMac && <div className="text-xs text-muted-foreground"><Mono>{itf.matchMac}</Mono></div>}</Td>
+                      <Td>{itf.section}</Td>
+                      <Td>
+                        {itf.addresses.length ? itf.addresses.map((a) => <div key={a}><Mono>{a}</Mono></div>) : "—"}
+                        {itf.nameservers.length > 0 && (
+                          <div className="text-xs text-muted-foreground">DNS: {itf.nameservers.join(", ")}</div>
+                        )}
+                      </Td>
+                      <Td>{itf.gateway4 || itf.gateway6 || "—"}</Td>
+                      <Td>{itf.dhcp4 ? "v4" : ""}{itf.dhcp6 ? " v6" : ""}{!itf.dhcp4 && !itf.dhcp6 ? "—" : ""}</Td>
+                      <Td className="tabular-nums">{itf.mtu || "—"}</Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+            </Card>
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={applyingNet}
+        title="应用 netplan"
+        description="netplan apply 会瞬断网络。配置坏了 = 主机失联直到控制台救援——确认配置没问题再按。"
+        confirmLabel="apply"
+        tone="danger"
+        busy={netApply.isPending}
+        onConfirm={() => void netApply.mutateAsync(true).then(() => { setApplyingNet(false); toast("netplan 已 apply"); }).catch((e) => { toast(errMessage(e), "error"); })}
+        onClose={() => setApplyingNet(false)}
+      />
 
       <ConfirmDialog
         open={cleaning}

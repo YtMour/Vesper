@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Network typed-op contracts (M2.3 host-tools, batch 9).
+//
+// Two ops, all privilege: root — /etc/netplan is root-readable and
+// netplan apply needs root.
+//
+//   net.read  — /etc/netplan/*.yaml files + a parsed interface summary
+//               (addresses, nameservers, gateways, dhcp, mtu, routes)
+//   net.apply — netplan apply; force required: a bad apply drops the
+//               remote network (the agent dials out, so a dropped
+//               network means a lost host until console access)
+//
+// Error codes: net_error, validation_failed, guard.
+// ---------------------------------------------------------------------------
+
+message NetplanFile {
+  string path = 1;
+  string content = 2;
+}
+
+message NetIfaceSummary {
+  string name = 1;
+  string section = 2;     // ethernets / wlans / bridges / ...
+  string match_mac = 3;
+  repeated string addresses = 4;
+  repeated string nameservers = 5;
+  string gateway4 = 6;
+  string gateway6 = 7;
+  bool dhcp4 = 8;
+  bool dhcp6 = 9;
+  string mtu = 10;        // protojson int64
+  repeated string routes = 11; // "to via scope" renderings
+}
+
+message NetReadRequest {}
+
+message NetReadResponse {
+  repeated NetplanFile files = 1;
+  repeated NetIfaceSummary interfaces = 2;
+}
+
+message NetApplyRequest {
+  bool force = 1;
+}
+
+message NetApplyResponse {
+  string output = 1;
+}

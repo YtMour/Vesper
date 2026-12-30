@@ -669,3 +669,24 @@ export interface SiteReadResult {
   file: string;
   content: string;
 }
+
+// ---- network (M2.3 batch 9) ---------------------------------------------------
+
+export interface NetIfaceSummary {
+  name: string;
+  section: string;
+  matchMac: string;
+  addresses: string[];
+  nameservers: string[];
+  gateway4: string;
+  gateway6: string;
+  dhcp4: boolean;
+  dhcp6: boolean;
+  mtu: string;
+  routes: string[];
+}
+
+export interface NetReadResult {
+  files: { path: string; content: string }[];
+  interfaces: NetIfaceSummary[];
+}

@@ -73,6 +73,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerSecurityOps(r)
 	registerNginxOps(r)
 	registerSiteOps(r)
+	registerNetworkOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -471,4 +472,21 @@ func registerSiteOps(r *opregistry.Registry) {
 	decl("site.update", "write", "site", &vespercv1.SiteUpdateRequest{}, &vespercv1.SiteUpdateResponse{})
 	decl("site.logs", "read", "", &vespercv1.SiteLogsRequest{}, &vespercv1.SiteLogsResponse{})
 	decl("site.read", "read", "", &vespercv1.SiteReadRequest{}, &vespercv1.SiteReadResponse{})
+}
+
+// registerNetworkOps mirrors the two M2.3 network ops into the agent op
+// registry. Privilege root. apply takes the "network" lock and requires
+// force; read is a lockless read.
+func registerNetworkOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("network op routed to rootd")
+			},
+		})
+	}
+	decl("net.read", "read", "", &vespercv1.NetReadRequest{}, &vespercv1.NetReadResponse{})
+	decl("net.apply", "write", "network", &vespercv1.NetApplyRequest{}, &vespercv1.NetApplyResponse{})
 }
