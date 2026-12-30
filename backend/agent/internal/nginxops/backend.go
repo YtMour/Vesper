@@ -1,0 +1,205 @@
+package nginxops
+
+// backend.go — the exec half: status probe, config-tree walk (nginx.conf
+// + conf.d/*.conf + sites-enabled/*), nginx -t and reload/restart. Rootd
+// runs it.
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Backend is the surface register_nginxops.go drives.
+type Backend interface {
+	Status() (StatusResult, error)
+	Vhosts() ([]Vhost, error)
+	Action(ctx context.Context, action string, force bool) (string, error)
+}
+
+// StatusResult is nginx.status's payload.
+type StatusResult struct {
+	Installed  bool
+	Running    bool
+	Version    string
+	ConfigPath string
+	Unit       string
+}
+
+// SysBackend is the production Backend.
+type SysBackend struct{}
+
+func NewSysBackend() *SysBackend { return &SysBackend{} }
+
+// ---- status ------------------------------------------------------------------
+
+func (b *SysBackend) Status() (StatusResult, error) {
+	var res StatusResult
+	_, err := exec.LookPath("nginx")
+	if err != nil {
+		return res, nil // honest absent
+	}
+	res.Installed = true
+	if out, err := exec.Command("nginx", "-v").CombinedOutput(); err == nil {
+		// "nginx version: nginx/1.24.0 (Ubuntu)" → last token pair
+		text := strings.TrimSpace(string(out))
+		if idx := strings.LastIndex(text, "nginx/"); idx >= 0 {
+			rest := text[idx+len("nginx/"):]
+			if sp := strings.IndexAny(rest, " )"); sp > 0 {
+				res.Version = rest[:sp]
+			} else {
+				res.Version = rest
+			}
+		}
+	}
+	// config path from nginx -t
+	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err == nil {
+		for _, line := range strings.Split(string(out), "\n") {
+			if _, rest, ok := strings.Cut(line, "configuration file "); ok {
+				res.ConfigPath = strings.TrimSpace(rest)
+			}
+		}
+	}
+	// running: port 80 or 443 answers
+	for _, port := range []int{80, 443} {
+		c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 600*time.Millisecond)
+		if err == nil {
+			_ = c.Close()
+			res.Running = true
+			break
+		}
+	}
+	res.Unit = nginxUnit()
+	return res, nil
+}
+
+func nginxUnit() string {
+	for _, u := range []string{"nginx"} {
+		out, err := exec.Command("systemctl", "cat", u).CombinedOutput()
+		if err == nil && len(out) > 0 {
+			return u
+		}
+	}
+	return "nginx"
+}
+
+// ---- vhosts ----------------------------------------------------------------------
+
+func (b *SysBackend) Vhosts() ([]Vhost, error) {
+	// config root: nginx -t's path, else /etc/nginx/nginx.conf
+	root := "/etc/nginx/nginx.conf"
+	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err == nil {
+		for _, line := range strings.Split(string(out), "\n") {
+			if _, rest, ok := strings.Cut(line, "configuration file "); ok {
+				p := strings.TrimSpace(rest)
+				if p != "" {
+					root = p
+				}
+			}
+		}
+	}
+	dir := filepath.Dir(root)
+	var files []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if seen[p] {
+			return
+		}
+		if _, err := os.Stat(p); err == nil {
+			seen[p] = true
+			files = append(files, p)
+		}
+	}
+	add(root)
+	// conf.d/*.conf and sites-enabled/* under the config dir
+	for _, glob := range []string{
+		filepath.Join(dir, "conf.d", "*.conf"),
+		filepath.Join(dir, "sites-enabled", "*"),
+		filepath.Join(dir, "sites-enabled"),
+	} {
+		m, _ := filepath.Glob(glob)
+		sort.Strings(m)
+		for _, f := range m {
+			add(f)
+		}
+	}
+	// includes declared inside the main file (absolute paths)
+	if raw, err := os.ReadFile(root); err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "include ") {
+				g := strings.TrimSpace(strings.TrimPrefix(line, "include "))
+				g = strings.Trim(g, ";")
+				m, _ := filepath.Glob(g)
+				sort.Strings(m)
+				for _, f := range m {
+					add(f)
+				}
+			}
+		}
+	}
+	var out []Vhost
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		out = append(out, ParseNginxVhosts(string(raw), f)...)
+	}
+	return out, nil
+}
+
+// ---- action -------------------------------------------------------------------------
+
+func (b *SysBackend) Action(ctx context.Context, action string, force bool) (string, error) {
+	if err := ValidAction(action); err != nil {
+		return "", &CodeError{Code: CodeNginx, Msg: err.Error()}
+	}
+	if action == "restart" && !force {
+		return "", &CodeError{Code: CodeGuard, Msg: "restart 会瞬断所有站点——带 force 确认"}
+	}
+	if action == "test" || action == "restart" {
+		out, err := exec.Command("nginx", "-t").CombinedOutput()
+		text := strings.TrimSpace(string(out))
+		if err != nil {
+			return "", &CodeError{Code: CodeNginx, Msg: "nginx -t 不通过：\n" + text}
+		}
+		if action == "test" {
+			return text, nil
+		}
+	}
+	unit := nginxUnit()
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "systemctl", action, unit)
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		return "", &CodeError{Code: CodeNginx, Msg: fmt.Sprintf("systemctl %s: %v %s", action, err, text)}
+	}
+	return text, nil
+}
+
+// ---- typed errors -----------------------------------------------------------------------
+
+const (
+	CodeNginx    = "nginx_error"
+	CodeValidation = "validation_failed"
+	CodeGuard    = "guard"
+)
+
+// CodeError is a typed nginxops error (rootd unwraps VesperErrorCode).
+type CodeError struct {
+	Code string
+	Msg  string
+}
+
+func (e *CodeError) Error() string           { return e.Msg }
+func (e *CodeError) Unwrap() error           { return nil }
+func (e *CodeError) VesperErrorCode() string { return e.Code }

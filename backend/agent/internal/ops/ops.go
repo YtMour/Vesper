@@ -71,6 +71,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerSysinfoOps(r)
 	registerDatabaseOps(r)
 	registerSecurityOps(r)
+	registerNginxOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -426,4 +427,22 @@ func registerSecurityOps(r *opregistry.Registry) {
 	decl("sshd.action", "write", "sshd", &vespercv1.SshdActionRequest{}, &vespercv1.SshdActionResponse{})
 	decl("fail2ban.status", "read", "", &vespercv1.Fail2BanStatusRequest{}, &vespercv1.Fail2BanStatusResponse{})
 	decl("fail2ban.action", "write", "fail2ban", &vespercv1.Fail2BanActionRequest{}, &vespercv1.Fail2BanActionResponse{})
+}
+
+// registerNginxOps mirrors the three M2.3 nginx ops into the agent op
+// registry. Privilege root. action takes the "nginx" lock; status/vhosts
+// are lockless reads.
+func registerNginxOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("nginx op routed to rootd")
+			},
+		})
+	}
+	decl("nginx.status", "read", "", &vespercv1.NginxStatusRequest{}, &vespercv1.NginxStatusResponse{})
+	decl("nginx.vhosts", "read", "", &vespercv1.NginxVhostsRequest{}, &vespercv1.NginxVhostsResponse{})
+	decl("nginx.action", "write", "nginx", &vespercv1.NginxActionRequest{}, &vespercv1.NginxActionResponse{})
 }

@@ -18,6 +18,7 @@ import {
   MonitorCog,
   Database,
   ShieldAlert,
+  Globe,
   X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAgents, useEventStream } from "../lib/hooks";
@@ -41,6 +42,7 @@ const NAV = [
   { to: "/system", label: "系统", perm: "system:read", icon: MonitorCog },
   { to: "/databases", label: "数据库", perm: "database:read", icon: Database },
   { to: "/security", label: "安全", perm: "security:read", icon: ShieldAlert },
+  { to: "/sites", label: "站点", perm: "site:read", icon: Globe },
   { to: "/tasks", label: "任务", perm: "tasks:read", icon: ListChecks },
   { to: "/audit", label: "审计日志", perm: "audit:read", icon: ScrollText },
   { to: "/settings", label: "设置", perm: "", icon: Settings },
@@ -61,6 +63,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/system/, "系统"],
   [/^\/databases/, "数据库"],
   [/^\/security/, "安全"],
+  [/^\/sites/, "站点"],
   [/^\/tasks\/[^/]+$/, "任务详情"],
   [/^\/tasks/, "任务"],
   [/^\/audit/, "审计日志"],

@@ -638,3 +638,21 @@ export interface Fail2banStatus {
   version: string;
   jails: F2BJail[];
 }
+
+// ---- nginx / sites (M2.3 batch 4) ----------------------------------------------
+
+export interface NginxStatus {
+  installed: boolean;
+  running: boolean;
+  version: string;
+  configPath: string;
+  unit: string;
+}
+
+export interface NginxVhost {
+  listen: string;
+  serverName: string;
+  root: string;
+  ssl: boolean;
+  file: string;
+}

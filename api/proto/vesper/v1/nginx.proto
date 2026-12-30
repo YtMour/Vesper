@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Nginx typed-op contracts (M2.3 host-tools, batch 4 — the site surface).
+//
+// Three ops, all privilege: root — nginx -t and the reload signal need
+// root, and sites-enabled spans the config tree.
+//
+//   nginx.status — installed / version / running / config path
+//   nginx.vhosts — server blocks parsed from nginx.conf + conf.d +
+//                  sites-enabled (listen, server_name, root, ssl)
+//   nginx.action — test (nginx -t) / reload / restart (force required)
+//
+// Error codes: nginx_error, validation_failed, guard.
+// ---------------------------------------------------------------------------
+
+// ---- nginx.status --------------------------------------------------------------
+
+message NginxStatusRequest {}
+
+message NginxStatusResponse {
+  bool installed = 1;
+  bool running = 2;
+  string version = 3;
+  string config_path = 4; // from nginx -t
+  string unit = 5;        // nginx / nginx.service resolved unit
+}
+
+// ---- nginx.vhosts ----------------------------------------------------------------
+
+message NginxVhost {
+  string listen = 1;      // first listen value, e.g. "80" or "443 ssl"
+  string server_name = 2; // space-joined
+  string root = 3;
+  bool ssl = 4;           // any ssl_certificate directive present
+  string file = 5;        // which file declared the block
+}
+
+message NginxVhostsRequest {}
+
+message NginxVhostsResponse {
+  repeated NginxVhost vhosts = 1;
+}
+
+// ---- nginx.action -------------------------------------------------------------------
+
+message NginxActionRequest {
+  string action = 1; // test / reload / restart
+  bool force = 2;    // restart requires force
+}
+
+message NginxActionResponse {
+  string action = 1;
+  string output = 2; // nginx -t output / systemctl output
+}

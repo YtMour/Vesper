@@ -19,6 +19,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/procops"
 	"github.com/vesper/vesper/backend/agent/internal/snapshotops"
 	"github.com/vesper/vesper/backend/agent/internal/dbops"
+	"github.com/vesper/vesper/backend/agent/internal/nginxops"
 	"github.com/vesper/vesper/backend/agent/internal/secops"
 	"github.com/vesper/vesper/backend/agent/internal/sysinfoops"
 )
@@ -173,6 +174,11 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	// Security op family (M2.3 batch 3): sshd_config parsing + validate/
 	// reload/restart and fail2ban jail status + ban/unban — all root.
 	if err := RegisterSecurityOps(reg, secops.NewSysBackend()); err != nil {
+		return err
+	}
+	// Nginx op family (M2.3 batch 4, the site surface): status + vhost
+	// parsing + test/reload/restart — all root.
+	if err := RegisterNginxOps(reg, nginxops.NewSysBackend()); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

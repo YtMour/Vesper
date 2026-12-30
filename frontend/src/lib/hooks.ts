@@ -51,6 +51,8 @@ import type {
   SshdConfig,
   SshdValidateResult,
   Fail2banStatus,
+  NginxStatus,
+  NginxVhost,
   UnitItem,
   FirewallRulesResult,
   FirewallStatus,
@@ -1319,6 +1321,67 @@ export function useSecPost(serverId: string | undefined) {
       if (serverId) {
         void qc.invalidateQueries({ queryKey: ["sshd-config", serverId] });
         void qc.invalidateQueries({ queryKey: ["fail2ban-status", serverId] });
+      }
+    },
+  });
+}
+
+// ---- nginx / sites (M2.3 batch 4) ---------------------------------------------
+
+export function useNginxStatus(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["nginx-status", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<NginxStatus>>(
+        `/api/v1/servers/${serverId}/nginx/status`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useNginxVhosts(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["nginx-vhosts", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ vhosts: NginxVhost[] }>>(
+        `/api/v1/servers/${serverId}/nginx/vhosts`,
+      );
+      return dockerResult(r).vhosts ?? [];
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useNginxPost(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { url: string; body?: unknown }): Promise<unknown> => {
+      if (!serverId) throw new Error("no server");
+      const r = await api.post<DockerOpResponse<unknown>>(`/api/v1/servers/${serverId}${p.url}`, p.body ?? {});
+      if (r.status === "succeeded" && r.result !== undefined) return r.result;
+      if (r.status !== "succeeded" && (r.error || r.error_code)) {
+        throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+      }
+      const taskId = r.task_id;
+      for (let i = 0; i < 240; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: unknown };
+          return res.result !== undefined ? res.result : t.result;
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      throw new ApiError(200, "任务未在 240s 内完成，可在任务中心查看", "");
+    },
+    onSuccess: () => {
+      if (serverId) {
+        void qc.invalidateQueries({ queryKey: ["nginx-status", serverId] });
+        void qc.invalidateQueries({ queryKey: ["nginx-vhosts", serverId] });
       }
     },
   });
