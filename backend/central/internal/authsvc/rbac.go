@@ -80,6 +80,10 @@ const (
 	// create/drop/dump.
 	PermDbRead  = "database:read"
 	PermDbAdmin = "database:admin"
+	// Security (M2.3 batch 3): read = sshd.config + fail2ban.status;
+	// admin = sshd validate/action + fail2ban ban/unban.
+	PermSecRead  = "security:read"
+	PermSecAdmin = "security:admin"
 )
 
 // BuiltinRole is one built-in role's permission set. The union rule: a user
@@ -113,6 +117,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSnapshotRead, PermSnapshotAdmin,
 			PermSystemRead, PermSystemAdmin,
 			PermDbRead, PermDbAdmin,
+			PermSecRead, PermSecAdmin,
 		},
 	},
 	{
@@ -132,6 +137,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSnapshotRead, PermSnapshotAdmin,
 			PermSystemRead, PermSystemAdmin,
 			PermDbRead, PermDbAdmin,
+			PermSecRead, PermSecAdmin,
 		},
 	},
 	{
@@ -149,6 +155,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermSnapshotRead, PermSnapshotAdmin,
 			PermSystemRead, PermSystemAdmin,
 			PermDbRead, PermDbAdmin,
+			PermSecRead, PermSecAdmin,
 		},
 	},
 	{
@@ -156,7 +163,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermAgentsRead, PermTasksRead,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
-			PermDockerRead, PermComposeRead, PermFirewallRead, PermCronRead, PermFileRead, PermProcRead, PermSnapshotRead, PermSystemRead, PermDbRead,
+			PermDockerRead, PermComposeRead, PermFirewallRead, PermCronRead, PermFileRead, PermProcRead, PermSnapshotRead, PermSystemRead, PermDbRead, PermSecRead,
 		},
 	},
 }

@@ -15,6 +15,7 @@ import { ProcessPage } from "./pages/ProcessPage";
 import { SnapshotsPage } from "./pages/SnapshotsPage";
 import { SystemPage } from "./pages/SystemPage";
 import { DatabasePage } from "./pages/DatabasePage";
+import { SecurityPage } from "./pages/SecurityPage";
 import { TaskDetailPage, TasksPage } from "./pages/TasksPage";
 import { AuditPage } from "./pages/AuditPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -74,6 +75,7 @@ export default function App() {
             <Route path="/snapshots" element={<SnapshotsPage />} />
             <Route path="/system" element={<SystemPage />} />
             <Route path="/databases" element={<DatabasePage />} />
+            <Route path="/security" element={<SecurityPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/tasks/:id" element={<TaskDetailPage />} />
             <Route path="/audit" element={<AuditPage />} />

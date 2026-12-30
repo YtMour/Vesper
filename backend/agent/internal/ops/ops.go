@@ -70,6 +70,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerSnapshotOps(r)
 	registerSysinfoOps(r)
 	registerDatabaseOps(r)
+	registerSecurityOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -405,4 +406,24 @@ func registerDatabaseOps(r *opregistry.Registry) {
 	decl("db.create", "write", "dbops", &vespercv1.DbCreateRequest{}, &vespercv1.DbCreateResponse{})
 	decl("db.drop", "write", "dbops", &vespercv1.DbDropRequest{}, &vespercv1.DbDropResponse{})
 	decl("db.dump", "write", "dbops", &vespercv1.DbDumpRequest{}, &vespercv1.DbDumpResponse{})
+}
+
+// registerSecurityOps mirrors the five M2.3 security ops into the agent op
+// registry. Privilege root. sshd.action and fail2ban.action take their
+// locks; sshd.config and fail2ban.status are lockless reads.
+func registerSecurityOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("security op routed to rootd")
+			},
+		})
+	}
+	decl("sshd.config", "read", "", &vespercv1.SshdConfigRequest{}, &vespercv1.SshdConfigResponse{})
+	decl("sshd.validate", "write", "sshd", &vespercv1.SshdValidateRequest{}, &vespercv1.SshdValidateResponse{})
+	decl("sshd.action", "write", "sshd", &vespercv1.SshdActionRequest{}, &vespercv1.SshdActionResponse{})
+	decl("fail2ban.status", "read", "", &vespercv1.Fail2BanStatusRequest{}, &vespercv1.Fail2BanStatusResponse{})
+	decl("fail2ban.action", "write", "fail2ban", &vespercv1.Fail2BanActionRequest{}, &vespercv1.Fail2BanActionResponse{})
 }

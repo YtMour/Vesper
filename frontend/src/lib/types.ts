@@ -603,3 +603,38 @@ export interface DbDumpResult {
   file: string;
   size: string;
 }
+
+// ---- security (M2.3 batch 3) ------------------------------------------------
+
+export interface SshdDirective {
+  key: string;
+  value: string;
+  file: string;
+}
+
+export interface SshdConfig {
+  directives: SshdDirective[];
+  effective: Record<string, string>;
+  configPath: string;
+}
+
+export interface SshdValidateResult {
+  ok: boolean;
+  output: string;
+}
+
+export interface F2BJail {
+  name: string;
+  currentlyFailed: string;
+  totalFailed: string;
+  currentlyBanned: string;
+  totalBanned: string;
+  bannedIps: string[];
+}
+
+export interface Fail2banStatus {
+  installed: boolean;
+  running: boolean;
+  version: string;
+  jails: F2BJail[];
+}

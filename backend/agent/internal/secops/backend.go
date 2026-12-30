@@ -1,0 +1,222 @@
+package secops
+
+// backend.go — the exec half: sshd_config + includes, sshd -t, reload/
+// restart, fail2ban-client status and ban/unban. Rootd runs it.
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Backend is the surface register_securityops.go drives.
+type Backend interface {
+	SshdConfig() (SshdConfigResult, error)
+	SshdValidate() (bool, string, error)
+	SshdAction(ctx context.Context, action string, force bool) (string, error)
+	F2BStatus() (F2BStatusResult, error)
+	F2BAction(ctx context.Context, jail, action, ip string) (string, error)
+}
+
+// SshdConfigResult is sshd.config's payload.
+type SshdConfigResult struct {
+	Directives []SshdDirective
+	Effective  map[string]string
+	Path       string
+}
+
+// F2BJail is one jail row.
+type F2BJail struct {
+	Name            string
+	CurrentlyFailed string
+	TotalFailed     string
+	CurrentlyBanned string
+	TotalBanned     string
+	BannedIPs       []string
+}
+
+// F2BStatusResult is fail2ban.status's payload.
+type F2BStatusResult struct {
+	Installed bool
+	Running   bool
+	Version   string
+	Jails     []F2BJail
+}
+
+// SysBackend is the production Backend.
+type SysBackend struct {
+	ConfigPath string // default /etc/ssh/sshd_config
+}
+
+func NewSysBackend() *SysBackend {
+	return &SysBackend{ConfigPath: "/etc/ssh/sshd_config"}
+}
+
+// ---- sshd -------------------------------------------------------------------
+
+func (b *SysBackend) SshdConfig() (SshdConfigResult, error) {
+	res := SshdConfigResult{Path: b.ConfigPath}
+	raw, err := os.ReadFile(b.ConfigPath)
+	if err != nil {
+		return res, &CodeError{Code: CodeSec, Msg: "读不到 " + b.ConfigPath}
+	}
+	res.Directives = append(res.Directives, ParseSSHDConfig(string(raw), b.ConfigPath)...)
+	// includes: /etc/ssh/sshd_config.d/*.conf (sorted), plus any Include
+	// glob found in the main file (absolute paths only).
+	globs := []string{filepath.Join(filepath.Dir(b.ConfigPath), "sshd_config.d", "*.conf")}
+	for _, d := range res.Directives {
+		if d.Key == "include" {
+			globs = append(globs, d.Value)
+		}
+	}
+	var files []string
+	seen := map[string]bool{b.ConfigPath: true}
+	for _, g := range globs {
+		m, err := filepath.Glob(g)
+		if err != nil {
+			continue
+		}
+		sort.Strings(m)
+		for _, f := range m {
+			if seen[f] {
+				continue
+			}
+			seen[f] = true
+			files = append(files, f)
+		}
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		res.Directives = append(res.Directives, ParseSSHDConfig(string(raw), f)...)
+	}
+	res.Effective = EffectiveSSHD(res.Directives)
+	return res, nil
+}
+
+func (b *SysBackend) SshdValidate() (bool, string, error) {
+	out, err := exec.Command("sshd", "-t").CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	return err == nil, text, nil
+}
+
+// sshdUnit tries "ssh" then "sshd" (Debian vs RHEL unit names).
+func sshdUnit() string {
+	for _, u := range []string{"ssh", "sshd"} {
+		out, err := exec.Command("systemctl", "cat", u).CombinedOutput()
+		if err == nil && len(out) > 0 {
+			return u
+		}
+	}
+	return "ssh"
+}
+
+func (b *SysBackend) SshdAction(ctx context.Context, action string, force bool) (string, error) {
+	if err := ValidSshdAction(action); err != nil {
+		return "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if action == "restart" && !force {
+		return "", &CodeError{Code: CodeGuard, Msg: "restart 会断开 SSH 会话——带 force 确认"}
+	}
+	unit := sshdUnit()
+	args := []string{action, unit}
+	if action == "restart" {
+		// validate first: a broken config + restart = locked out
+		if ok, out, _ := b.SshdValidate(); !ok {
+			return "", &CodeError{Code: CodeGuard, Msg: "sshd -t 不通过，先修配置：" + out}
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "systemctl", args...)
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		return "", &CodeError{Code: CodeSec, Msg: fmt.Sprintf("systemctl %s: %v %s", action, err, text)}
+	}
+	return text, nil
+}
+
+// ---- fail2ban -------------------------------------------------------------------
+
+func (b *SysBackend) F2BStatus() (F2BStatusResult, error) {
+	var res F2BStatusResult
+	_, err := exec.LookPath("fail2ban-client")
+	if err != nil {
+		return res, nil // not installed — honest absent row
+	}
+	res.Installed = true
+	if out, err := exec.Command("fail2ban-client", "--version").Output(); err == nil {
+		res.Version = strings.TrimSpace(string(out))
+	}
+	out, err := exec.Command("fail2ban-client", "status").CombinedOutput()
+	if err != nil {
+		return res, nil // installed but server not running
+	}
+	res.Running = true
+	for _, name := range ParseF2BJailList(string(out)) {
+		jail := F2BJail{Name: name}
+		jo, jerr := exec.Command("fail2ban-client", "status", name).CombinedOutput()
+		if jerr == nil {
+			st := ParseF2BJailStatus(string(jo))
+			jail.CurrentlyFailed = st.CurrentlyFailed
+			jail.TotalFailed = st.TotalFailed
+			jail.CurrentlyBanned = st.CurrentlyBanned
+			jail.TotalBanned = st.TotalBanned
+			jail.BannedIPs = st.BannedIPs
+		}
+		res.Jails = append(res.Jails, jail)
+	}
+	return res, nil
+}
+
+func (b *SysBackend) F2BAction(ctx context.Context, jail, action, ip string) (string, error) {
+	if err := ValidJailName(jail); err != nil {
+		return "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if err := ValidAction(action); err != nil {
+		return "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if net.ParseIP(ip) == nil {
+		return "", &CodeError{Code: CodeValidation, Msg: "IP 无效：" + ip}
+	}
+	sub := "unbanip"
+	if action == "ban" {
+		sub = "banip"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "fail2ban-client", "set", jail, sub, ip)
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		return "", &CodeError{Code: CodeSec, Msg: fmt.Sprintf("fail2ban-client: %v %s", err, text)}
+	}
+	return text, nil
+}
+
+// ---- typed errors -----------------------------------------------------------------
+
+const (
+	CodeSec        = "sec_error"
+	CodeValidation = "validation_failed"
+	CodeGuard      = "guard"
+)
+
+// CodeError is a typed secops error (rootd unwraps VesperErrorCode).
+type CodeError struct {
+	Code string
+	Msg  string
+}
+
+func (e *CodeError) Error() string           { return e.Msg }
+func (e *CodeError) Unwrap() error           { return nil }
+func (e *CodeError) VesperErrorCode() string { return e.Code }

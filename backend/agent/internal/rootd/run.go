@@ -19,6 +19,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/procops"
 	"github.com/vesper/vesper/backend/agent/internal/snapshotops"
 	"github.com/vesper/vesper/backend/agent/internal/dbops"
+	"github.com/vesper/vesper/backend/agent/internal/secops"
 	"github.com/vesper/vesper/backend/agent/internal/sysinfoops"
 )
 
@@ -167,6 +168,11 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	// create/drop/dump through the CLIs; dumps land beside the backups.
 	dumpDir := filepath.Join(filepath.Dir(cfg.AuditDir), "dumps")
 	if err := RegisterDatabaseOps(reg, dbops.NewDbBackend(dumpDir)); err != nil {
+		return err
+	}
+	// Security op family (M2.3 batch 3): sshd_config parsing + validate/
+	// reload/restart and fail2ban jail status + ban/unban — all root.
+	if err := RegisterSecurityOps(reg, secops.NewSysBackend()); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

@@ -697,6 +697,10 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 	// Same task-wrapper discipline. See databaseops.go.
 	registerDatabaseOpsRoutes(s, api)
 
+	// ---- Security REST (M2.3 batch 3) ------------------------------------------
+	// Same task-wrapper discipline. See securityops.go.
+	registerSecurityOpsRoutes(s, api)
+
 	// SSE event stream.
 	if bus != nil {
 		api.GET("/events", authsvc.Require(authsvc.PermEventsRead), func(c *gin.Context) {

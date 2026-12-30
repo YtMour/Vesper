@@ -1,0 +1,95 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Security typed-op contracts (M2.3 host-tools, batch 3).
+//
+// Five ops, all privilege: root — sshd_config is root-readable with the
+// effective config spanning sshd_config.d, and fail2ban-client speaks
+// root-only sockets.
+//
+//   sshd.config     — parsed sshd_config + includes (sshd_config.d/*.conf),
+//                     later files win, plus the effective map
+//   sshd.validate   — sshd -t
+//   sshd.action     — reload (free) / restart (force required: a failed
+//                     restart can drop the operator's SSH session)
+//   fail2ban.status — installed/running + per-jail counters and bans
+//   fail2ban.action — ban / unban one IP in one jail
+//
+// Error codes: sec_error, validation_failed, not_found, guard.
+// ---------------------------------------------------------------------------
+
+// ---- sshd.config --------------------------------------------------------------
+
+message SshdDirective {
+  string key = 1;
+  string value = 2;
+  string file = 3; // which config file declared it
+}
+
+message SshdConfigRequest {}
+
+message SshdConfigResponse {
+  repeated SshdDirective directives = 1; // in parse order
+  map<string, string> effective = 2;     // last-wins merge
+  string config_path = 3;
+}
+
+// ---- sshd.validate ---------------------------------------------------------------
+
+message SshdValidateRequest {}
+
+message SshdValidateResponse {
+  bool ok = 1;
+  string output = 2; // sshd -t stderr (empty when ok)
+}
+
+// ---- sshd.action ---------------------------------------------------------------------
+
+message SshdActionRequest {
+  string action = 1; // reload / restart
+  bool force = 2;    // restart requires force
+}
+
+message SshdActionResponse {
+  string action = 1;
+  string output = 2;
+}
+
+// ---- fail2ban.status -------------------------------------------------------------------
+
+message F2BJail {
+  string name = 1;
+  string currently_failed = 2;
+  string total_failed = 3;
+  string currently_banned = 4;
+  string total_banned = 5;
+  repeated string banned_ips = 6;
+}
+
+message Fail2banStatusRequest {}
+
+message Fail2banStatusResponse {
+  bool installed = 1;
+  bool running = 2;
+  string version = 3;
+  repeated F2BJail jails = 4;
+}
+
+// ---- fail2ban.action ---------------------------------------------------------------------
+
+message Fail2banActionRequest {
+  string jail = 1;
+  string action = 2; // ban / unban
+  string ip = 3;
+}
+
+message Fail2banActionResponse {
+  string jail = 1;
+  string action = 2;
+  string ip = 3;
+  string output = 4;
+}

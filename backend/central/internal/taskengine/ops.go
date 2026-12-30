@@ -430,6 +430,33 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.DbDumpRequest{},
 			ResultProto:  &vespercv1.DbDumpResponse{},
 		},
+		// M2.3 batch 3 — security family (sshd config/validate/action +
+		// fail2ban status/action).
+		"sshd.config": {
+			Name: "sshd.config", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SshdConfigRequest{},
+			ResultProto:  &vespercv1.SshdConfigResponse{},
+		},
+		"sshd.validate": {
+			Name: "sshd.validate", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SshdValidateRequest{},
+			ResultProto:  &vespercv1.SshdValidateResponse{},
+		},
+		"sshd.action": {
+			Name: "sshd.action", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SshdActionRequest{},
+			ResultProto:  &vespercv1.SshdActionResponse{},
+		},
+		"fail2ban.status": {
+			Name: "fail2ban.status", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.Fail2BanStatusRequest{},
+			ResultProto:  &vespercv1.Fail2BanStatusResponse{},
+		},
+		"fail2ban.action": {
+			Name: "fail2ban.action", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.Fail2BanActionRequest{},
+			ResultProto:  &vespercv1.Fail2BanActionResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).
