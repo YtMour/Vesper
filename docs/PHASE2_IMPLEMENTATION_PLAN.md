@@ -259,6 +259,18 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 **VPS E2E（2026-12-30，9 项）**：status（nginx/1.24.0 active）→ vhosts（default 站点解析）→ fixture vhost 写入（嵌套 location + 多 server_name）→ **FIXTURE FOUND**（解析器真机验证）→ nginx -t 真输出 → restart 无 force → guard → reload → stop → validation_failed。
 
+### M2.3 站点写面（2026-12-30 交付，batch 5）
+
+三个 op（全 privilege root）：site.create（渲染 vhost + sites-available 写文件 + sites-enabled 相对符号链接 + 文档根 + 默认 index.html + nginx -t + reload，失败回滚文件与链接）/ site.remove（unlink + delete + validate + reload，失败恢复）/ site.read（单文件内容）。
+
+校验：域名标签 [a-z0-9-] 至少一个点（无 scheme、无斜杠、无控制字符）、端口 1-65535、root 绝对路径。
+
+**ReadWritePaths 陷阱第五形态**：sites-available/sites-enabled 在 ProtectSystem=strict 下只读——rootd 加 systemd drop-in（/etc/systemd/system/vesper-rootd.service.d/override.conf）。第一版 drop-in 只加了两个 site 目录，E2E 立刻打出 `mkdir /var/www/e2e-site.local: read-only file system`——**文档根也要加**。最终 ReadWritePaths = /var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-available /etc/nginx/sites-enabled /var/www。
+
+链：site.proto → gen → siteops 引擎（ValidDomain/ValidPort/ValidRoot/RenderVhost）+ SiteBackend（symlink、validate+reload 复用 nginxops.TestConf、回滚）→ rootd RegisterSiteOps → agent opregistry（3 decls，"site" 锁）→ central taskengine + REST（/servers/:id/sites*）→ RBAC site:read/site:admin。前端「站点」页：新建对话框 + 每行 view/remove。
+
+**VPS E2E（2026-12-30，9 项）**：create e2e-site.local → vhosts 出现 → read 205B → **curl -H "Host: e2e-site.local" :80 → 200 + <h1>**（nginx 真在服务）→ 重复 create → guard「已存在」→ 斜杠域名 → validation_failed → remove → vhosts 消失 → 再 remove → not_found。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
