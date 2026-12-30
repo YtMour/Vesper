@@ -299,6 +299,18 @@ RenderVhostSSL 纯函数：两个 server 块——80 的 `return 301 https://$ho
 
 **VPS E2E（2026-12-30，8 项）**：fixture vhost（带 access_log）→ update 改 listen 8092 + add_header → vhosts 确认 → **http 8092 → 200 + X-E2E-Updated: yes**（配置真生效）→ logs 369B 有请求 → 花括号不配对 → validation_failed → 无 server 块 → validation_failed → 不存在域名 ×2 → not_found。
 
+### M2.3 网络（2026-12-30，batch 9）
+
+两个 op（全 privilege root，共享 system:read/system:admin）：net.read（/etc/netplan/*.yaml 原文 + 解析摘要）/ net.apply（netplan apply，**force 必须**——坏配置 = 主机失联直到控制台救援，agent 是外连的）。
+
+解析器是手写 YAML 子集（零依赖）：缩进映射、**父键同缩进的块序列**（cloud-init 的形状）、inline [a, b] 列表、map 列表项带续行。提取 match.macaddress、addresses、nameservers.addresses、gateway4/6、dhcp4/6、mtu、routes（渲染 "to via scope"）。单测盖 cloud-init 形状、DHCP 配置、inline 列表、空文件。
+
+**drop-in 第六形态**：netplan apply 在沙箱里写 /run/systemd/system（ovs-cleanup service）和 /run/udev/rules.d（90-netplan.rules）——ProtectSystem=strict 全冻。两层补：先 /run/systemd 还差 udev，最终 **/run 整个进 ReadWritePaths**。最终列表：/var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-available /etc/nginx/sites-enabled /var/www /run。
+
+链：network.proto → gen → netops 引擎（ParseNetplan + ynode 树）+ SysBackend → rootd RegisterNetworkOps → agent opregistry（2 decls，"network" 锁）→ central taskengine + REST（/servers/:id/net*）→ RBAC system:read/system:admin。前端：系统页「网络」tab——netplan 文件卡 + 接口摘要表 + apply（force 确认框写着「主机失联」警告）。
+
+**VPS E2E（2026-12-30，4 项）**：net.read（50-cloud-init.yaml，ens3 MAC match，地址/网关/DNS/routes 全对）→ apply 无 force → guard → apply force → **succeeded**（gateway4 deprecated 警告是 netplan 自己的）。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
