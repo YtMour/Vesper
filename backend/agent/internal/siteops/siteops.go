@@ -88,6 +88,10 @@ func RenderVhost(domain, root, port string) string {
     root %s;
     index index.html index.htm;
 
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
     location / {
         try_files $uri $uri/ =404;
     }
@@ -121,6 +125,10 @@ server {
 
     root %s;
     index index.html index.htm;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
 
     location / {
         try_files $uri $uri/ =404;
