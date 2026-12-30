@@ -97,6 +97,7 @@ func (b *SysBackend) mainConf() string {
 }
 
 var pidRe = regexp.MustCompile(`(?m)^(\s*)pid\s+[^\s;]+;`)
+var errLogRe = regexp.MustCompile(`(?m)^(\s*)error_log\s+[^;\s]+;`)
 
 // testConf writes a pid-rewritten copy of the main config into
 // /run/vesper and returns its path. Why the copy: under
@@ -116,6 +117,14 @@ func (b *SysBackend) testConf() (string, error) {
 		text = pidRe.ReplaceAllString(text, "${1}pid /run/vesper/nginx.pid;")
 	} else {
 		text = "pid /run/vesper/nginx.pid;\n" + text
+	}
+	// Log paths: every /var/log/nginx/ reference (error_log, access_log,
+	// any per-vhost log) moves into rootd's writable runtime dir — the
+	// sandbox makes /var/log read-only and nginx -t opens every log it
+	// declares.
+	text = strings.ReplaceAll(text, "/var/log/nginx/", "/run/vesper/")
+	if !errLogRe.MatchString(text) {
+		text = "error_log /run/vesper/nginx-error.log;\n" + text
 	}
 	dst := "/run/vesper/nginx-test.conf"
 	if err := os.WriteFile(dst, []byte(text), 0o644); err != nil {
