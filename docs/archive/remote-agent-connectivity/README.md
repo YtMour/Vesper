@@ -27,7 +27,7 @@ owner 决定：**基础功能优先，多服务器线封版归档**，等单机�
 | `424e758` | close-free 流生命周期（Send 永不关闭；VPS `golang:1.26 -race` 实证修复前 DATA RACE） |
 | `3e7c616` | 补交 main.go 的 `SetKickAgent` 接线（第二轮漏 staging，归档轮收掉） |
 
-**单机部署为什么不受影响**：`install-central.sh` 缺省无 `--grpc-public` flag = 回环 `127.0.0.1:8443`，ufw 8443 无规则，同机 agent 拨回环——M2.1.2-A 的所有改动对单机路径是纯 additive。VPS 147.125.241.159 当前就是冻结态：SAN 对账已把公网 IP 签进 leaf（无害，多一个 SAN 不扩大信任面），远程接入能力在、门开着但 ufw 没放行。
+**单机部署为什么不受影响**：`install-central.sh` 缺省无 `--grpc-public` flag = 回环 `127.0.0.1:8443`，ufw 8443 无规则，同机 agent 拨回环——M2.1.2-A 的所有改动对单机路径是纯 additive。VPS 203.0.113.10 当前就是冻结态：SAN 对账已把公网 IP 签进 leaf（无害，多一个 SAN 不扩大信任面），远程接入能力在、门开着但 ufw 没放行。
 
 ## 3. 归档文档清单（本目录，内容未改，仅 git mv）
 

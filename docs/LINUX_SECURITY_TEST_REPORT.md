@@ -1,6 +1,6 @@
 # Vesper — Linux 安全测试报告（Phase 1 验收 C1–C4）
 
-> 环境：Ubuntu 24.04.5（147.125.241.159，1C/1.9G），repo @ `1c731ea` → 增补 `726dd41`，执行 2026-12-22/23。
+> 环境：Ubuntu 24.04.5（203.0.113.10，1C/1.9G），repo @ `1c731ea` → 增补 `726dd41`，执行 2026-12-22/23。
 > 工具：`peerprobe`（SO_PEERCRED 验收 CLI）、`setpriv`/`runuser`（身份切换）、`stat`（实文件权限）、psql（证书状态）。
 > 原始证据：`.ops/evidence/phaseC.md`（241 行）+ `phaseB.md`。
 > 判定分级：**real-linux-verified**（VPS 实跑）/ **logically-simulated**（逻辑推演）/ **needs-second-server**（跨机项）。

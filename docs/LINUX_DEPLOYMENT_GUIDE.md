@@ -1,6 +1,6 @@
 # Vesper — Linux 单机部署指南（Phase 1）
 
-> 目标环境：Ubuntu 24.04.5 LTS（验收机 147.125.241.159，1C/1.9G，systemd 255，docker 29.1.3）。
+> 目标环境：Ubuntu 24.04.5 LTS（验收机 203.0.113.10，1C/1.9G，systemd 255，docker 29.1.3）。
 > 拓扑：**Central**（Docker Compose：central + postgres:16-alpine）+ **Agent**（低权限 systemd 服务）+ **rootd**（root Helper，UDS gRPC lane）。
 > 证据来源：Phase B 真实部署（`.ops/evidence/phaseB.md`）+ `deploy/` 资产。所有命令均在真实 Ubuntu 24.04 上执行过。
 
@@ -113,7 +113,7 @@ docker exec vesper-postgres-1 psql -U vesper -d vesper -c "\dt" | head
 # Central 侧先铸 enrollment token：
 #   POST /api/v1/enrollments {"server_hint":"web-01","max_uses":1}
 # 目标机（root）：
-./install-agent.sh --central 147.125.241.159:8443 --token <TOKEN> --name web-01
+./install-agent.sh --central 203.0.113.10:8443 --token <TOKEN> --name web-01
 ```
 
 安装器做的事（顺序）：
@@ -131,7 +131,7 @@ docker exec vesper-postgres-1 psql -U vesper -d vesper -c "\dt" | head
 
 ```bash
 VESPER_AGENT_DATA_DIR=/var/lib/vesper
-VESPER_AGENT_CENTRAL_ADDR=147.125.241.159:8443
+VESPER_AGENT_CENTRAL_ADDR=203.0.113.10:8443
 VESPER_AGENT_ROOTD_SOCK=/run/vesper/root.sock
 VESPER_AGENT_ROOTD_AUDIT_DIR=/var/lib/vesper/rootd/audit
 VESPER_AGENT_HEARTBEAT_INTERVAL=15s

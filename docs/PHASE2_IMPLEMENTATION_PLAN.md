@@ -16,7 +16,7 @@
 | 产品修复链 | b85b4dc（setgid）→ f0d6467 → cde3503 → 1c731ea → ae8a7f5 → 9291462 → f2ed8e9 → 726dd41（revoke REST+session_id）→ ef8bfb3（rootd quota）→ **e667423**（jsonb wrap，最后一个产品修复） |
 | ops 工具修复链 | 051bb52（audit dir）→ 5ef11ce（pct_cpu/pg_conns）→ 7e3b8c9 内 CSRF re-login patch |
 | CI | **runs 7→25**：窗口内 5 个 failure 全部闭环——4 个早期首跑失败（51134898402/51137055075/51137571761/51140183216，被 f0d6467/cde3503/1c731ea 链修复）+ 1 个 TempDir flake（51152157575，被 644a8c5 修复）；头部 644a8c5/4042c88 双绿 |
-| VPS 终态 binary | rootd `ef8bfb3` · agent `726dd41` · peerprobe `726dd41` · central image `e667423`（VPS 147.125.241.159 存活，状态保留） |
+| VPS 终态 binary | rootd `ef8bfb3` · agent `726dd41` · peerprobe `726dd41` · central image `e667423`（VPS 203.0.113.10 存活，状态保留） |
 
 ### 1.2 验收材料追溯清单（全部可从仓库历史 trace）
 

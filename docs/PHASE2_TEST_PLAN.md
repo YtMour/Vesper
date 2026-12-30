@@ -1,6 +1,6 @@
 # PHASE2_TEST_PLAN.md — Phase 2-D 集成验收计划（单台 Linux VPS）
 
-> Phase 2 规划轮交付物 ⑤。目标机：VPS 147.125.241.159（1C / 1.9G / Ubuntu 24.04.5，Phase 1 验收同机——**环境连续，binary 升级即 Phase 2 形态**）。
+> Phase 2 规划轮交付物 ⑤。目标机：VPS 203.0.113.10（1C / 1.9G / Ubuntu 24.04.5，Phase 1 验收同机——**环境连续，binary 升级即 Phase 2 形态**）。
 > 报告约定沿用 Phase 1：✅ real-linux-verified / 🔶 logically-simulated / 🔲 needs-second-server。
 > 覆盖：Central/PG、agent 低权限、rootd Helper、Docker Engine、Compose、Terminal PTY、RBAC/审计、断线/超时/重连/异常退出 + §8 同机 vs 跨主机能力边界。
 

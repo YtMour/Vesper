@@ -55,7 +55,7 @@ func TestEnsureServerLeafSANReconciliation(t *testing.T) {
 	}
 
 	// 3. Extended set (public IP + domain): reissue covering both.
-	pubIP := net.ParseIP("147.125.241.159")
+	pubIP := net.ParseIP("203.0.113.7")
 	leaf3, err := EnsureServerLeaf(dir, ca, append(append([]string{}, dns...), "agent.example.com"), append(append([]net.IP{}, ips...), pubIP))
 	if err != nil {
 		t.Fatalf("reissue: %v", err)
@@ -145,7 +145,7 @@ func TestEnsureServerLeafSANShrink(t *testing.T) {
 	}
 	dir := t.TempDir()
 	wideDNS := []string{"localhost", "agent.example.com"}
-	wideIPs := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1"), net.ParseIP("147.125.241.159")}
+	wideIPs := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1"), net.ParseIP("203.0.113.7")}
 
 	leaf, err := EnsureServerLeaf(dir, ca, wideDNS, wideIPs)
 	if err != nil {
@@ -167,7 +167,7 @@ func TestEnsureServerLeafSANShrink(t *testing.T) {
 	x509c, _ := x509.ParseCertificate(leaf2.Certificate[0])
 	hasPublic := false
 	for _, ip := range x509c.IPAddresses {
-		if ip.Equal(net.ParseIP("147.125.241.159")) {
+		if ip.Equal(net.ParseIP("203.0.113.7")) {
 			hasPublic = true
 		}
 	}
@@ -192,7 +192,7 @@ func TestEnsureServerLeafSANShrink(t *testing.T) {
 	}
 	x3, _ := x509.ParseCertificate(leaf3.Certificate[0])
 	for _, ip := range x3.IPAddresses {
-		if ip.Equal(net.ParseIP("147.125.241.159")) {
+		if ip.Equal(net.ParseIP("203.0.113.7")) {
 			t.Fatal("forced reissue kept the stale public SAN")
 		}
 	}

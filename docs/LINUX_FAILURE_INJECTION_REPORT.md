@@ -1,6 +1,6 @@
 # Vesper — Linux 故障注入报告（Phase 1 验收 E1–E4）
 
-> 环境：Ubuntu 24.04.5（147.125.241.159），执行 2026-12-22/23。
+> 环境：Ubuntu 24.04.5（203.0.113.10），执行 2026-12-22/23。
 > 工具：systemd（RestartSec=3）、`kill -9`、REST dispatch（`.ops/d_chain.py` 驱动）、peerprobe、journalctl、docker。
 > 原始证据：`.ops/evidence/{e1-restart,e2-crash,e3-*,e4-*,f1-reserve}.txt` + `phaseE.md`。
 > 判定分级：**real-linux-verified** / **logically-simulated** / **needs-second-server**。

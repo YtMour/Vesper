@@ -327,7 +327,7 @@ docker/docker SDK v28（Apache-2.0）· compose CLI v2（二进制）· creack/p
 
 ### 9.7 M2.1 VPS Real Environment Acceptance Report（2026-12-24）
 
-**环境**：Godlike.Host VPS `147.125.241.159`（Ubuntu 24.04.5 LTS，kernel 6.8.0-134，1 vCPU / 1919 MB / 29 GB 根分区）；Docker Engine 29.1.3 + Compose 2.40.3；PostgreSQL 16（apt 原生，127.0.0.1:5432）；ufw active（22 + 8080）。重置策略：**不清盘重装**——owner 允许 reset，实测旧 phase1 compose 栈 + 旧 rootd 残留可直接替换（两个 stale rootd 进程 59943/415263 持有旧 socket 导致首轮 PEERCRED 拒绝，kill 后恢复；证据 00-host-baseline/00-survey.txt）。
+**环境**：Godlike.Host VPS `203.0.113.10`（Ubuntu 24.04.5 LTS，kernel 6.8.0-134，1 vCPU / 1919 MB / 29 GB 根分区）；Docker Engine 29.1.3 + Compose 2.40.3；PostgreSQL 16（apt 原生，127.0.0.1:5432）；ufw active（22 + 8080）。重置策略：**不清盘重装**——owner 允许 reset，实测旧 phase1 compose 栈 + 旧 rootd 残留可直接替换（两个 stale rootd 进程 59943/415263 持有旧 socket 导致首轮 PEERCRED 拒绝，kill 后恢复；证据 00-host-baseline/00-survey.txt）。
 
 **部署拓扑**（单机 Central + Agent，独立进程/权限/链路）：
 
@@ -409,7 +409,7 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 **§五 rootd audit 容量核查**（结论：**无需改动**，§9.7 ③ 是误读）：AuditWriter 轮转阈值 **32 MB**（DefaultRotationBytes，flag `-rotation-bytes`）+ 跨天先到先转；VPS 实测 rootd-audit-1.jsonl 1.1 MB ≪ 32 MB——未轮转是**正常**。Emergency Audit Reserve：`.reserve/` 0700 root（setgid 清除，ADR §121）+ events.jsonl **ftruncate 封顶 1048576 = 1 MB 实测精确** + 仅关键事件（truncated/capacity_warning/recovered/reserve_exhausted）+ 每写 fsync。Admission quota 默认 512 MB（0 = default）。容量模型与 ADR-0011 一致：32MB 轮转 / 1MB 预留 / 512MB 准入 / 75-90-100% 分级。audit_state.json gen=1 seq=6107 连续。
 
-**§七 实机验收**（12 项 + 回归，证据 09-hardening/）：①Central 非 root 启动 ✓（ps vesper:vesper）②Central 重启 ✓ ③Agent 重启 ✓ ④rootd 重启 ✓ ⑤socket 权限重建 ✓（root:vesper-agent 660）⑥agent↔rootd 握手 ✓（canary.whoami peer_uid 997:988）⑦mTLS ✓（connected + control stream）⑧PG vesper 角色 ✓ ⑨installer 幂等 ✓（双跑）⑩timeout API ✓（400/400/201+deadline）⑪七 op 回归 ✓（全走 443 nginx：info 29.1.3 / list / inspect / stats / start / stop / restart 全 succeeded）⑫RBAC+audit+task 回归 ✓（viewer info 200 / start 403 docker:admin；67 条 docker audit；tasks 列表完整）。外部验证（Windows → VPS）：https://147.125.241.159/ 200、/healthz 200、:8080 被 ufw 拦（000）；SSE 经 443 代理捕获 `event: tasks` task.state 事件 ✓。
+**§七 实机验收**（12 项 + 回归，证据 09-hardening/）：①Central 非 root 启动 ✓（ps vesper:vesper）②Central 重启 ✓ ③Agent 重启 ✓ ④rootd 重启 ✓ ⑤socket 权限重建 ✓（root:vesper-agent 660）⑥agent↔rootd 握手 ✓（canary.whoami peer_uid 997:988）⑦mTLS ✓（connected + control stream）⑧PG vesper 角色 ✓ ⑨installer 幂等 ✓（双跑）⑩timeout API ✓（400/400/201+deadline）⑪七 op 回归 ✓（全走 443 nginx：info 29.1.3 / list / inspect / stats / start / stop / restart 全 succeeded）⑫RBAC+audit+task 回归 ✓（viewer info 200 / start 403 docker:admin；67 条 docker audit；tasks 列表完整）。外部验证（Windows → VPS）：https://203.0.113.10/ 200、/healthz 200、:8080 被 ufw 拦（000）；SSE 经 443 代理捕获 `event: tasks` task.state 事件 ✓。
 
 **本轮失败与修复**（如实）：①install-central.sh 首跑 `missing vesper-central`——Windows tar 丢执行位，chmod 0755 后通过（模板无变化，部署侧问题）②install-agent.sh 首跑 enrollment 标记用了不存在的 meta.json → 误判首次注册要求 token——改为 agent.pem+agent.key 双文件标记 ③Python 补丁把两个 installer 写成 CRLF（LF guard 自己会拦）+ brace group 缺 `;`（`{ ...; exit 1 }` → `{ ...; exit 1; }`）——tr -d \r + sed 修复，bash -n 双绿 ④SSE 验证第一次 POST stats 404（stats 是 GET 路由）——改 GET 后捕获成功。
 
@@ -442,7 +442,7 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 | F9 | Web TLS 与 Agent mTLS 已分离（不同 CA/目录/消费者） | 已满足 |
 | F10 | SAN URI `vesper://agent/<id>` 为身份权威，Hello.agent_id 仅交叉核对 | 已满足 |
 
-**推荐**：**方案 A 立即实施**（`VESPER_GRPC_ADDR=:8443` + SAN 含 147.125.241.159 + ufw allow 8443），**方案 C 为正式多服务器演进**（agent.example.com:8443，A→C 纯配置迁移零返工），**B 否决**（L4 透传无安全增量、central 回环收益 ⊂ ufw 规则收益、stream 块要换 vesper-web 主 nginx.conf、SAN 问题 B 也救不了）。
+**推荐**：**方案 A 立即实施**（`VESPER_GRPC_ADDR=:8443` + SAN 含 203.0.113.10 + ufw allow 8443），**方案 C 为正式多服务器演进**（agent.example.com:8443，A→C 纯配置迁移零返工），**B 否决**（L4 透传无安全增量、central 回环收益 ⊂ ufw 规则收益、stream 块要换 vesper-web 主 nginx.conf、SAN 问题 B 也救不了）。
 
 **证书生命周期三层**：L1 runbook（notAfter 监控 + <60 天人工重注册，立即）；L2 RenewCertificate RPC 提案（proto 变更 + agent 侧 renewAfter 自动续期 + 服务端主动 kick 存量流，**需批准**）；L3 CA 轮换（双 CA 重叠，远期）。
 
@@ -501,7 +501,7 @@ ufw: 22 + 443（8080/8443/8081/5432 全部回环或 ufw 拦截）
 
 **前端存量**：Login / Servers / ServerDetail / Tasks / Audit 五页 + 手写 `ui.tsx`（无设计系统分层、无共享表格、无统一数据层——各页散落 fetch）。
 
-**VPS 端口审计**（147.125.241.159，证据 `.ops/evidence/port-audit-2026-12-24.md`）：
+**VPS 端口审计**（203.0.113.10，证据 `.ops/evidence/port-audit-2026-12-24.md`）：
 
 | 端口 | 进程 | 绑定 | ufw | 结论 |
 |---|---|---|---|---|

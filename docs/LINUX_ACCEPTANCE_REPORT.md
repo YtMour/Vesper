@@ -1,7 +1,7 @@
 # Vesper — Linux 单机部署与安全验收报告（总）
 
 > **专项**：Phase 1 Linux 单机部署与安全验收（A 部署前检查 / B 真实部署 / C 权限安全 / D 任务审计 / E 故障恢复 / F 容量并发 / G 资源稳定）。
-> **环境**：Ubuntu 24.04.5 LTS，147.125.241.159（1 vCPU / 1.9G），systemd 255，docker 29.1.3，执行 2026-12-22/23。
+> **环境**：Ubuntu 24.04.5 LTS，203.0.113.10（1 vCPU / 1.9G），systemd 255，docker 29.1.3，执行 2026-12-22/23。
 > **仓库状态**：`main` @ 66652f9（CI 全绿），agent-1（部署/验收）+ lead（工程/报告）双线。
 > **子报告**：[部署指南](LINUX_DEPLOYMENT_GUIDE.md) · [安全测试](LINUX_SECURITY_TEST_REPORT.md) · [故障注入](LINUX_FAILURE_INJECTION_REPORT.md) · [路线图 §8](architecture/DEVELOPMENT_ROADMAP.md)
 > **证据**：`.ops/evidence/phase{B,C,D,E,F}.md` + 16 份 raw captures。
@@ -102,7 +102,7 @@ fresh Ubuntu 24.04 全链（phaseB.md 293 行证据）：
 
 ## 7. G — 资源稳定（**real-linux-verified**，phaseG.md）
 
-采样器 `.ops/g-phase.sh`（五状态 × RSS/CPU%/容器内存/DB conns/审计行数/延迟 min-avg-max）。VPS 147.125.241.159，19:41-19:45 UTC。终态二进制：agent 726dd41 · rootd ef8bfb3 · central image e667423。
+采样器 `.ops/g-phase.sh`（五状态 × RSS/CPU%/容器内存/DB conns/审计行数/延迟 min-avg-max）。VPS 203.0.113.10，19:41-19:45 UTC。终态二进制：agent 726dd41 · rootd ef8bfb3 · central image e667423。
 
 | 状态 | agent RSS KB | agent CPU% | rootd RSS KB | rootd CPU% | central mem | PG mem | pg_conns | audit lines | latency ms |
 |---|---|---|---|---|---|---|---|---|---|

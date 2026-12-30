@@ -5,7 +5,7 @@ import pkg from "./package.json";
 
 // Dev/preview proxy: the SPA talks to central over /api (same-origin in
 // production behind the nginx reverse proxy). Target: the acceptance VPS.
-const CENTRAL = process.env.VESPER_CENTRAL ?? "http://147.125.241.159:8080";
+const CENTRAL = process.env.VESPER_CENTRAL ?? "http://203.0.113.10:8080";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
