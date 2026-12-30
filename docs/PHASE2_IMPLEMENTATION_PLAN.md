@@ -247,6 +247,18 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 **VPS E2E（2026-12-30，8 项）**：sshd.config（10 条指令跨 3 文件，effective permitrootlogin=yes）→ validate ok → **restart 无 force → guard** → reload ok → fail2ban absent（未安装）→ **坏 IP → validation_failed** → **jail 注入 → validation_failed** → **sshd stop → validation_failed**。
 
+### M2.3 站点/nginx（2026-12-30 交付，batch 4）
+
+三个 op（全 privilege root）：nginx.status（installed/running/version/config path/unit）/ nginx.vhosts（server 块解析：listen、server_name、root、ssl、来源文件）/ nginx.action（nginx -t / reload / restart——restart 要 force 且先 validate）。
+
+解析器是块栈：`server` 块的父级是文件作用域或 http 才开 vhost（nginx.conf 里 server 在 http{} 内是 depth 2，sites-enabled 里是 depth 1，两种都接）；嵌套 location/if 只填指令不关块。配置树 = nginx.conf + conf.d/*.conf + sites-enabled/* + Include glob。
+
+**rootd 沙箱里的 nginx -t（这批的主坑，三层）**：ProtectSystem=strict 把 /run 和 /var/log 全冻了，nginx -t 是个要写文件的程序——① pid 文件 O_CREAT → EROFS；② `-g "pid ..."` 覆盖和 Ubuntu nginx.conf 自带的 `pid run/nginx.pid` 撞车（duplicate directive）；③ 配置里声明的 error_log / access_log 各自开 /var/log/nginx/*.log 又一层（`-e` 只管配置解析前的早期错误，管不住配置指令）。最终方案：**testConf() 把主配置拷到 /run/vesper/nginx-test.conf，pid 指令改写、所有 /var/log/nginx/ 路径换成 /run/vesper/**，`nginx -t -c` 指过去。沙箱复现 rc=0。
+
+链：nginx.proto → gen → nginxops 引擎（ParseNginxVhosts 块栈、tokenize、动作校验）+ SysBackend → rootd RegisterNginxOps → agent opregistry（3 decls，"nginx" 锁）→ central taskengine + REST（/servers/:id/nginx*）→ RBAC site:read/site:admin。前端「站点」页：状态卡 + vhost 表 + test/reload/restart。
+
+**VPS E2E（2026-12-30，9 项）**：status（nginx/1.24.0 active）→ vhosts（default 站点解析）→ fixture vhost 写入（嵌套 location + 多 server_name）→ **FIXTURE FOUND**（解析器真机验证）→ nginx -t 真输出 → restart 无 force → guard → reload → stop → validation_failed。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
