@@ -223,6 +223,20 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 **三个坑**：① protojson 第四次——float/int64 的 0 默认值省略，load1=0 时 JSON 里直接没有，前端 `?? 0` 兜底；② iproute2 新版 `ip -j -d addr show` 的键是 `operstate`（不是 `oper_state`），MAC 在顶层 `address` 字段配 `link_type` 判断，旧版 info/attributes 形状留作 fallback；③ df -kP 是 6 列不是 7 列（fs/blocks/used/avail/capacity/mount），第一版按 7 列写全偏了。
 
+### M2.3 数据库（2026-12-30 交付，batch 2）
+
+六个 op（全 privilege root）：db.list（引擎探测：CLI 在不在 / 端口通不通 / 版本）/ db.databases（库 + 大小）/ db.users / db.create / db.drop（系统库守卫）/ db.dump（pg_dump / mysqldump → rootd dump 目录）。
+
+认证链是这批的核心：rootd 是 root，postgres 的 peer auth 要 postgres 用户——psql 先直连（trust/scram 场景），失败落 `sudo -u postgres`（peer 场景），一条链盖住三种 pg_hba。mysql 走 socket auth（root 天然通），sudo 兜底。redis 无认证。
+
+守卫：库名校验（postgres 小写 [a-z0-9_-] ≤63，mysql [A-Za-z0-9_$-] ≤64）+ 系统库拒绝表（postgres/template0/template1；information_schema/mysql/performance_schema/sys）。redis 没有命名库——create/drop/dump 直接拒。
+
+链：database.proto → gen → dbops 引擎（NormalizeEngine/ValidDbName/IsSystemDb/版本解析/redis info+keyspace+ACL 解析）+ DbBackend → rootd RegisterDatabaseOps → agent opregistry（6 decls，写类 "dbops" 锁）→ central taskengine + REST（/servers/:id/databases*）→ RBAC database:read/database:admin。前端「数据库」页：引擎卡 + 库/用户表 + 建库/drop/dump 对话框。
+
+**VPS E2E（2026-12-30，10 项）**：db.list（postgres 16.16 运行中，mysql/redis 未安装）→ databases（postgres 7.7MB + vesper 129MB）→ users（postgres/vesper）→ create e2etmp → 列表出现 → dump（/var/lib/vesper/rootd/dumps/e2etmp-20261230-084913.sql，707B）→ drop → 消失 → **drop 系统库 postgres → guard**「系统库 postgres 不允许 drop」→ **坏引擎 mongodb → validation_failed**。
+
+**protojson 第五次**：bool false 省略——mysql/redis 的 installed/running=false 在 JSON 里直接消失。前端 `e.running ? … : e.installed ? … : "未安装"` 天然兜底（undefined falsy），脚本用 .get。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
