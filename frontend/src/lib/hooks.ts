@@ -32,6 +32,8 @@ import type {
   DockerNetwork,
   DockerNetworkInspect,
   DockerOpResponse,
+  FirewallRulesResult,
+  FirewallStatus,
   DockerStats,
   DockerVolume,
   Enrollment,
@@ -782,4 +784,41 @@ export function useComposeRegister(serverId: string | undefined) {
       void qc.invalidateQueries({ queryKey: ["compose", "projects", serverId] });
     },
   });
+}
+
+// ---- firewall (M2.3) ---------------------------------------------------------
+
+export function useFirewallStatus(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["firewall", "status", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<FirewallStatus>>(
+        `/api/v1/servers/${serverId}/firewall/status`,
+      );
+      return dockerResult(r);
+    },
+    refetchInterval: 30_000,
+    enabled: !!serverId,
+  });
+}
+
+export function useFirewallRules(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["firewall", "rules", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<FirewallRulesResult>>(
+        `/api/v1/servers/${serverId}/firewall/rules`,
+      );
+      const res = dockerResult(r);
+      return res;
+    },
+    refetchInterval: 30_000,
+    enabled: !!serverId,
+  });
+}
+
+/** 防火墙写侧 mutation（add/remove/apply/reset 共用；失效 firewall 查询树）。 */
+export function useFirewallPost(serverId: string | undefined) {
+  const post = useDockerPost(serverId, [["firewall", serverId ?? ""]]);
+  return post;
 }

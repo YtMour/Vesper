@@ -8,6 +8,7 @@ import { ServersPage } from "./pages/ServersPage";
 import { ServerDetailPage } from "./pages/ServerDetailPage";
 import { ContainerDetailPage, DockerPage } from "./pages/DockerPage";
 import { ComposePage } from "./pages/ComposePage";
+import { FirewallPage } from "./pages/FirewallPage";
 import { TaskDetailPage, TasksPage } from "./pages/TasksPage";
 import { AuditPage } from "./pages/AuditPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="/servers/:id/containers/:target" element={<ContainerDetailPage />} />
             <Route path="/docker" element={<DockerPage />} />
             <Route path="/compose" element={<ComposePage />} />
+            <Route path="/firewall" element={<FirewallPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/tasks/:id" element={<TaskDetailPage />} />
             <Route path="/audit" element={<AuditPage />} />

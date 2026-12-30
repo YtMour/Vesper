@@ -384,3 +384,31 @@ export interface ComposeWriteResponse {
   error?: string;
   error_code?: string;
 }
+
+// ---- firewall (M2.3) -------------------------------------------------------
+
+/** 防火墙规则（rootd 状态文件里的行）。 */
+export interface FirewallRule {
+  id: string; // protojson int64 → string
+  action: "allow" | "deny";
+  proto: string; // tcp | udp | both
+  port: string; // "" = all
+  source: string; // "" = any | ip | cidr
+  comment: string;
+}
+
+export interface FirewallStatus {
+  tableExists: boolean;
+  pendingChanges: boolean;
+  ruleCount: number;
+  sshPorts: number[];
+  panelPorts: number[];
+  ufwActive: boolean;
+  firewalldActive: boolean;
+  nextId: string;
+}
+
+export interface FirewallRulesResult {
+  rules: FirewallRule[];
+  pendingChanges: boolean;
+}
