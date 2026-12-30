@@ -196,6 +196,21 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 **systemctl JSON 两代格式**：255 吐顶层数组，老版本包 `{"units":[...]}`——解析双吃。
 
+### M2.3 快照备份（2026-12-30 交付，五块收官）
+
+判定：**骨架吸 mini-panel**（backup.go 的 stamp 目录 + MANIFEST last + 每文件 SHA-256 + HMAC-SHA256 签名 + 「没有 MANIFEST 就是未完成」），**远端上传和 recover/rollback 让给 1Panel 的归属判断**——那是 ADR-0015 storage provider 接口在 central 侧的业务，不是 rootd 的活，留 M2.4。
+
+四 op（全 privilege root）：snapshot.create（默认包含集 = agent 状态目录 /var/lib/vesper + /etc/vesper，去重、逐文件 sha256、上限）/ snapshot.list（stamp 枚举 + MAC 校验态）/ snapshot.delete（stamp 形状守卫 + 无 MANIFEST 拒绝删除）/ snapshot.manifest（读单个）。
+
+签名故事：MANIFEST 最后一行 `mac=<hex>`，HMAC-SHA256 key 是备份根的 snapshot.key（32 字节 0600，首次使用生成）。从远端存储回来的快照只有 MAC 对得上才可信——能写存储的人递不来自己的快照。
+
+链：snapshot.proto → gen → snapshotops 引擎（stamp 形状、manifest render/parse、MAC verify、stamp-dir 守卫）+ FileBackend（tar/gzip walk、key 文件）→ rootd register_snapshotops.go + -snapshot-dir flag → agent opregistry（snapshot 锁）→ central taskengine + REST → RBAC snapshot:read/snapshot:admin。前端「快照」页：列表（签名/未完成徽章）+ 创建对话框 + MANIFEST 查看器 + 删除守卫。
+
+**VPS E2E（2026-12-30，6 项）**：create（26 文件 1.5MB，dirs=/var/lib/vesper,/etc/vesper）→ manifest（23 行，mac 尾行）→ 主机路径 /var/lib/vesper/rootd/backups + tarball 含 agent.db 不含 backups 根 → **第二快照 0 条备份路径**（递归包含修复验证）→ **tamper mac → macValid false**（protojson 省略 false 默认值，JSON 里是 OMITTED——前端 .get 兼容）→ delete 双份 → 备份根只剩 snapshot.key。
+
+**递归包含坑（记录）**：默认包含集最初算的是 Dir(AuditDir)——rootd 自己的目录，而备份根就在它**里面**（rootd/backups），第二快照会把第一快照的 tarball 打进去。修复：walk 无条件跳过快照根子树 + 默认集改成 agent 状态目录（AuditDir 的祖父）。
+
+**protojson 坑（第三次）**：bool false / int64 0 默认值省略——list 的 macValid=false 直接消失。前端和脚本都得用 .get 带默认。
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
