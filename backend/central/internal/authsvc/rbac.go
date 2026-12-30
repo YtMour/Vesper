@@ -61,8 +61,8 @@ const (
 	PermCronRead  = "cronjob:read"
 	PermCronAdmin = "cronjob:admin"
 	// File manager (M2.3): read = list/stat/read; admin = write/mkdir/
-	// remove/move/chmod. Viewer keeps read-only browsing (same stance as
-	// 1Panel: a root file manager is visible to every operator).
+	// remove/move/chmod. Viewer keeps read-only browsing: a root file
+	// manager is visible to every operator.
 	PermFileRead  = "file:read"
 	PermFileAdmin = "file:admin"
 	// Process & units (M2.3): read = list/ports/info; admin = kill and

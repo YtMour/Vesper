@@ -136,7 +136,7 @@ roadmap §9 完结段 + markers 更新（#8 闭合、新 marker 入账：down or
 
 ### M2.3 防火墙（2026-12-30 交付）
 
-设计取**声明式 nftables 单表**路线（参考项目的 mini-panel 学派，非 ufw/firewalld 后端切换派）：Vesper 拥有自己的表 `inet vesper_fw`，规则存 rootd 状态文件（`/var/lib/vesper/rootd/firewall/state.json`），apply 时整表渲染 + 一次 `nft -f`（delete + recreate 同文件，无半应用态）。链 policy drop；回环 / established / ICMP / DHCP 客户端恒放行；SSH（sshd_config 探测）与面板端口（30081/30080/38443，`VESPER_FW_PANEL_PORTS` 可覆盖）**锁开**——不是规则，删不掉。
+设计取**声明式 nftables 单表**路线（非 ufw/firewalld 后端切换派）：Vesper 拥有自己的表 `inet vesper_fw`，规则存 rootd 状态文件（`/var/lib/vesper/rootd/firewall/state.json`），apply 时整表渲染 + 一次 `nft -f`（delete + recreate 同文件，无半应用态）。链 policy drop；回环 / established / ICMP / DHCP 客户端恒放行；SSH（sshd_config 探测）与面板端口（30081/30080/38443，`VESPER_FW_PANEL_PORTS` 可覆盖）**锁开**——不是规则，删不掉。
 
 六 op（全 privilege root，rootd 侧二次校验）：
 
@@ -160,7 +160,7 @@ VPS E2E（2026-12-30）：add 443 → lockout 探针拒绝（deny tcp 22 无来�
 
 ### M2.3 计划任务（2026-12-30 交付）
 
-判定：**1Panel 吸模型面**（持久 job + 启停 + 立即运行 + 日志记录），**mini-panel 吸执行机制**（/etc/cron.d 声明式渲染 + 纯函数校验器 + % 转义）。1Panel 的 model 是 38 字段大杂烩（备份/URL/脚本库/告警全塞一张表）——只吸 {id, name, spec, command, enabled} 骨架；执行记录不建表，cron 行尾 `>> /var/log/vesper/cron/<id>.log 2>&1` 重定向，日志文件即记录。
+模型面取**持久 job + 启停 + 立即运行 + 日志记录**五件套——job 模型只保留 {id, name, spec, command, enabled} 骨架，备份/URL/脚本库/告警那些字段一个不进；执行机制取 **/etc/cron.d 声明式渲染 + 纯函数校验器 + % 转义**。执行记录不建表，cron 行尾 `>> /var/log/vesper/cron/<id>.log 2>&1` 重定向，日志文件即记录。
 
 七 op（全 privilege root）：cronjob.list（含 file_synced）/ create / update / toggle / remove / **run**（sh -c 立即试跑，300s 上限，输出 64KB 截断）/ logs（1MB 读窗 + tail N）。状态 `/var/lib/vesper/rootd/cronjobs/state.json`；每次变更整表重渲染 `/etc/cron.d/vesper`（tmp+rename），调度器就是系统 cron——面板重启不丢任务，Vesper 不养调度循环。校验：五字段 + 宏 + 逗号列表/范围/步长（ValidSchedule）、单行 ≤1000（ValidCommand）、% → \%（Escape）。RBAC：cron:read（list/logs）/ cronjob:admin（其余五 op）。前端「计划任务」页：任务表（启停 toggle/试跑/编辑/删除）+ 新建/编辑对话框 + 日志对话框。
 
@@ -174,11 +174,11 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 ### M2.3 文件管理（2026-12-30 交付）
 
-判定：**机制吸 1Panel**（root 全机文件管理器，2023 行 service 的面），**路径纪律吸 mini-panel**（fm.go 的 Abs 学派——web 来的路径含 `..`、反斜杠、控制字符**直接拒**，不是悄悄 Clean；MaxEntries 5000；目录在前）。safedir 的 openat 不跟随链那套留给站点场景，Vesper 是全机 root 面板，纪律做在请求形状上。
+机制是 **root 全机文件管理器**，纪律做在请求形状上：web 来的路径含 `..`、反斜杠、控制字符**直接拒**，不是悄悄 Clean；MaxEntries 5000；目录在前。站点场景那套 openat 不跟随链的约束留给未来的站点管理，全机 root 面板用不上。
 
 八 op（全 privilege root）：file.list（目录在前、5000 截断）/ file.stat / **file.read**（≤64KB 文本，前 512 字节 NUL 探测拒二进制）/ **file.write**（≤1MB，父目录必须存在）/ file.mkdir（MkdirAll 语义）/ **file.remove**（文件或**空目录**——递归 rm 留 M2.4 配自己的守卫故事）/ **file.move**（rename，EXDEV 退化 copy+remove，跨设备目录留 M2.4）/ file.chmod（八进制 0-07777）。无状态文件——文件系统即状态，纪律只在路径和上限。
 
-链：fileops.proto → gen → fileops 引擎（ValidatePath/ValidName/ParseMode/ModeString 纯函数）+ OSBackend → rootd register_fileops.go（每 handler 先过 ValidatePath）→ agent opregistry（8 decls，写类锁 "fileops"）→ central taskengine + REST（GET list/stat/content，POST write/mkdir/remove/move/chmod）→ RBAC file:read/file:admin（viewer 可浏览+读，与 1Panel 同姿态）。前端「文件」页：面包屑 + 目录在前表格 + 查看/编辑对话框 + 新建/重命名/权限对话框 + 空目录删除守卫。
+链：fileops.proto → gen → fileops 引擎（ValidatePath/ValidName/ParseMode/ModeString 纯函数）+ OSBackend → rootd register_fileops.go（每 handler 先过 ValidatePath）→ agent opregistry（8 decls，写类锁 "fileops"）→ central taskengine + REST（GET list/stat/content，POST write/mkdir/remove/move/chmod）→ RBAC file:read/file:admin（viewer 可浏览+读）。前端「文件」页：面包屑 + 目录在前表格 + 查看/编辑对话框 + 新建/重命名/权限对话框 + 空目录删除守卫。
 
 **VPS E2E（2026-12-30，12 项）**：list /var/lib/vesper（rootd 目录在最前）→ mkdir → write 20 字节 → read 回读 UTF-8 原样 → **`..` 逃逸拒绝**（`/tmp/vesper-e2e/../..` → validation_failed「含 .. 段」）→ move → chmod 600（384）→ 删文件+删空目录 → 主机核对消失 → **非空目录守卫**（is_dir「先清空」）→ **二进制拒绝**（/usr/bin/ls → binary_file）。
 
@@ -186,7 +186,7 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 ### M2.3 进程与单元（2026-12-30 交付）
 
-判定：**动作面吸 1Panel**（process.list/ports/info/kill——/proc 走、ss 监听端口、PID 详情、信号杀），**动作集和锁出哲学吸 mini-panel**（start/stop/restart/reload 单元 + 「面板自己/SSH/防火墙不进清单，停了就锁死自己」的规则——翻译成 Vesper 的 force 语义：vesper-rootd/agent/central、sshd、PID 1 拒绝 kill 和 unit stop/disable，除非带 force）。
+动作面：process.list/ports/info/kill（/proc 走、ss 监听端口、PID 详情、信号杀）+ 单元 start/stop/restart/reload。锁出规则：「面板自己/SSH/防火墙停了就锁死自己」——vesper-rootd/agent/central、sshd、PID 1 拒绝 kill 和 unit stop/disable，除非带 force。
 
 六 op（全 privilege root）：process.list（/proc 走，200/1000 cap）/ process.ports（ss -tlnup，State 列容错）/ process.info（PID 详情）/ process.kill（TERM 默认，信号白名单）/ unit.list（systemctl JSON）/ unit.action（六动作 + 锁出守卫）。
 
@@ -198,7 +198,7 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 ### M2.3 快照备份（2026-12-30 交付，五块收官）
 
-判定：**骨架吸 mini-panel**（backup.go 的 stamp 目录 + MANIFEST last + 每文件 SHA-256 + HMAC-SHA256 签名 + 「没有 MANIFEST 就是未完成」），**远端上传和 recover/rollback 让给 1Panel 的归属判断**——那是 ADR-0015 storage provider 接口在 central 侧的业务，不是 rootd 的活，留 M2.4。
+骨架：**stamp 目录 + MANIFEST last + 每文件 SHA-256 + HMAC-SHA256 签名 + 「没有 MANIFEST 就是未完成」**。远端上传和 recover/rollback 不在 rootd——那是 ADR-0015 storage provider 接口在 central 侧的业务，留 M2.4。
 
 四 op（全 privilege root）：snapshot.create（默认包含集 = agent 状态目录 /var/lib/vesper + /etc/vesper，去重、逐文件 sha256、上限）/ snapshot.list（stamp 枚举 + MAC 校验态）/ snapshot.delete（stamp 形状守卫 + 无 MANIFEST 拒绝删除）/ snapshot.manifest（读单个）。
 

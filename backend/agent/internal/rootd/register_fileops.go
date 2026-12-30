@@ -3,9 +3,8 @@ package rootd
 // register_fileops.go — the M2.3 file manager op family. Eight typed ops
 // (list/stat/read/write/mkdir/remove/move/chmod), all privilege: root: the
 // panel manages the whole filesystem. Every handler runs the web-supplied
-// path through fileops.ValidatePath FIRST — the mini-panel discipline: ".."
-// elements, backslashes and control characters fail loudly instead of being
-// cleaned away.
+// path through fileops.ValidatePath FIRST: ".." elements, backslashes and
+// control characters fail loudly instead of being cleaned away.
 
 import (
 	"context"

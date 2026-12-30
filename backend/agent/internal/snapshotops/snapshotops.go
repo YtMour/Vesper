@@ -3,8 +3,8 @@
 // a directory without a manifest is an unfinished snapshot, never a
 // candidate for delete or (future) restore.
 //
-// The skeleton is the mini-panel school. The manifest carries a SHA-256 per
-// file and ends with an HMAC-SHA256 line keyed by a snapshot key file: a
+// The manifest carries a SHA-256 per file and ends with an HMAC-SHA256
+// line keyed by a snapshot key file: a
 // snapshot coming back from off-site storage is only trusted when the MAC
 // is right, so whoever can write to the storage cannot hand the server a
 // snapshot of their own. Remote upload and recover/rollback are M2.4+ (the

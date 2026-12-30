@@ -17,9 +17,9 @@ import {
   Spinner,
 } from "../components/ui";
 
-// 进程 & 单元（M2.3）：动作面是 1Panel 的（list/ports/info/kill），动作集和
-// 锁出守卫是 mini-panel 的——vesper-rootd/agent/central、sshd、PID 1 拒绝
-// kill 和 unit stop/disable，除非带 force。
+// 进程 & 单元（M2.3）：list/ports/info/kill + 单元六动作。锁出守卫——
+// vesper-rootd/agent/central、sshd、PID 1 拒绝 kill 和 unit stop/disable，
+// 除非带 force。
 
 function fmtMem(bytes: string): string {
   const n = Number(bytes);

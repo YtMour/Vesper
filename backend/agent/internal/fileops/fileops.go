@@ -1,9 +1,8 @@
 // Package fileops is the M2.3 file manager engine. The panel manages the
-// whole filesystem as root — the 1Panel mechanism — but a web-supplied path
-// is refused loudly, never silently tidied: ".." elements, backslashes and
-// control characters fail validation instead of being cleaned away (the
-// mini-panel school). A request that tries to escape a directory fails; it
-// does not sneak.
+// whole filesystem as root, but a web-supplied path is refused loudly,
+// never silently tidied: ".." elements, backslashes and control characters
+// fail validation instead of being cleaned away. A request that tries to
+// escape a directory fails; it does not sneak.
 //
 // Pure parts (unit-tested): ValidatePath, ValidName, ParseMode, Entry mapping
 // helpers. The side-effecting half lives in backend.go.
@@ -23,7 +22,7 @@ import (
 const (
 	// MaxPath is the path length cap (linux PATH_MAX is 4096; we take it).
 	MaxPath = 4096
-	// MaxEntries caps one directory listing (mini-panel's number).
+	// MaxEntries caps one directory listing.
 	MaxEntries = 5000
 	// MaxReadBytes is the text read cap (the response goes through protojson).
 	MaxReadBytes = 64 * 1024

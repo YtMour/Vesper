@@ -10,9 +10,8 @@ option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
 // Six ops, all privilege: root — /proc of every process and the systemd
 // system bus need it.
 //
-// The action surface is the 1Panel school (process list, listening ports,
-// per-PID detail, kill). The action set and the lockout philosophy are the
-// mini-panel school: start/stop/restart/reload per unit, and the rule that
+// The action surface: process list, listening ports, per-PID detail, kill.
+// The action set: start/stop/restart/reload per unit, and the rule that
 // "stopping the panel itself, SSH or the firewall locks the operator out"
 // becomes Vesper's guard — vesper-rootd / vesper-agent / vesper-central /
 // sshd / PID 1 refuse kill and unit stop/disable unless force is set.

@@ -8,8 +8,8 @@ option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
 // Firewall typed-op contracts (M2.3, 双 vendor 精华吸纳轮).
 //
 // Six ops, all privilege: root — nft(8) is root-only and the rule state lives
-// under rootd's own directory. The design is declarative (the mini-panel
-// school): Vesper keeps its rules in a JSON state file and renders ONE nft
+// under rootd's own directory. The design is declarative: Vesper keeps its
+// rules in a JSON state file and renders ONE nft
 // table ("inet vesper_fw") that is deleted and recreated in a single
 // `nft -f` load, so there is no moment where the machine holds half of the
 // rules. The chain policy is drop; loopback, established flows, ICMP and the

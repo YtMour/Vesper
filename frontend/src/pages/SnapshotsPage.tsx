@@ -17,9 +17,9 @@ import {
   Spinner,
 } from "../components/ui";
 
-// 快照（M2.3）：stamp 目录 + MANIFEST last + HMAC 签名。骨架是 mini-panel
-// 学派的；远端上传和 recover 留 M2.4（ADR-0015 storage provider 侧）。
-// 没有 MANIFEST 的目录 = 未完成快照，删除会被拒绝。
+// 快照（M2.3）：stamp 目录 + MANIFEST last + HMAC 签名。远端上传和
+// recover 留 M2.4（ADR-0015 storage provider 侧）。没有 MANIFEST 的目录
+// = 未完成快照，删除会被拒绝。
 
 function fmtSize(size: string): string {
   const n = Number(size);

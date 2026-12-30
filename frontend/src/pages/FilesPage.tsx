@@ -30,9 +30,9 @@ import {
   Spinner,
 } from "../components/ui";
 
-// 文件管理（M2.3）：全机 root 级。路径纪律是 mini-panel 学派的——".."、
-// 反斜杠、控制字符直接拒，不悄悄 Clean。删除只删文件或空目录（递归留
-// M2.4）；读取 ≤64KB 文本，二进制拒绝；写入 ≤1MB。
+// 文件管理（M2.3）：全机 root 级。路径纪律——".."、反斜杠、控制字符
+// 直接拒，不悄悄 Clean。删除只删文件或空目录（递归留 M2.4）；读取
+// ≤64KB 文本，二进制拒绝；写入 ≤1MB。
 
 function fmtSize(size: string): string {
   const n = Number(size);

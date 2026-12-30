@@ -5,7 +5,7 @@ package rootd
 //
 // Guards live in procops (Protected / UnitProtected): vesper-rootd,
 // vesper-agent, vesper-central, sshd and PID 1 refuse kill and unit
-// stop/disable unless force is set — the mini-panel lockout philosophy.
+// stop/disable unless force is set.
 
 import (
 	"context"

@@ -2,9 +2,9 @@
 // process side, ss for listening ports, systemctl JSON for units. Root-only
 // (every process's /proc and the system bus).
 //
-// The lockout guards carry the mini-panel philosophy: "stopping the panel
-// itself, SSH or the firewall locks the operator out" becomes a refused
-// action unless force is set. Protected names: vesper-rootd, vesper-agent,
+// The lockout guards carry one rule: "stopping the panel itself, SSH or
+// the firewall locks the operator out" becomes a refused action unless
+// force is set. Protected names: vesper-rootd, vesper-agent,
 // vesper-central, sshd, PID 1.
 //
 // Pure parts (unit-tested): ParseStat (the /proc/pid/stat field walk — the

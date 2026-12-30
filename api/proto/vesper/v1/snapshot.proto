@@ -10,7 +10,7 @@ option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
 // Four ops, all privilege: root (the agent state directory holds agent.db,
 // the mTLS material and the rootd state — only root reads them cleanly).
 //
-// Skeleton from the mini-panel school: a snapshot is a stamp directory
+// A snapshot is a stamp directory
 // under the backup root holding files.tar.gz and a MANIFEST written LAST
 // (a directory without a manifest is an unfinished snapshot, never a
 // candidate for deletion or restore). The manifest carries a SHA-256 per
@@ -19,9 +19,9 @@ option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
 // MAC is right, so whoever can write to the storage cannot hand the server
 // a snapshot of their own.
 //
-// The 1Panel school's remote upload (storage providers) and the recover/
-// rollback flow are M2.4+: they belong to ADR-0015's storage-provider
-// interface on the central side, not to rootd.
+// Remote upload (storage providers) and the recover/rollback flow are
+// M2.4+: they belong to ADR-0015's storage-provider interface on the
+// central side, not to rootd.
 //
 //   snapshot.create  — tar the include set into a stamp dir + manifest
 //   snapshot.list    — stamp dirs with manifest info (mac validity)

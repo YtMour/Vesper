@@ -3,7 +3,7 @@
 // in one write. The scheduler is the system cron — Vesper owns no scheduler
 // loop, so jobs survive agent and panel restarts by definition.
 //
-// Two disciplines the mini-panel school taught:
+// Two disciplines the renderer keeps:
 //   - the whole file is rewritten on every change (delete-safe, no half
 //     state), and
 //   - every % in a command becomes \% — cron turns a bare % into a newline

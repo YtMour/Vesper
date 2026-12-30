@@ -8,9 +8,9 @@ option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
 // File manager typed-op contracts (M2.3, 双 vendor 精华吸纳轮).
 //
 // Seven ops, all privilege: root — the panel manages the whole filesystem,
-// which is what a root ops panel means. The mechanism is 1Panel's (full-host
-// root file manager); the path discipline is the mini-panel school's: a
-// web-supplied path is refused loudly, never silently tidied — ".." elements,
+// which is what a root ops panel means. The mechanism is a full-host root
+// file manager; the path discipline: a web-supplied path is refused loudly,
+// never silently tidied — ".." elements,
 // backslashes and control characters fail validation instead of being
 // cleaned away, so a request that tries to escape fails instead of sneaking.
 //
