@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/vesper/vesper/backend/agent/internal/nginxops"
@@ -21,6 +22,8 @@ type Backend interface {
 	Create(ctx context.Context, domain, root, port string) (SiteInfo, error)
 	Remove(ctx context.Context, domain string) (SiteInfo, error)
 	Read(ctx context.Context, domain string) (string, error)
+	SSL(ctx context.Context, domain, certFile, keyFile string) (SiteInfo, error)
+	SSLOff(ctx context.Context, domain string) (SiteInfo, error)
 }
 
 // SiteInfo is create/remove's payload.
@@ -133,6 +136,74 @@ func (b *SiteBackend) Read(ctx context.Context, domain string) (string, error) {
 		return "", &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
 	}
 	return string(raw), nil
+}
+
+// ---- ssl -----------------------------------------------------------------------------
+
+var rootRe = regexp.MustCompile(`(?m)^\s*root\s+([^;\s]+);`)
+
+// parseRoot pulls the root directive out of an existing vhost file.
+func parseRoot(content string) string {
+	if m := rootRe.FindStringSubmatch(content); len(m) == 2 {
+		return m[1]
+	}
+	return ""
+}
+
+func (b *SiteBackend) SSL(ctx context.Context, domain, certFile, keyFile string) (SiteInfo, error) {
+	if err := ValidDomain(domain); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	avail := b.available(domain)
+	raw, err := os.ReadFile(avail)
+	if err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	for _, p := range []string{certFile, keyFile} {
+		if !strings.HasPrefix(p, "/") {
+			return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: "证书路径必须绝对：" + p}
+		}
+		if _, err := os.Stat(p); err != nil {
+			return SiteInfo{}, &CodeError{Code: CodeNotFound, Msg: "证书文件不存在：" + p}
+		}
+	}
+	root := parseRoot(string(raw))
+	if root == "" {
+		root = DefaultRoot(domain)
+	}
+	content := RenderVhostSSL(domain, root, certFile, keyFile)
+	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: err.Error()}
+	}
+	if err := b.validateAndReload(); err != nil {
+		_ = os.WriteFile(avail, raw, 0o644) // rollback
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
+	}
+	return SiteInfo{Domain: domain, File: avail, Root: root, Listen: "443"}, nil
+}
+
+func (b *SiteBackend) SSLOff(ctx context.Context, domain string) (SiteInfo, error) {
+	if err := ValidDomain(domain); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	avail := b.available(domain)
+	raw, err := os.ReadFile(avail)
+	if err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	root := parseRoot(string(raw))
+	if root == "" {
+		root = DefaultRoot(domain)
+	}
+	content := RenderVhost(domain, root, "80")
+	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: err.Error()}
+	}
+	if err := b.validateAndReload(); err != nil {
+		_ = os.WriteFile(avail, raw, 0o644)
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
+	}
+	return SiteInfo{Domain: domain, File: avail, Root: root, Listen: "80"}, nil
 }
 
 // ---- nginx test + reload -----------------------------------------------------------------

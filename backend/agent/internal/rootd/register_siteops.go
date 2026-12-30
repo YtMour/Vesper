@@ -54,6 +54,41 @@ func RegisterSiteOps(reg *RootRegistry, b siteops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "site.ssl",
+		Params: &vespercv1.SiteSSLRequest{},
+		Result: &vespercv1.SiteSSLResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SiteSSLRequest)
+			info, err := b.SSL(ctx, r.GetDomain(), r.GetCertFile(), r.GetKeyFile())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SiteSSLResponse{
+				Domain: info.Domain, File: info.File,
+				CertFile: r.GetCertFile(), KeyFile: r.GetKeyFile(),
+			}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "site.ssl.off",
+		Params: &vespercv1.SiteSSLOffRequest{},
+		Result: &vespercv1.SiteSSLOffResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SiteSSLOffRequest)
+			info, err := b.SSLOff(ctx, r.GetDomain())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SiteSSLOffResponse{Domain: info.Domain, File: info.File}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "site.read",
 		Params: &vespercv1.SiteReadRequest{},
 		Result: &vespercv1.SiteReadResponse{},

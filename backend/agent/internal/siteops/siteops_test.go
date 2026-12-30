@@ -83,3 +83,30 @@ func TestDefaultRoot(t *testing.T) {
 		t.Fatal("bad default root")
 	}
 }
+
+func TestRenderVhostSSL(t *testing.T) {
+	out := RenderVhostSSL("example.com", "/var/www/example.com", "/etc/ssl/c.pem", "/etc/ssl/k.pem")
+	for _, want := range []string{
+		"listen 80;",
+		"return 301 https://$host$request_uri;",
+		"listen 443 ssl;",
+		"ssl_certificate /etc/ssl/c.pem;",
+		"ssl_certificate_key /etc/ssl/k.pem;",
+		"server_name example.com;",
+		"root /var/www/example.com;",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+func TestParseRoot(t *testing.T) {
+	content := RenderVhost("example.com", "/srv/sites/example", "80")
+	if got := parseRoot(content); got != "/srv/sites/example" {
+		t.Fatalf("got %q", got)
+	}
+	if got := parseRoot("server {\n  listen 80;\n}\n"); got != "" {
+		t.Fatalf("no root: %q", got)
+	}
+}

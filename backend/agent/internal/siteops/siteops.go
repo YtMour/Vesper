@@ -97,3 +97,34 @@ func RenderVhost(domain, root, port string) string {
 
 // DefaultRoot is /var/www/<domain>.
 func DefaultRoot(domain string) string { return "/var/www/" + domain }
+
+// RenderVhostSSL is the SSL vhost template: an 80→443 redirect block
+// plus the 443 ssl block with the certificate paths.
+func RenderVhostSSL(domain, root, certFile, keyFile string) string {
+	return fmt.Sprintf(`server {
+    listen 80;
+    listen [::]:80;
+
+    server_name %s;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name %s;
+
+    ssl_certificate %s;
+    ssl_certificate_key %s;
+
+    root %s;
+    index index.html index.htm;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
+`, domain, domain, certFile, keyFile, root)
+}

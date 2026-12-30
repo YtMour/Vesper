@@ -47,6 +47,30 @@ message SiteRemoveResponse {
   string file = 2;
 }
 
+// ---- site.ssl / site.ssl.off ------------------------------------------------------
+
+message SiteSSLRequest {
+  string domain = 1;
+  string cert_file = 2; // absolute path to the certificate PEM
+  string key_file = 3;  // absolute path to the private key PEM
+}
+
+message SiteSSLResponse {
+  string domain = 1;
+  string file = 2;
+  string cert_file = 3;
+  string key_file = 4;
+}
+
+message SiteSSLOffRequest {
+  string domain = 1;
+}
+
+message SiteSSLOffResponse {
+  string domain = 1;
+  string file = 2;
+}
+
 // ---- site.read --------------------------------------------------------------------
 
 message SiteReadRequest {

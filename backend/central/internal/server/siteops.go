@@ -25,6 +25,22 @@ func registerSiteOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "site.create", map[string]any{"domain": body.Domain, "root": body.Root, "port": body.Port}, 120)
 	})
+	sgAdmin.POST("/ssl", func(c *gin.Context) {
+		var body struct {
+			Domain   string `json:"domain"`
+			CertFile string `json:"cert_file"`
+			KeyFile  string `json:"key_file"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "site.ssl", map[string]any{"domain": body.Domain, "cert_file": body.CertFile, "key_file": body.KeyFile}, 120)
+	})
+	sgAdmin.POST("/ssl/off", func(c *gin.Context) {
+		var body struct {
+			Domain string `json:"domain"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "site.ssl.off", map[string]any{"domain": body.Domain}, 120)
+	})
 	sgAdmin.POST("/remove", func(c *gin.Context) {
 		var body struct {
 			Domain string `json:"domain"`

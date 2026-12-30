@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Eye, Globe, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
+import { CheckCircle2, Eye, Globe, Lock, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useLocalServer, useNginxPost, useNginxStatus, useNginxVhosts, useSiteRead } from "../lib/hooks";
 import type { NginxVhost } from "../lib/types";
@@ -39,6 +39,9 @@ export function SitePage() {
   const [root, setRoot] = useState("");
   const [port, setPort] = useState("80");
   const [removing, setRemoving] = useState<NginxVhost | null>(null);
+  const [sslDomain, setSslDomain] = useState<string>("");
+  const [certFile, setCertFile] = useState("");
+  const [keyFile, setKeyFile] = useState("");
   const [viewing, setViewing] = useState<string>("");
   const siteRead = useSiteRead(sid, viewing);
 
@@ -82,6 +85,29 @@ export function SitePage() {
       await post.mutateAsync({ url: "/sites/remove", body: { domain: removing.serverName.split(" ")[0] } });
       toast(`站点 ${removing.serverName} 已删除`);
       setRemoving(null);
+      void vhosts.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doSSL = async () => {
+    try {
+      await post.mutateAsync({ url: "/sites/ssl", body: { domain: sslDomain, cert_file: certFile, key_file: keyFile } });
+      toast(`${sslDomain} SSL 已启用`);
+      setSslDomain("");
+      setCertFile("");
+      setKeyFile("");
+      void vhosts.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doSSLOff = async (domain: string) => {
+    try {
+      await post.mutateAsync({ url: "/sites/ssl/off", body: { domain } });
+      toast(`${domain} SSL 已关闭`);
       void vhosts.refetch();
     } catch (e) {
       toast(errMessage(e), "error");
@@ -203,6 +229,15 @@ export function SitePage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        title="SSL"
+                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
+                        onClick={() => setSslDomain(v.serverName.split(" ")[0] || "")}
+                      >
+                        <Lock className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
                         onClick={() => setRemoving(v)}
                       >
@@ -236,6 +271,32 @@ export function SitePage() {
           {siteRead.data && (
             <pre className="max-h-[50vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{siteRead.data.content}</pre>
           )}
+        </div>
+      </Dialog>
+
+      <Dialog open={!!sslDomain} onClose={() => setSslDomain("")} title={`启用 SSL（${sslDomain}）`}>
+        <div className="space-y-3">
+          <Input placeholder="证书路径（绝对）" value={certFile} onChange={(e) => setCertFile(e.target.value)} autoFocus />
+          <Input placeholder="私钥路径（绝对）" value={keyFile} onChange={(e) => setKeyFile(e.target.value)} />
+          <div className="flex justify-between gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={post.isPending}
+              onClick={() => {
+                setSslDomain("");
+                void doSSLOff(sslDomain);
+              }}
+            >
+              关闭 SSL
+            </Button>
+            <span className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setSslDomain("")}>取消</Button>
+              <Button size="sm" disabled={!sslDomain || !certFile || !keyFile || post.isPending} onClick={() => void doSSL()}>
+                启用
+              </Button>
+            </span>
+          </div>
         </div>
       </Dialog>
 

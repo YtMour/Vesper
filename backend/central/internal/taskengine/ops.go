@@ -490,6 +490,16 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SiteReadRequest{},
 			ResultProto:  &vespercv1.SiteReadResponse{},
 		},
+		"site.ssl": {
+			Name: "site.ssl", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SiteSSLRequest{},
+			ResultProto:  &vespercv1.SiteSSLResponse{},
+		},
+		"site.ssl.off": {
+			Name: "site.ssl.off", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SiteSSLOffRequest{},
+			ResultProto:  &vespercv1.SiteSSLOffResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).
