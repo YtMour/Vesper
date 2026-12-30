@@ -1,13 +1,12 @@
 // docker_extra.go — M2.1.5: the full Docker surface on the dockerops
-// Backend (1Panel container-module parity: images / networks / volumes +
-// container logs/remove/create). Everything lands through the same SDK
+// Backend (images / networks / volumes + container logs/remove/create).
+// Everything lands through the same SDK
 // client rootd already owns; validation is rootd-authoritative like the
 // M2.1 core seven.
 //
-// Design notes (vendor study, REFERENCE_ANALYSIS §II.6):
-//   - 1Panel splits the same surface into container/image/network/volume
-//     modules over one daemon client — we mirror the module split, not the
-//     code;
+// Design notes:
+//   - the surface splits into container/image/network/volume modules over
+//     one daemon client — module split, not code;
 //   - log demultiplexing happens HERE (8-byte frame headers stripped at the
 //     trust boundary, same discipline as InspectDTO's whitelist projection);
 //   - pull progress is reduced to the last status line — the JSONL stream

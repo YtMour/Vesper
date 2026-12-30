@@ -55,8 +55,8 @@ export function useServers() {
 }
 
 // useLocalServer — 单面板形态（owner 决策 2026-12-29）：面板管的就是自己
-// 这台机器。参考项目（mini-panel / 1Panel）都没有「服务器」概念，装在哪管
-// 哪。多服务器线（A.1 归档）复活前，「本机」= 唯一在线服务器，兜底第一台。
+// 这台机器。面板形态没有「服务器」概念，装在哪管哪。多服务器线（A.1
+// 归档）复活前，「本机」= 唯一在线服务器，兜底第一台。
 // selector 类 chrome 从页面移除，复活时按 count>1 挂回。
 export function useLocalServer() {
   const servers = useServers();

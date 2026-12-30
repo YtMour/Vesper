@@ -43,9 +43,8 @@ import {
   Tr,
 } from "../components/ui";
 
-// Overview: the landing page, rebuilt on the 1Panel home module split
-// (vendor/1panel/frontend/src/views/home/status + quick): a resource strip
-// (CPU / 内存 / 磁盘 / 网络), a 系统信息 card fed by sys.info, and 快捷访问.
+// Overview: the landing page — a resource strip (CPU / 内存 / 磁盘 / 网络),
+// a 系统信息 card fed by sys.info, and 快捷访问.
 // Multi-server chrome (状态分布环、Server Health 表) is gone — single panel,
 // one host. Every number still comes from a real endpoint; missing samples
 // render an explicit unavailable state (productization §5.1).

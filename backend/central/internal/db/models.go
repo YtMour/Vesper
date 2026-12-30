@@ -72,7 +72,7 @@ type ServerGrant struct {
 }
 
 // Session is a server-side web session. Cookie value = SHA-256 of the
-// random 32B id; the row stores the hash (mini-panel webauth pattern).
+// random 32B id; the row stores the hash (hash-at-rest sessions).
 type Session struct {
 	ID         string    `gorm:"primaryKey;size:64" json:"id"` // sha256 hex of cookie value
 	UserID     string    `gorm:"type:uuid;index" json:"user_id"`

@@ -226,7 +226,7 @@ func RegisterDockerOps(reg *RootRegistry, b dockerops.Backend) error {
 }
 
 // registerDockerFullOps installs the M2.1.5 family — the full Docker
-// surface at 1Panel container-module parity: container logs/remove/create,
+// full container surface: logs/remove/create,
 // image list/inspect/pull/remove/tag, network list/inspect/create/remove,
 // volume list/inspect/create/remove. Same discipline as the core seven:
 // target validation runs rootd-side BEFORE the socket, the four removes are

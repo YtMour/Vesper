@@ -201,7 +201,7 @@ func registerDockerOps(r *opregistry.Registry) {
 	decl("docker.container.stop", "write", "docker", &vespercv1.ContainerStopRequest{}, &vespercv1.ContainerActionResult{})
 	decl("docker.container.restart", "write", "docker", &vespercv1.ContainerRestartRequest{}, &vespercv1.ContainerActionResult{})
 	decl("docker.container.stats", "read", "", &vespercv1.ContainerStatsRequest{}, &vespercv1.ContainerStatsResponse{})
-	// M2.1.5 — the full surface (1Panel container-module parity).
+	// M2.1.5 — the full container surface.
 	decl("docker.container.logs", "read", "", &vespercv1.ContainerLogsRequest{}, &vespercv1.ContainerLogsResponse{})
 	decl("docker.container.remove", "destructive", "docker", &vespercv1.ContainerRemoveRequest{}, &vespercv1.ContainerRemoveResponse{})
 	decl("docker.container.create", "write", "docker", &vespercv1.ContainerCreateRequest{}, &vespercv1.ContainerCreateResponse{})

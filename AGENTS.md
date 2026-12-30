@@ -10,7 +10,6 @@ Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQ
 
 | 路径 | 规则 |
 |---|---|
-| `vendor/` | **只读**。参考项目源码（mini-panel、1Panel），gitignored。任何任务都**不许修改、不许格式化、不许删**里面的东西。要引用就 cite 路径。 |
 | `api/proto/` | 契约唯一真源。改 proto 必须跑 `scripts/gen-proto.sh` 重新生成，不许手改 `api/gen/`。 |
 | `backend/central/` `backend/agent/` | 两个独立 Go module，由根 `go.work` 聚合。共享类型只经 `api/gen`，禁止互相 import 内部包。 |
 | `frontend/` | pnpm 管理。状态：TanStack Query（服务器状态）+ Zustand（UI 状态），不许混用。 |
@@ -30,24 +29,14 @@ Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQ
 - **测试**：单元（`*_test.go` 同包）、集成（`tests/integration/`，testcontainers 起 PostgreSQL + 假 agent + 伪 uid peer 测试）、E2E（`tests/e2e/`，Playwright）。
 - **提交**：Conventional Commits（`feat:` `fix:` `docs:` `refactor:` `test:` `chore:`）。
 
-## 4. 参考项目使用规则（许可证）
+## 4. Agent 工作流
 
-`vendor/` 两个项目都是 GPL-3.0：
-
-- **mini-panel**（marixdev/mini-panel，GPL-3.0）：研究它的 **root helper / typed operation 注册表 / plan-apply-rollback / session-CSRF-throttle / SQLite 迁移** 设计。
-- **1Panel**（1Panel-dev/1Panel，GPL-3.0）：研究它的 **core/agent 分层 / 任务引擎（SubTask+Rollback）/ 多 SQLite 分库 / API Key 签名 / 前端模块划分**。
-- **规则**：只读、只学**设计与思路**；Vesper 从行为规格重新实现；**不逐行抄、不搬结构体、不复制模板**。发现疑似复制即返工。Vesper 自身选 AGPL-3.0，即使将来借鉴到代码级别也兼容，但纪律照旧——这是质量问题，不只是法律问题。
-- mini-panel 的 `docs/rfc/001-multi-vps-hybrid.md` 是一份**提案性质的多机架构 RFC**（未实现），价值极高，引用时注明「提案，非实现」。
-- **研究材料不入库**：`vendor/` 与 `docs/architecture/REFERENCE_ANALYSIS.md`（源码级分析）均为本地研究材料，gitignore 不入版本库；其余文档里的 vendor 路径引用是证据标注，照常提交。
-
-## 5. Agent 工作流
-
-1. 读相关架构文档 → 2. 需要事实时 cite `vendor/` 源码路径 → 3. 小步提交 → 4. 更新受影响文档 → 5. 不确定的标 `> 待确认:` 块注，**不许虚构**。
+1. 读相关架构文档 → 2. 小步提交 → 3. 更新受影响文档 → 4. 不确定的标 `> 待确认:` 块注，**不许虚构**。
 - 不许在 Phase 0/1 引入未经讨论的新依赖（引入前查 TECH_STACK.md 的替代方案表）。
 - 不许过早设计 Kubernetes / 微服务拆分。
-- 破坏性操作（删目录、改 vendor、覆盖文档）先确认。
+- 破坏性操作（删目录、覆盖文档）先确认。
 
-## 6. 关键决策快照（Phase 0 R1，2026-12-22 评审后）
+## 5. 关键决策快照（Phase 0 R1，2026-12-22 评审后）
 
 完整 15 条见 `docs/decisions/ADR-0001..0015`；这里只列最常踩的：
 
@@ -62,5 +51,5 @@ Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQ
 | 监控 | 分阶段：P1 协议+缓冲+接收+48h 保留，P2 rollup 5m，P4 完整 | ADR-0006 |
 | 备份 | Storage Provider 接口先行（LocalStorage + S3Compatible），业务 P4 | ADR-0015 |
 | Web 认证 | 服务端 session + CSRF；API Key 用 HMAC-SHA256 时间戳签名 | SECURITY_DESIGN §4 |
-| 主键 / 契约 / vendor | UUIDv7 全表；proto 唯一真源 + buf breaking；vendor 只读 | ADR-0014 / §3 / §4 |
+| 主键 / 契约 | UUIDv7 全表；proto 唯一真源 + buf breaking | ADR-0014 / §3 |
 | 许可证 | AGPL-3.0 | LICENSE |

@@ -2,8 +2,8 @@
 // B.5, M2.0 base landed with M2.2). Consumers: compose file write (jail root
 // = project working_dir) and future docker bind validation.
 //
-// The symlink lesson is borrowed from mini-panel internal/safedir/ — a
-// prefix check on the cleaned path alone is bypassable by one symlink
+// The symlink lesson: a prefix check on the cleaned path alone is
+// bypassable by one symlink
 // pointing out of the jail, so Resolve re-runs the prefix check AFTER
 // EvalSymlinks on the longest existing parent and splices the tail back.
 package safepath

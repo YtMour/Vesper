@@ -93,7 +93,7 @@ function DockerServerView({ serverId }: { serverId: string }) {
         </Card>
       )}
 
-      {/* M2.1.5: 1Panel container-module parity — four tabs over one daemon. */}
+      {/* M2.1.5: four tabs over one daemon. */}
       <Tabs
         tabs={[
           { id: "containers", label: "容器", badge: containers.data?.length },

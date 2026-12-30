@@ -126,7 +126,7 @@ export function Meter({
     </div>
   );
 }
-// ---- Sparkline (home resource strip, 1Panel status-card parity) ----------------
+// ---- Sparkline (home resource strip) ------------------------------------------
 // Pure SVG, no chart library: values normalised into a 100×30 viewBox,
 // preserveAspectRatio="none" so it stretches to the card width. Area fill
 // at 12% opacity under a 1.5px stroke; currentColor inherits the card tone.

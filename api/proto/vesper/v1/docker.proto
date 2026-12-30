@@ -183,8 +183,8 @@ message ContainerStatsResponse {
   int64 pids = 8;
 }
 // ============================================================================
-// M2.1.5 — the full Docker surface (owner 2026-12-29: absorb the 1Panel
-// container module — containers / images / networks / volumes, single-panel).
+// M2.1.5 — the full Docker surface (owner 2026-12-29: containers /
+// images / networks / volumes, single-panel).
 // PHASE2_DOCKER_DESIGN listed these ops from day one; M2.1 shipped only the
 // container core seven. This batch closes the gap: container logs/remove/
 // create, image list/inspect/pull/remove/tag, network list/inspect/create/

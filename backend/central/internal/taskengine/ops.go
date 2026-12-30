@@ -83,7 +83,7 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.ContainerStatsRequest{},
 			ResultProto:  &vespercv1.ContainerStatsResponse{},
 		},
-		// M2.1.5 — full Docker surface (1Panel container-module parity).
+		// M2.1.5 — full Docker surface.
 		"docker.container.logs": {
 			Name: "docker.container.logs", Risk: "read", Privilege: "root",
 			RequestProto: &vespercv1.ContainerLogsRequest{},

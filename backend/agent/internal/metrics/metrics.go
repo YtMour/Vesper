@@ -113,7 +113,7 @@ func (c *Collector) sample(now int64) []*vespercv1.MetricSample {
 		add("disk.used_bytes", map[string]string{"path": "/"}, float64(used))
 		add("disk.used_pct", map[string]string{"path": "/"}, float64(used)/float64(total)*100)
 	}
-	// M2.1.5+: the 1Panel home parity cards need a CPU percentage and a
+	// M2.1.5+: the home resource cards need a CPU percentage and a
 	// network rate; both are delta-window metrics computed collector-side.
 	if pct, ok := c.cpuUsagePct(); ok {
 		add("cpu.usage_pct", nil, pct)

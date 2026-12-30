@@ -29,8 +29,8 @@ import {
   Tr,
 } from "./ui";
 
-// docker-tabs.tsx — M2.1.5: Images / Networks / Volumes tabs (1Panel
-// container-module parity). Every mutation is a typed op through the same
+// docker-tabs.tsx — M2.1.5: Images / Networks / Volumes tabs. Every
+// mutation is a typed op through the same
 // task envelope as the container actions; the four removes are
 // destructive rootd-side (intent-first audit pair) and get a
 // ConfirmDialog here.

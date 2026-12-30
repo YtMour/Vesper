@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// safepath tests (T3.5): lexical jail, symlink escape (mini-panel safedir
+// safepath tests (T3.5): lexical jail, symlink escape (the safedir
 // lesson: resolve + re-check), relative resolution and atomic write.
 
 func absRoot(t *testing.T, root string) string {

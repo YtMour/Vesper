@@ -163,7 +163,7 @@ type Backend interface {
 	Stop(ctx context.Context, target string, timeoutSec int64) (state string, already bool, err error)
 	Restart(ctx context.Context, target string, timeoutSec int64) (state string, err error)
 	Stats(ctx context.Context, target string) (Stats, error)
-	// M2.1.5 — the full surface (1Panel container module parity).
+	// M2.1.5 — the full container surface.
 	Logs(ctx context.Context, target string, tail int64, timestamps bool) (LogsResult, error)
 	ContainerRemove(ctx context.Context, target string, force, removeVolumes bool) error
 	ContainerCreate(ctx context.Context, spec ContainerSpec) (string, error)
