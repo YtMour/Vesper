@@ -145,7 +145,11 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	if snapDir == "" {
 		snapDir = filepath.Join(filepath.Dir(cfg.AuditDir), "backups")
 	}
-	defaultDirs := []string{filepath.Dir(cfg.AuditDir)}
+	// Default include set: the agent state directory (the grandparent of
+	// the audit dir — /var/lib/vesper under the standard layout), which
+	// covers agent.db, the mTLS material AND rootd's own state; the engine
+	// skips the snapshot root inside it. Plus /etc/vesper when present.
+	defaultDirs := []string{filepath.Dir(filepath.Dir(cfg.AuditDir))}
 	if _, err := os.Stat("/etc/vesper"); err == nil {
 		defaultDirs = append(defaultDirs, "/etc/vesper")
 	}

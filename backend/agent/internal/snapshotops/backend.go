@@ -106,6 +106,12 @@ func (b *FileBackend) Create(dirs []string, name string, maxBytes int64) (Item, 
 				}
 				return nil // unreadable entry: skip, keep walking
 			}
+			// Never tar the snapshot root itself (it holds the key file
+			// and every previous stamp) — the include set may sit above
+			// it (the agent state dir does).
+			if d.IsDir() && p == b.Dir {
+				return filepath.SkipDir
+			}
 			rel := strings.TrimPrefix(p, "/")
 			if rel == dir {
 				return nil
