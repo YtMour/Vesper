@@ -271,6 +271,18 @@ VPS E2E（2026-12-30）：create（% 转义核对）→ 坏调度 99 分钟拒�
 
 **VPS E2E（2026-12-30，9 项）**：create e2e-site.local → vhosts 出现 → read 205B → **curl -H "Host: e2e-site.local" :80 → 200 + <h1>**（nginx 真在服务）→ 重复 create → guard「已存在」→ 斜杠域名 → validation_failed → remove → vhosts 消失 → 再 remove → not_found。
 
+### M2.3 站点 SSL（2026-12-30 交付，batch 6）
+
+两个 op（全 privilege root，共用 "site" 锁）：site.ssl（vhost 重写成 80→443 redirect 块 + 443 ssl 块，证书/私钥绝对路径存在性检查，nginx -t + reload，失败恢复原文件）/ site.ssl.off（从当前文件 parse root，还原 plain 模板）。
+
+RenderVhostSSL 纯函数：两个 server 块——80 的 `return 301 https://$host$request_uri` + 443 的 ssl_certificate/ssl_certificate_key/root/index/try_files。
+
+链：site.proto（+2 message 对）→ gen → siteops（RenderVhostSSL、parseRoot 正则）+ SiteBackend.SSL/SSLOff → rootd → opregistry（2 decls）→ taskengine + REST（/sites/ssl、/sites/ssl/off）→ 前端站点页 SSL 对话框（启用/关闭）。
+
+**VPS E2E（2026-12-30，6 项）**：fixture（sftp 铺 vhost + 自签证书 openssl req -x509）→ site.ssl → read（ssl_certificate + redirect 都在）→ **https 443 → 200**（h1 False——443 被 docker 的 vesper-web 占着，回话的是它不是主机 nginx；配置本身由 read 验证）→ **坏证书路径 → not_found** → ssl.off → http 200 + h1 True。
+
+**环境注记**：VPS 的 vesper-web 容器走 host network 占 443——主机 nginx 的 443 块在容器在跑时 bind 不上。E2E 环境产物，不是代码问题；真实部署里 SSL 站点在容器腾出 443 后生效。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
