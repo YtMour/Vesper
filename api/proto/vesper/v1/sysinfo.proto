@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Sysinfo typed-op contracts (M2.3 host-tools batch).
+//
+// Five ops, all privilege: root — /proc of every process, the mount table,
+// the journal and the package cache all need it.
+//
+//   sysinfo.overview — hostname, OS, kernel, uptime, load, memory, root disk
+//   sysinfo.disks    — per-filesystem usage (df)
+//   sysinfo.network  — interfaces, addresses, default route, resolvers
+//   sysinfo.journal  — journalctl tail (unit/grep filters, size cap)
+//   sysinfo.clean    — journal vacuum / docker prune / apt clean
+//
+// Error codes: sysinfo_error, validation_failed.
+// ---------------------------------------------------------------------------
+
+// ---- sysinfo.overview ---------------------------------------------------------
+
+message SysinfoOverviewRequest {}
+
+message SysinfoOverviewResponse {
+  string hostname = 1;
+  string os_id = 2;        // ubuntu / debian / ...
+  string os_name = 3;      // PRETTY_NAME
+  string os_version = 4;   // VERSION_ID
+  string kernel = 5;       // uname -r
+  string arch = 6;         // uname -m
+  string uptime_seconds = 7; // protojson int64
+  string boot_time = 8;    // RFC3339
+  string cpu_model = 9;
+  string cpu_cores = 10;   // protojson int64
+  double load1 = 11;
+  double load5 = 12;
+  double load15 = 13;
+  string mem_total = 14;    // bytes
+  string mem_available = 15;
+  string mem_used = 16;
+  string swap_total = 17;
+  string swap_used = 18;
+  string disk_total = 19;   // root filesystem
+  string disk_used = 20;
+  string disk_free = 21;
+}
+
+// ---- sysinfo.disks -------------------------------------------------------------
+
+message DiskItem {
+  string filesystem = 1;
+  string size = 2;     // bytes
+  string used = 3;
+  string avail = 4;
+  string use_percent = 5; // "42%"
+  string mount = 6;
+  string type = 7;     // ext4 / xfs / tmpfs / ...
+}
+
+message SysinfoDisksRequest {
+  bool all = 1; // include pseudo filesystems (tmpfs, devtmpfs, ...)
+}
+
+message SysinfoDisksResponse {
+  repeated DiskItem disks = 1;
+}
+
+// ---- sysinfo.network -----------------------------------------------------------
+
+message NetInterface {
+  string name = 1;
+  string state = 2;    // up / down / unknown
+  string mtu = 3;      // protojson int64
+  string mac = 4;
+  repeated string addrs4 = 5; // cidr, e.g. "10.0.0.4/20"
+  repeated string addrs6 = 6;
+}
+
+message SysinfoNetworkRequest {}
+
+message SysinfoNetworkResponse {
+  repeated NetInterface interfaces = 1;
+  string default_dev = 2;  // e.g. eth0
+  string default_via = 3;  // gateway
+  repeated string nameservers = 4; // /etc/resolv.conf
+}
+
+// ---- sysinfo.journal -------------------------------------------------------------
+
+message SysinfoJournalRequest {
+  int32 lines = 1;  // default 200, max 2000
+  string unit = 2;  // optional unit filter (e.g. vesper-agent.service)
+  string grep = 3;  // optional case-insensitive substring filter
+}
+
+message SysinfoJournalResponse {
+  string content = 1; // joined lines, ≤256KB
+  int64 lines = 2;    // lines returned
+}
+
+// ---- sysinfo.clean ----------------------------------------------------------------
+
+message CleanResult {
+  string target = 1; // journal / docker / apt
+  string output = 2; // command tail
+  bool ok = 3;
+}
+
+message SysinfoCleanRequest {
+  repeated string targets = 1; // which to run; default all three
+}
+
+message SysinfoCleanResponse {
+  repeated CleanResult results = 1;
+}

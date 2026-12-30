@@ -40,6 +40,11 @@ import type {
   PortItem,
   ProcessItem,
   SnapshotItem,
+  SysinfoOverview,
+  DiskItem,
+  SysinfoNetwork,
+  SysinfoJournal,
+  CleanResult,
   UnitItem,
   FirewallRulesResult,
   FirewallStatus,
@@ -1083,6 +1088,97 @@ export function useSnapshotPost(serverId: string | undefined) {
       if (serverId) {
         void qc.invalidateQueries({ queryKey: ["snapshots", serverId] });
       }
+    },
+  });
+}
+
+// ---- sysinfo (M2.3 host tools) -------------------------------------------------
+
+export function useSysinfoOverview(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["sysinfo-overview", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<SysinfoOverview>>(
+        `/api/v1/servers/${serverId}/sysinfo/overview`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useSysinfoDisks(serverId: string | undefined, all = false) {
+  return useQuery({
+    queryKey: ["sysinfo-disks", serverId, all],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ disks: DiskItem[] }>>(
+        `/api/v1/servers/${serverId}/sysinfo/disks${all ? "?all=true" : ""}`,
+      );
+      return dockerResult(r).disks ?? [];
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useSysinfoNetwork(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["sysinfo-network", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<SysinfoNetwork>>(
+        `/api/v1/servers/${serverId}/sysinfo/network`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useSysinfoJournal(serverId: string | undefined, params: { lines?: number; unit?: string; grep?: string }) {
+  return useQuery({
+    queryKey: ["sysinfo-journal", serverId, params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params.lines) qs.set("lines", String(params.lines));
+      if (params.unit) qs.set("unit", params.unit);
+      if (params.grep) qs.set("grep", params.grep);
+      const r = await api.get<DockerOpResponse<SysinfoJournal>>(
+        `/api/v1/servers/${serverId}/sysinfo/journal?${qs.toString()}`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useSysinfoClean(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (targets: string[]): Promise<CleanResult[]> => {
+      if (!serverId) throw new Error("no server");
+      const r = await api.post<DockerOpResponse<{ results: CleanResult[] }>>(
+        `/api/v1/servers/${serverId}/sysinfo/clean`,
+        { targets },
+      );
+      if (r.status === "succeeded" && r.result !== undefined) return dockerResult(r).results ?? [];
+      if (r.status !== "succeeded" && (r.error || r.error_code)) {
+        throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+      }
+      const taskId = r.task_id;
+      for (let i = 0; i < 240; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: { results?: CleanResult[] } };
+          return res.result?.results ?? [];
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      throw new ApiError(200, "任务未在 240s 内完成，可在任务中心查看", "");
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sysinfo-overview", serverId] });
     },
   });
 }

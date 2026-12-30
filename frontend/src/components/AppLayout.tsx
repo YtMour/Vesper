@@ -15,6 +15,7 @@ import {
   Camera,
   FolderOpen,
   ShieldCheck,
+  MonitorCog,
   X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAgents, useEventStream } from "../lib/hooks";
@@ -35,6 +36,7 @@ const NAV = [
   { to: "/files", label: "文件", perm: "file:read", icon: FolderOpen },
   { to: "/process", label: "进程", perm: "process:read", icon: Activity },
   { to: "/snapshots", label: "快照", perm: "snapshot:read", icon: Camera },
+  { to: "/system", label: "系统", perm: "system:read", icon: MonitorCog },
   { to: "/tasks", label: "任务", perm: "tasks:read", icon: ListChecks },
   { to: "/audit", label: "审计日志", perm: "audit:read", icon: ScrollText },
   { to: "/settings", label: "设置", perm: "", icon: Settings },
@@ -52,6 +54,7 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/files/, "文件"],
   [/^\/process/, "进程"],
   [/^\/snapshots/, "快照"],
+  [/^\/system/, "系统"],
   [/^\/tasks\/[^/]+$/, "任务详情"],
   [/^\/tasks/, "任务"],
   [/^\/audit/, "审计日志"],

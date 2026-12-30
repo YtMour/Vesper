@@ -372,6 +372,32 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SnapshotManifestRequest{},
 			ResultProto:  &vespercv1.SnapshotManifestResponse{},
 		},
+		// M2.3 — host-tools family (overview/disks/network/journal/clean).
+		"sysinfo.overview": {
+			Name: "sysinfo.overview", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SysinfoOverviewRequest{},
+			ResultProto:  &vespercv1.SysinfoOverviewResponse{},
+		},
+		"sysinfo.disks": {
+			Name: "sysinfo.disks", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SysinfoDisksRequest{},
+			ResultProto:  &vespercv1.SysinfoDisksResponse{},
+		},
+		"sysinfo.network": {
+			Name: "sysinfo.network", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SysinfoNetworkRequest{},
+			ResultProto:  &vespercv1.SysinfoNetworkResponse{},
+		},
+		"sysinfo.journal": {
+			Name: "sysinfo.journal", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SysinfoJournalRequest{},
+			ResultProto:  &vespercv1.SysinfoJournalResponse{},
+		},
+		"sysinfo.clean": {
+			Name: "sysinfo.clean", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SysinfoCleanRequest{},
+			ResultProto:  &vespercv1.SysinfoCleanResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

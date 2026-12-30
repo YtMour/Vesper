@@ -689,6 +689,10 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 	// Same task-wrapper discipline. See snapshotops.go.
 	registerSnapshotOpsRoutes(s, api)
 
+	// ---- Host tools REST (M2.3) ------------------------------------------------
+	// Same task-wrapper discipline. See sysinfoops.go.
+	registerSysinfoOpsRoutes(s, api)
+
 	// SSE event stream.
 	if bus != nil {
 		api.GET("/events", authsvc.Require(authsvc.PermEventsRead), func(c *gin.Context) {

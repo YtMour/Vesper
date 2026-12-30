@@ -1,0 +1,346 @@
+import { useState } from "react";
+import { RefreshCw, Trash2 } from "lucide-react";
+import { errMessage } from "../lib/api";
+import {
+  useLocalServer,
+  useSysinfoClean,
+  useSysinfoDisks,
+  useSysinfoJournal,
+  useSysinfoNetwork,
+  useSysinfoOverview,
+} from "../lib/hooks";
+import type { DiskItem } from "../lib/types";
+import { useUi } from "../stores/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  ErrorState,
+  Input,
+  Mono,
+  PageHeader,
+  ProgressBar,
+  Select,
+  Spinner,
+  StatCard,
+  Table,
+  Tabs,
+  Td,
+  Th,
+  Tr,
+} from "../components/ui";
+
+// 系统（M2.3 host tools）：概览卡 + 磁盘 + 网络 + 日志 + 清理。
+// 全部 root 特权走 task 管线；clean 带 "clean" 锁。
+
+function fmtBytes(size: string): string {
+  const n = Number(size);
+  if (!Number.isFinite(n) || n === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+function fmtUptime(sec: string): string {
+  const s = Number(sec);
+  if (!Number.isFinite(s) || s <= 0) return "—";
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d} 天 ${h} 小时`;
+  if (h > 0) return `${h} 小时 ${m} 分`;
+  return `${m} 分`;
+}
+
+const CLEAN_TARGETS = [
+  { id: "journal", label: "journal 真空（≤200M）" },
+  { id: "docker", label: "docker prune（停止容器/悬空镜像）" },
+  { id: "apt", label: "apt 缓存清理" },
+];
+
+export function SystemPage() {
+  const { local } = useLocalServer();
+  const sid = local?.id;
+  const toast = useUi((s) => s.toast);
+  const [tab, setTab] = useState("overview");
+  const [showAllDisks, setShowAllDisks] = useState(false);
+  const [journalUnit, setJournalUnit] = useState("");
+  const [journalGrep, setJournalGrep] = useState("");
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanTargets, setCleanTargets] = useState<string[]>(["journal"]);
+
+  const overview = useSysinfoOverview(sid);
+  const disks = useSysinfoDisks(sid, showAllDisks);
+  const network = useSysinfoNetwork(sid);
+  const journal = useSysinfoJournal(sid, { lines: 500, unit: journalUnit || undefined, grep: journalGrep || undefined });
+  const clean = useSysinfoClean(sid);
+
+  const doClean = async () => {
+    try {
+      const results = await clean.mutateAsync(cleanTargets);
+      setCleaning(false);
+      const ok = results.filter((r) => r.ok).length;
+      toast(`清理完成：${ok}/${results.length} 个目标成功`);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="系统"
+        description="主机概览、磁盘、网络、日志与清理"
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void overview.refetch();
+              void disks.refetch();
+              void network.refetch();
+              void journal.refetch();
+            }}
+          >
+            <RefreshCw className="size-3.5" /> 刷新
+          </Button>
+        }
+      />
+
+      <Tabs
+        tabs={[
+          { id: "overview", label: "概览" },
+          { id: "disks", label: "磁盘" },
+          { id: "network", label: "网络" },
+          { id: "journal", label: "日志" },
+          { id: "clean", label: "清理" },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+
+      {tab === "overview" && (
+        <div className="space-y-4">
+          {overview.isError && <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />}
+          {overview.isLoading && <Spinner />}
+          {overview.data && (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatCard label="主机名" value={overview.data.hostname} hint={`${overview.data.osName || "Linux"} ${overview.data.osVersion || ""}`} />
+                <StatCard label="内核" value={overview.data.kernel} hint={overview.data.arch} />
+                <StatCard label="运行时间" value={fmtUptime(overview.data.uptimeSeconds)} hint={`启动于 ${overview.data.bootTime || "—"}`} />
+                <StatCard
+                  label="负载"
+                  value={overview.data.load1.toFixed(2)}
+                  hint={`5m ${overview.data.load5.toFixed(2)} · 15m ${overview.data.load15.toFixed(2)}`}
+                  tone={overview.data.load1 > Number(overview.data.cpuCores || 4) ? "warning" : "default"}
+                />
+                <StatCard
+                  label="内存"
+                  value={fmtBytes(overview.data.memUsed)}
+                  hint={`共 ${fmtBytes(overview.data.memTotal)}`}
+                />
+                <StatCard label="交换" value={fmtBytes(overview.data.swapUsed)} hint={`共 ${fmtBytes(overview.data.swapTotal)}`} />
+                <StatCard
+                  label="根磁盘"
+                  value={fmtBytes(overview.data.diskUsed)}
+                  hint={`共 ${fmtBytes(overview.data.diskTotal)} · 余 ${fmtBytes(overview.data.diskFree)}`}
+                />
+                <StatCard label="CPU" value={`${overview.data.cpuCores} 核`} hint={overview.data.cpuModel} />
+              </div>
+              <Card>
+                <CardHeader title="内存使用" />
+                <div className="px-4 pb-4">
+                  <ProgressBar
+                    pct={
+                      Number(overview.data.memTotal) > 0
+                        ? Math.round((Number(overview.data.memUsed) / Number(overview.data.memTotal)) * 100)
+                        : null
+                    }
+                  />
+                </div>
+              </Card>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === "disks" && (
+        <Card>
+          <CardHeader
+            title="文件系统"
+            action={
+              <Button variant="outline" size="sm" onClick={() => setShowAllDisks((v) => !v)}>
+                {showAllDisks ? "只看真实文件系统" : "显示全部"}
+              </Button>
+            }
+          />
+          {disks.isLoading && <div className="p-4"><Spinner /></div>}
+          {disks.isError && <div className="p-4"><ErrorState error={disks.error} onRetry={() => void disks.refetch()} /></div>}
+          {disks.data && (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>设备</Th>
+                  <Th>挂载点</Th>
+                  <Th>类型</Th>
+                  <Th className="text-right">已用</Th>
+                  <Th className="text-right">可用</Th>
+                  <Th className="text-right">使用率</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {disks.data.map((d: DiskItem) => (
+                  <Tr key={d.mount}>
+                    <Td><Mono>{d.filesystem}</Mono></Td>
+                    <Td><Mono>{d.mount}</Mono></Td>
+                    <Td>{d.type}</Td>
+                    <Td className="text-right tabular-nums">{fmtBytes(d.used)}</Td>
+                    <Td className="text-right tabular-nums">{fmtBytes(d.avail)}</Td>
+                    <Td className="text-right">
+                      <Badge tone={parseInt(d.usePercent) >= 90 ? "destructive" : parseInt(d.usePercent) >= 75 ? "warning" : "muted"}>
+                        {d.usePercent}
+                      </Badge>
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+      )}
+
+      {tab === "network" && (
+        <div className="space-y-4">
+          {network.isError && <ErrorState error={network.error} onRetry={() => void network.refetch()} />}
+          {network.isLoading && <Spinner />}
+          {network.data && (
+            <>
+              <Card>
+                <CardHeader title={`默认路由：${network.data.defaultDev || "—"} via ${network.data.defaultVia || "—"}`} />
+                <div className="px-4 pb-4 text-sm text-muted-foreground">
+                  DNS：{network.data.nameservers.length ? network.data.nameservers.map((ns) => <Mono key={ns}>{ns}</Mono>).join("、") : "—"}
+                </div>
+              </Card>
+              {network.data.interfaces.map((itf) => (
+                <Card key={itf.name}>
+                  <CardHeader
+                    title={
+                      <span className="flex items-center gap-2">
+                        <Mono>{itf.name}</Mono>
+                        <Badge tone={itf.state === "up" ? "success" : "muted"}>{itf.state}</Badge>
+                        <span className="text-xs text-muted-foreground">MTU {itf.mtu}</span>
+                      </span>
+                    }
+                  />
+                  <div className="space-y-1 px-4 pb-4 text-sm">
+                    {itf.mac && <div className="text-muted-foreground">MAC <Mono>{itf.mac}</Mono></div>}
+                    {itf.addrs4.map((a) => (
+                      <div key={a}><Mono>{a}</Mono></div>
+                    ))}
+                    {itf.addrs6.map((a) => (
+                      <div key={a} className="text-muted-foreground"><Mono>{a}</Mono></div>
+                    ))}
+                  </div>
+                </Card>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === "journal" && (
+        <Card>
+          <CardHeader
+            title="journal 日志"
+            action={
+              <div className="flex items-center gap-2">
+                <Input
+                  placeholder="unit（如 vesper-agent.service）"
+                  className="h-8 w-56"
+                  value={journalUnit}
+                  onChange={(e) => setJournalUnit(e.target.value)}
+                />
+                <Input
+                  placeholder="过滤子串"
+                  className="h-8 w-40"
+                  value={journalGrep}
+                  onChange={(e) => setJournalGrep(e.target.value)}
+                />
+                <Button variant="outline" size="sm" onClick={() => void journal.refetch()}>
+                  <RefreshCw className="size-3.5" />
+                </Button>
+              </div>
+            }
+          />
+          {journal.isLoading && <div className="p-4"><Spinner /></div>}
+          {journal.isError && <div className="p-4"><ErrorState error={journal.error} onRetry={() => void journal.refetch()} /></div>}
+          {journal.data && (
+            <pre className="max-h-[60vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">
+              {journal.data.content || "（无输出）"}
+            </pre>
+          )}
+        </Card>
+      )}
+
+      {tab === "clean" && (
+        <Card>
+          <CardHeader
+            title="清理"
+            action={
+              <Button size="sm" onClick={() => setCleaning(true)} disabled={clean.isPending}>
+                <Trash2 className="size-3.5" /> 清理选中目标
+              </Button>
+            }
+          />
+          <div className="space-y-2 px-4 pb-4">
+            {CLEAN_TARGETS.map((t) => (
+              <label key={t.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={cleanTargets.includes(t.id)}
+                  onChange={(e) =>
+                    setCleanTargets((prev) =>
+                      e.target.checked ? [...prev, t.id] : prev.filter((x) => x !== t.id),
+                    )
+                  }
+                />
+                {t.label}
+              </label>
+            ))}
+            {clean.data && clean.data.length > 0 && (
+              <div className="space-y-2 pt-2">
+                {clean.data.map((r) => (
+                  <div key={r.target} className="rounded border border-border p-2 text-xs">
+                    <div className="mb-1 flex items-center gap-2">
+                      <Mono>{r.target}</Mono>
+                      <Badge tone={r.ok ? "success" : "destructive"}>{r.ok ? "成功" : "失败"}</Badge>
+                    </div>
+                    {r.output && <pre className="max-h-32 overflow-auto text-muted-foreground">{r.output}</pre>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
+
+      <ConfirmDialog
+        open={cleaning}
+        title="执行清理"
+        description={`将运行：${cleanTargets.map((t) => CLEAN_TARGETS.find((x) => x.id === t)?.label ?? t).join("、")}`}
+        confirmLabel="清理"
+        busy={clean.isPending}
+        onConfirm={() => void doClean()}
+        onClose={() => setCleaning(false)}
+      />
+    </div>
+  );
+}

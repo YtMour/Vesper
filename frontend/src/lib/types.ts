@@ -513,3 +513,66 @@ export interface SnapshotItem {
   hasManifest: boolean;
   macValid: boolean;
 }
+
+// ---- sysinfo / host tools (M2.3) ------------------------------------------------
+
+export interface SysinfoOverview {
+  hostname: string;
+  osId: string;
+  osName: string;
+  osVersion: string;
+  kernel: string;
+  arch: string;
+  uptimeSeconds: string; // protojson int64
+  bootTime: string;
+  cpuModel: string;
+  cpuCores: string; // protojson int64
+  load1: number;
+  load5: number;
+  load15: number;
+  memTotal: string;
+  memAvailable: string;
+  memUsed: string;
+  swapTotal: string;
+  swapUsed: string;
+  diskTotal: string;
+  diskUsed: string;
+  diskFree: string;
+}
+
+export interface DiskItem {
+  filesystem: string;
+  size: string;
+  used: string;
+  avail: string;
+  usePercent: string;
+  mount: string;
+  type: string;
+}
+
+export interface NetInterface {
+  name: string;
+  state: string;
+  mtu: string;
+  mac: string;
+  addrs4: string[];
+  addrs6: string[];
+}
+
+export interface SysinfoNetwork {
+  interfaces: NetInterface[];
+  defaultDev: string;
+  defaultVia: string;
+  nameservers: string[];
+}
+
+export interface SysinfoJournal {
+  content: string;
+  lines: string; // protojson int64
+}
+
+export interface CleanResult {
+  target: string;
+  output: string;
+  ok: boolean;
+}

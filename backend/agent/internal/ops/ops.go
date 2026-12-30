@@ -68,6 +68,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerFileOps(r)
 	registerProcOps(r)
 	registerSnapshotOps(r)
+	registerSysinfoOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -362,4 +363,24 @@ func registerSnapshotOps(r *opregistry.Registry) {
 	decl("snapshot.list", "read", "", &vespercv1.SnapshotListRequest{}, &vespercv1.SnapshotListResponse{})
 	decl("snapshot.delete", "write", "snapshot", &vespercv1.SnapshotDeleteRequest{}, &vespercv1.SnapshotDeleteResponse{})
 	decl("snapshot.manifest", "read", "", &vespercv1.SnapshotManifestRequest{}, &vespercv1.SnapshotManifestResponse{})
+}
+
+// registerSysinfoOps mirrors the five M2.3 host-tools ops into the agent op
+// registry. Privilege root. clean takes the "clean" lock; the rest are
+// lockless reads.
+func registerSysinfoOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("sysinfo op routed to rootd")
+			},
+		})
+	}
+	decl("sysinfo.overview", "read", "", &vespercv1.SysinfoOverviewRequest{}, &vespercv1.SysinfoOverviewResponse{})
+	decl("sysinfo.disks", "read", "", &vespercv1.SysinfoDisksRequest{}, &vespercv1.SysinfoDisksResponse{})
+	decl("sysinfo.network", "read", "", &vespercv1.SysinfoNetworkRequest{}, &vespercv1.SysinfoNetworkResponse{})
+	decl("sysinfo.journal", "read", "", &vespercv1.SysinfoJournalRequest{}, &vespercv1.SysinfoJournalResponse{})
+	decl("sysinfo.clean", "write", "clean", &vespercv1.SysinfoCleanRequest{}, &vespercv1.SysinfoCleanResponse{})
 }

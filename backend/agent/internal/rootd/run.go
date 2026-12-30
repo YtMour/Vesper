@@ -18,6 +18,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/firewallops"
 	"github.com/vesper/vesper/backend/agent/internal/procops"
 	"github.com/vesper/vesper/backend/agent/internal/snapshotops"
+	"github.com/vesper/vesper/backend/agent/internal/sysinfoops"
 )
 
 // RunConfig configures the helper process.
@@ -154,6 +155,11 @@ func Run(ctx context.Context, cfg RunConfig) error {
 		defaultDirs = append(defaultDirs, "/etc/vesper")
 	}
 	if err := RegisterSnapshotOps(reg, snapshotops.NewFileBackend(snapDir, defaultDirs)); err != nil {
+		return err
+	}
+	// Host-tools op family (M2.3): overview/disks/network/journal reads and
+	// the clean write — all /proc and exec, all root.
+	if err := RegisterSysinfoOps(reg, sysinfoops.NewSysBackend()); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)
