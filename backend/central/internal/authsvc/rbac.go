@@ -85,6 +85,7 @@ const (
 	PermSecRead  = "security:read"
 	PermSecAdmin = "security:admin"
 	// Sites (M2.3 batch 4): read = nginx status/vhosts; admin = actions.
+	// Batch 5 adds the write surface (create/remove) under the same pair.
 	PermSiteRead  = "site:read"
 	PermSiteAdmin = "site:admin"
 )

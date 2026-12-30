@@ -1,0 +1,99 @@
+// Package siteops is the M2.3 site engine (batch 5 — the site write
+// surface): vhost rendering, sites-available/sites-enabled management
+// with nginx -t + reload and rollback on failure. Root-only.
+//
+// Pure parts (unit-tested): domain/port/root validation and the vhost
+// template.
+package siteops
+
+import (
+	"fmt"
+	"strings"
+)
+
+// ValidDomain: lowercase labels of [a-z0-9-], dots between, no scheme,
+// no slash. One or more labels, each ≤63 chars, total ≤253.
+func ValidDomain(s string) error {
+	s = strings.TrimSpace(s)
+	if s == "" || len(s) > 253 {
+		return fmt.Errorf("域名无效")
+	}
+	if strings.ContainsAny(s, " /\t\\\n") || strings.HasPrefix(s, ".") || strings.HasSuffix(s, ".") {
+		return fmt.Errorf("域名 %q 含非法字符", s)
+	}
+	for _, label := range strings.Split(s, ".") {
+		if label == "" || len(label) > 63 {
+			return fmt.Errorf("域名 %q 的标签无效", s)
+		}
+		for _, r := range label {
+			ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-'
+			if !ok {
+				return fmt.Errorf("域名 %q 含非法字符（小写 + 数字 + -）", s)
+			}
+		}
+	}
+	if !strings.Contains(s, ".") {
+		return fmt.Errorf("域名 %q 至少一个点", s)
+	}
+	return nil
+}
+
+// ValidPort: 1-65535 as a decimal string.
+func ValidPort(s string) error {
+	if s == "" {
+		return fmt.Errorf("端口为空")
+	}
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return fmt.Errorf("端口 %q 含非数字", s)
+		}
+		n = n*10 + int(r-'0')
+		if n > 65535 {
+			return fmt.Errorf("端口 %q 越界", s)
+		}
+	}
+	if n < 1 {
+		return fmt.Errorf("端口 %q 越界", s)
+	}
+	return nil
+}
+
+// ValidRoot: absolute, no control chars, no trailing junk. Reuses the
+// file manager's discipline (absolute-only) without importing it.
+func ValidRoot(s string) error {
+	if !strings.HasPrefix(s, "/") {
+		return fmt.Errorf("root 必须是绝对路径")
+	}
+	if len(s) > 4096 {
+		return fmt.Errorf("root 路径过长")
+	}
+	for _, r := range s {
+		if r < 0x20 {
+			return fmt.Errorf("root 路径含控制字符")
+		}
+	}
+	return nil
+}
+
+// RenderVhost is the vhost template. Port defaults are applied by the
+// backend; the template takes the final values.
+func RenderVhost(domain, root, port string) string {
+	return fmt.Sprintf(`server {
+    listen %s;
+    listen [::]:%s;
+
+    server_name %s;
+
+    root %s;
+    index index.html index.htm;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
+`, port, port, domain, root)
+}
+
+// DefaultRoot is /var/www/<domain>.
+func DefaultRoot(domain string) string { return "/var/www/" + domain }

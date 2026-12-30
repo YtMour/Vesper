@@ -106,6 +106,14 @@ var errLogRe = regexp.MustCompile(`(?m)^(\s*)error_log\s+[^;\s]+;`)
 // `-g "pid ..."` would collide with configs that already declare pid
 // (Ubuntu's does), so the copy rewrites the directive in place instead.
 // The copy's includes are absolute on Debian/Ubuntu, so -c finds them.
+// TestConf is the package-level entry (siteops reuses it): write the
+// pid/log-rewritten copy and return its path.
+func TestConf() (string, error) {
+	return defaultBackend.testConf()
+}
+
+var defaultBackend = &SysBackend{}
+
 func (b *SysBackend) testConf() (string, error) {
 	src := b.mainConf()
 	raw, err := os.ReadFile(src)

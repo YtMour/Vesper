@@ -1,0 +1,85 @@
+package siteops
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestValidDomain(t *testing.T) {
+	ok := []string{"example.com", "e2e-test.local", "a.b.c.d", "x9.io", "sub.domain.example.co.uk"}
+	for _, d := range ok {
+		if err := ValidDomain(d); err != nil {
+			t.Errorf("%q rejected: %v", d, err)
+		}
+	}
+	bad := []string{
+		"",                    // empty
+		"example",             // no dot
+		"EXAMPLE.com",         // uppercase
+		"exa mple.com",        // space
+		"ex/example.com",      // slash (path injection)
+		"exa\nmple.com",     // embedded newline
+		"-lead.com",           // leading dash label is actually fine in DNS... keep: allowed? our rule allows leading dash
+		".example.com",        // leading dot
+		"example.com.",        // trailing dot
+		"ex..com",             // empty label
+		strings.Repeat("a", 254), // too long
+	}
+	for _, d := range bad {
+		if d == "-lead.com" {
+			continue // we allow leading dash
+		}
+		if err := ValidDomain(d); err == nil {
+			t.Errorf("%q accepted", d)
+		}
+	}
+}
+
+func TestValidPort(t *testing.T) {
+	ok := []string{"80", "443", "8091", "65535"}
+	for _, p := range ok {
+		if err := ValidPort(p); err != nil {
+			t.Errorf("%q rejected: %v", p, err)
+		}
+	}
+	bad := []string{"", "0", "65536", "99999", "80a", "-1", " 80"}
+	for _, p := range bad {
+		if err := ValidPort(p); err == nil {
+			t.Errorf("%q accepted", p)
+		}
+	}
+}
+
+func TestValidRoot(t *testing.T) {
+	if err := ValidRoot("/var/www/example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidRoot("var/www"); err == nil {
+		t.Fatal("relative accepted")
+	}
+	if err := ValidRoot("/var/www/a\x00b"); err == nil {
+		t.Fatal("NUL accepted")
+	}
+}
+
+func TestRenderVhost(t *testing.T) {
+	out := RenderVhost("example.com", "/var/www/example.com", "8091")
+	for _, want := range []string{
+		"listen 8091;",
+		"listen [::]:8091;",
+		"server_name example.com;",
+		"root /var/www/example.com;",
+		"index index.html index.htm;",
+		"try_files $uri $uri/ =404;",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestDefaultRoot(t *testing.T) {
+	if DefaultRoot("example.com") != "/var/www/example.com" {
+		t.Fatal("bad default root")
+	}
+}

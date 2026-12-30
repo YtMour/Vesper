@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Site typed-op contracts (M2.3 host-tools, batch 5 — the site write
+// surface).
+//
+// Three ops, all privilege: root — sites-available/sites-enabled live
+// under the read-only config tree (rootd carries a ReadWritePaths
+// drop-in for exactly these two dirs).
+//
+//   site.create — render a vhost (listen/server_name/root/index/
+//                 try_files), write sites-available + symlink
+//                 sites-enabled, nginx -t, reload; rollback on failure
+//   site.remove — unlink + delete, nginx -t, reload; restore on failure
+//   site.read   — one vhost file's contents
+//
+// Error codes: site_error, validation_failed, not_found, guard.
+// ---------------------------------------------------------------------------
+
+// ---- site.create --------------------------------------------------------------
+
+message SiteCreateRequest {
+  string domain = 1;            // e.g. example.com
+  string root = 2;              // absolute path; default /var/www/<domain>
+  string port = 3;              // default "80"
+}
+
+message SiteCreateResponse {
+  string domain = 1;
+  string file = 2;   // sites-available path
+  string root = 3;
+  string listen = 4; // e.g. "80"
+}
+
+// ---- site.remove ----------------------------------------------------------------
+
+message SiteRemoveRequest {
+  string domain = 1;
+}
+
+message SiteRemoveResponse {
+  string domain = 1;
+  string file = 2;
+}
+
+// ---- site.read --------------------------------------------------------------------
+
+message SiteReadRequest {
+  string domain = 1;
+}
+
+message SiteReadResponse {
+  string domain = 1;
+  string file = 2;
+  string content = 3;
+}

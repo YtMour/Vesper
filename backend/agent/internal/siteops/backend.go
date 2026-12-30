@@ -1,0 +1,173 @@
+package siteops
+
+// backend.go — the exec half: sites-available/sites-enabled management
+// with nginx -t + reload and rollback on failure. Rootd runs it; the
+// unit carries a ReadWritePaths drop-in for the two site dirs (the
+// config tree is read-only under ProtectSystem=strict).
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/vesper/vesper/backend/agent/internal/nginxops"
+)
+
+// Backend is the surface register_siteops.go drives.
+type Backend interface {
+	Create(ctx context.Context, domain, root, port string) (SiteInfo, error)
+	Remove(ctx context.Context, domain string) (SiteInfo, error)
+	Read(ctx context.Context, domain string) (string, error)
+}
+
+// SiteInfo is create/remove's payload.
+type SiteInfo struct {
+	Domain string
+	File   string
+	Root   string
+	Listen string
+}
+
+// SiteBackend is the production Backend.
+type SiteBackend struct {
+	AvailableDir string
+	EnabledDir   string
+}
+
+func NewSiteBackend() *SiteBackend {
+	return &SiteBackend{
+		AvailableDir: "/etc/nginx/sites-available",
+		EnabledDir:   "/etc/nginx/sites-enabled",
+	}
+}
+
+func (b *SiteBackend) available(domain string) string {
+	return filepath.Join(b.AvailableDir, domain)
+}
+
+func (b *SiteBackend) enabled(domain string) string {
+	return filepath.Join(b.EnabledDir, domain)
+}
+
+// ---- create --------------------------------------------------------------------
+
+func (b *SiteBackend) Create(ctx context.Context, domain, root, port string) (SiteInfo, error) {
+	if err := ValidDomain(domain); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if port == "" {
+		port = "80"
+	}
+	if err := ValidPort(port); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if root == "" {
+		root = DefaultRoot(domain)
+	}
+	if err := ValidRoot(root); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	avail := b.available(domain)
+	if _, err := os.Stat(avail); err == nil {
+		return SiteInfo{}, &CodeError{Code: CodeGuard, Msg: "站点 " + domain + " 已存在"}
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "建 root 目录：" + err.Error()}
+	}
+	index := filepath.Join(root, "index.html")
+	if _, err := os.Stat(index); err != nil {
+		_ = os.WriteFile(index, []byte("<!doctype html>\n<title>"+domain+"</title>\n<h1>"+domain+"</h1>\n"), 0o644)
+	}
+	content := RenderVhost(domain, root, port)
+	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: err.Error()}
+	}
+	// relative symlink, Debian style: ../sites-available/<domain>
+	_ = os.Remove(b.enabled(domain))
+	if err := os.Symlink(filepath.Join("..", "sites-available", domain), b.enabled(domain)); err != nil {
+		_ = os.Remove(avail)
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "symlink：" + err.Error()}
+	}
+	// validate + reload, with rollback
+	if err := b.validateAndReload(); err != nil {
+		_ = os.Remove(b.enabled(domain))
+		_ = os.Remove(avail)
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "回滚：" + err.Error()}
+	}
+	return SiteInfo{Domain: domain, File: avail, Root: root, Listen: port}, nil
+}
+
+// ---- remove ------------------------------------------------------------------------
+
+func (b *SiteBackend) Remove(ctx context.Context, domain string) (SiteInfo, error) {
+	if err := ValidDomain(domain); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	avail := b.available(domain)
+	raw, err := os.ReadFile(avail)
+	if err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	_ = os.Remove(b.enabled(domain))
+	_ = os.Remove(avail)
+	if err := b.validateAndReload(); err != nil {
+		// restore
+		_ = os.WriteFile(avail, raw, 0o644)
+		_ = os.Symlink(filepath.Join("..", "sites-available", domain), b.enabled(domain))
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
+	}
+	return SiteInfo{Domain: domain, File: avail}, nil
+}
+
+// ---- read ------------------------------------------------------------------------------
+
+func (b *SiteBackend) Read(ctx context.Context, domain string) (string, error) {
+	if err := ValidDomain(domain); err != nil {
+		return "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	raw, err := os.ReadFile(b.available(domain))
+	if err != nil {
+		return "", &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	return string(raw), nil
+}
+
+// ---- nginx test + reload -----------------------------------------------------------------
+
+func (b *SiteBackend) validateAndReload() error {
+	conf, err := nginxops.TestConf()
+	if err != nil {
+		return fmt.Errorf("testConf：%w", err)
+	}
+	out, err := exec.Command("nginx", "-t", "-c", conf).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("nginx -t：%s", strings.TrimSpace(string(out)))
+	}
+	out, err = exec.Command("systemctl", "reload", "nginx").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("reload：%s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// ---- typed errors ----------------------------------------------------------------------------
+
+const (
+	CodeSite       = "site_error"
+	CodeValidation = "validation_failed"
+	CodeNotFound   = "not_found"
+	CodeGuard      = "guard"
+)
+
+// CodeError is a typed siteops error (rootd unwraps VesperErrorCode).
+type CodeError struct {
+	Code string
+	Msg  string
+}
+
+func (e *CodeError) Error() string           { return e.Msg }
+func (e *CodeError) Unwrap() error           { return nil }
+func (e *CodeError) VesperErrorCode() string { return e.Code }

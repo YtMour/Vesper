@@ -474,6 +474,22 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.NginxActionRequest{},
 			ResultProto:  &vespercv1.NginxActionResponse{},
 		},
+		// M2.3 batch 5 — site family (vhost create/remove/read).
+		"site.create": {
+			Name: "site.create", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SiteCreateRequest{},
+			ResultProto:  &vespercv1.SiteCreateResponse{},
+		},
+		"site.remove": {
+			Name: "site.remove", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SiteRemoveRequest{},
+			ResultProto:  &vespercv1.SiteRemoveResponse{},
+		},
+		"site.read": {
+			Name: "site.read", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SiteReadRequest{},
+			ResultProto:  &vespercv1.SiteReadResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

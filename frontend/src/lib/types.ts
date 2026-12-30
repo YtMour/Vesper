@@ -656,3 +656,16 @@ export interface NginxVhost {
   ssl: boolean;
   file: string;
 }
+
+export interface SiteCreateResult {
+  domain: string;
+  file: string;
+  root: string;
+  listen: string;
+}
+
+export interface SiteReadResult {
+  domain: string;
+  file: string;
+  content: string;
+}

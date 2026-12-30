@@ -702,8 +702,9 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 	registerSecurityOpsRoutes(s, api)
 
 	// ---- Sites REST (M2.3 batch 4) ---------------------------------------------
-	// Same task-wrapper discipline. See nginxops.go.
+	// Same task-wrapper discipline. See nginxops.go + siteops.go.
 	registerNginxOpsRoutes(s, api)
+	registerSiteOpsRoutes(s, api)
 
 	// SSE event stream.
 	if bus != nil {

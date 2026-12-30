@@ -53,6 +53,7 @@ import type {
   Fail2banStatus,
   NginxStatus,
   NginxVhost,
+  SiteReadResult,
   UnitItem,
   FirewallRulesResult,
   FirewallStatus,
@@ -1384,5 +1385,20 @@ export function useNginxPost(serverId: string | undefined) {
         void qc.invalidateQueries({ queryKey: ["nginx-vhosts", serverId] });
       }
     },
+  });
+}
+
+// ---- sites write surface (M2.3 batch 5) ---------------------------------------
+
+export function useSiteRead(serverId: string | undefined, domain: string) {
+  return useQuery({
+    queryKey: ["site-read", serverId, domain],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<SiteReadResult>>(
+        `/api/v1/servers/${serverId}/sites/read?domain=${encodeURIComponent(domain)}`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId && !!domain,
   });
 }

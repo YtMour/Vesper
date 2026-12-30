@@ -20,6 +20,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/snapshotops"
 	"github.com/vesper/vesper/backend/agent/internal/dbops"
 	"github.com/vesper/vesper/backend/agent/internal/nginxops"
+	"github.com/vesper/vesper/backend/agent/internal/siteops"
 	"github.com/vesper/vesper/backend/agent/internal/secops"
 	"github.com/vesper/vesper/backend/agent/internal/sysinfoops"
 )
@@ -179,6 +180,12 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	// Nginx op family (M2.3 batch 4, the site surface): status + vhost
 	// parsing + test/reload/restart — all root.
 	if err := RegisterNginxOps(reg, nginxops.NewSysBackend()); err != nil {
+		return err
+	}
+	// Site op family (M2.3 batch 5, the site write surface): vhost
+	// render + sites-available/enabled management. The unit carries a
+	// ReadWritePaths drop-in for the two site dirs.
+	if err := RegisterSiteOps(reg, siteops.NewSiteBackend()); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

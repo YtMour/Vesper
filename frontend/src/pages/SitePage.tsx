@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { CheckCircle2, Globe, RefreshCw, RotateCw } from "lucide-react";
+import { CheckCircle2, Eye, Globe, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { errMessage } from "../lib/api";
-import { useLocalServer, useNginxPost, useNginxStatus, useNginxVhosts } from "../lib/hooks";
+import { useLocalServer, useNginxPost, useNginxStatus, useNginxVhosts, useSiteRead } from "../lib/hooks";
+import type { NginxVhost } from "../lib/types";
 import { useUi } from "../stores/ui";
 import {
   Badge,
@@ -9,7 +10,9 @@ import {
   Card,
   CardHeader,
   ConfirmDialog,
+  Dialog,
   ErrorState,
+  Input,
   Mono,
   PageHeader,
   Spinner,
@@ -31,6 +34,13 @@ export function SitePage() {
   const vhosts = useNginxVhosts(sid);
   const post = useNginxPost(sid);
   const [restarting, setRestarting] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [domain, setDomain] = useState("");
+  const [root, setRoot] = useState("");
+  const [port, setPort] = useState("80");
+  const [removing, setRemoving] = useState<NginxVhost | null>(null);
+  const [viewing, setViewing] = useState<string>("");
+  const siteRead = useSiteRead(sid, viewing);
 
   const doTest = async () => {
     try {
@@ -45,6 +55,34 @@ export function SitePage() {
     try {
       await post.mutateAsync({ url: "/nginx/action", body: { action: "reload" } });
       toast("nginx 已 reload");
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doCreate = async () => {
+    try {
+      const r = (await post.mutateAsync({ url: "/sites/create", body: { domain, root: root || undefined, port: port || undefined } })) as {
+        file?: string;
+      };
+      toast(`站点 ${domain} 已创建：${r.file}`);
+      setCreating(false);
+      setDomain("");
+      setRoot("");
+      setPort("80");
+      void vhosts.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doRemove = async () => {
+    if (!removing) return;
+    try {
+      await post.mutateAsync({ url: "/sites/remove", body: { domain: removing.serverName.split(" ")[0] } });
+      toast(`站点 ${removing.serverName} 已删除`);
+      setRemoving(null);
+      void vhosts.refetch();
     } catch (e) {
       toast(errMessage(e), "error");
     }
@@ -124,7 +162,14 @@ export function SitePage() {
       </Card>
 
       <Card>
-        <CardHeader title="虚拟主机" />
+        <CardHeader
+          title="虚拟主机"
+          action={
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus className="size-3.5" /> 新建站点
+            </Button>
+          }
+        />
         {vhosts.isLoading && <div className="p-4"><Spinner /></div>}
         {vhosts.isError && <div className="p-4"><ErrorState error={vhosts.error} onRetry={() => void vhosts.refetch()} /></div>}
         {vhosts.data && vhosts.data.length === 0 && (
@@ -139,6 +184,7 @@ export function SitePage() {
                 <Th>root</Th>
                 <Th>SSL</Th>
                 <Th>来源</Th>
+                <Th className="text-right">操作</Th>
               </tr>
             </thead>
             <tbody>
@@ -149,12 +195,60 @@ export function SitePage() {
                   <Td><Mono>{v.root || "—"}</Mono></Td>
                   <Td>{v.ssl ? <Badge tone="success">ssl</Badge> : "—"}</Td>
                   <Td className="text-xs text-muted-foreground"><Mono>{v.file}</Mono></Td>
+                  <Td className="text-right">
+                    <span className="flex justify-end gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => setViewing(v.serverName.split(" ")[0] || v.listen)}>
+                        <Eye className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
+                        onClick={() => setRemoving(v)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </span>
+                  </Td>
                 </Tr>
               ))}
             </tbody>
           </Table>
         )}
       </Card>
+
+      <Dialog open={creating} onClose={() => setCreating(false)} title="新建站点">
+        <div className="space-y-3">
+          <Input placeholder="域名（如 example.com）" value={domain} onChange={(e) => setDomain(e.target.value)} autoFocus />
+          <Input placeholder="root（默认 /var/www/<域名>）" value={root} onChange={(e) => setRoot(e.target.value)} />
+          <Input placeholder="端口（默认 80）" value={port} onChange={(e) => setPort(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setCreating(false)}>取消</Button>
+            <Button size="sm" disabled={!domain || post.isPending} onClick={() => void doCreate()}>创建</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={!!viewing} onClose={() => setViewing("")} title={`配置 ${viewing}`}>
+        <div className="space-y-2">
+          {siteRead.isLoading && <Spinner />}
+          {siteRead.isError && <ErrorState error={siteRead.error} onRetry={() => void siteRead.refetch()} />}
+          {siteRead.data && (
+            <pre className="max-h-[50vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{siteRead.data.content}</pre>
+          )}
+        </div>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!removing}
+        title={`删除站点 ${removing?.serverName ?? ""}`}
+        description="移除 sites-enabled 符号链接和 sites-available 文件，然后 nginx -t + reload。"
+        confirmLabel="删除"
+        tone="danger"
+        busy={post.isPending}
+        onConfirm={() => void doRemove()}
+        onClose={() => setRemoving(null)}
+      />
 
       <ConfirmDialog
         open={restarting}

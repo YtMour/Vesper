@@ -72,6 +72,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerDatabaseOps(r)
 	registerSecurityOps(r)
 	registerNginxOps(r)
+	registerSiteOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -445,4 +446,22 @@ func registerNginxOps(r *opregistry.Registry) {
 	decl("nginx.status", "read", "", &vespercv1.NginxStatusRequest{}, &vespercv1.NginxStatusResponse{})
 	decl("nginx.vhosts", "read", "", &vespercv1.NginxVhostsRequest{}, &vespercv1.NginxVhostsResponse{})
 	decl("nginx.action", "write", "nginx", &vespercv1.NginxActionRequest{}, &vespercv1.NginxActionResponse{})
+}
+
+// registerSiteOps mirrors the three M2.3 site ops into the agent op
+// registry. Privilege root. create/remove take the "site" lock; read is
+// a lockless read.
+func registerSiteOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("site op routed to rootd")
+			},
+		})
+	}
+	decl("site.create", "write", "site", &vespercv1.SiteCreateRequest{}, &vespercv1.SiteCreateResponse{})
+	decl("site.remove", "write", "site", &vespercv1.SiteRemoveRequest{}, &vespercv1.SiteRemoveResponse{})
+	decl("site.read", "read", "", &vespercv1.SiteReadRequest{}, &vespercv1.SiteReadResponse{})
 }
