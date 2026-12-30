@@ -283,6 +283,14 @@ RenderVhostSSL 纯函数：两个 server 块——80 的 `return 301 https://$ho
 
 **环境注记**：VPS 的 vesper-web 容器走 host network 占 443——主机 nginx 的 443 块在容器在跑时 bind 不上。E2E 环境产物，不是代码问题；真实部署里 SSL 站点在容器腾出 443 后生效。
 
+### M2.3 数据库补全（2026-12-30，batch 7）
+
+三个新 op + dump 扩展：db.query（SQL console——psql -d 走 sudo peer 链带直连兜底、mysql -e 带 sudo 兜底、redis-cli 直跑；输出 ≤256KB 原样返回）/ db.user.create / db.user.drop（用户名校验 [a-z_][a-z0-9_]* postgres、[A-Za-z0-9_-] mysql；系统用户拒绝表 postgres、pg_*、root、mysql.sys、debian-sys-maint、mysql.session、repl、rdsadmin；密码单引号翻倍转义）。db.dump 加 redis 分支：bgsave → 等 rdb_bgsave_in_progress:0 → config get dir/dbfilename → RDB 拷进 dump 目录。
+
+前端：数据库页 SQL console（库下拉 + textarea + 输出 pre）+ 用户 tab 新建/删除。
+
+**VPS E2E（2026-12-30，10 项）**：query select version() → datname 两行表 → user.create e2euser → users 三用户 → drop → 回两用户 → **drop 系统用户 postgres → guard** → **注入用户名 `a"; drop role postgres; --` → validation_failed** → 空 SQL → validation_failed → 坏库名 → psql 报错文本当 output（console 语义）。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
