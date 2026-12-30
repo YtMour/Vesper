@@ -138,9 +138,9 @@ export function SystemPage() {
                 <StatCard label="运行时间" value={fmtUptime(overview.data.uptimeSeconds)} hint={`启动于 ${overview.data.bootTime || "—"}`} />
                 <StatCard
                   label="负载"
-                  value={overview.data.load1.toFixed(2)}
-                  hint={`5m ${overview.data.load5.toFixed(2)} · 15m ${overview.data.load15.toFixed(2)}`}
-                  tone={overview.data.load1 > Number(overview.data.cpuCores || 4) ? "warning" : "default"}
+                  value={Number(overview.data.load1 ?? 0).toFixed(2)}
+                  hint={`5m ${Number(overview.data.load5 ?? 0).toFixed(2)} · 15m ${Number(overview.data.load15 ?? 0).toFixed(2)}`}
+                  tone={Number(overview.data.load1 ?? 0) > Number(overview.data.cpuCores || 4) ? "warning" : "default"}
                 />
                 <StatCard
                   label="内存"

@@ -122,7 +122,7 @@ func (b *SysBackend) Disks(all bool) ([]Disk, error) {
 
 func isRealFS(t string) bool {
 	switch t {
-	case "ext4", "ext3", "ext2", "xfs", "btrfs", "zfs", "vfat", "exfat", "ntfs", "overlay", "f2fs":
+	case "ext4", "ext3", "ext2", "xfs", "btrfs", "zfs", "vfat", "exfat", "ntfs", "f2fs":
 		return true
 	}
 	return false

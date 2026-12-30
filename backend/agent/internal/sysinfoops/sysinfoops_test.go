@@ -97,19 +97,19 @@ func TestParseIPAddr(t *testing.T) {
 	text := `[
   {
     "ifname": "eth0",
-    "oper_state": "up",
+    "operstate": "UP",
+    "link_type": "ether",
+    "address": "02:00:00:aa:bb:cc",
     "mtu": 1500,
     "addr_info": [
       {"family": "inet", "local": "10.0.0.4", "prefixlen": 20, "scope": "global"},
       {"family": "inet6", "local": "fe80::1", "prefixlen": 64, "scope": "link"}
-    ],
-    "info": [
-      {"attributes": {"kind": "ether", "data": {"address": "02:00:00:aa:bb:cc"}}}
     ]
   },
   {
     "ifname": "lo",
-    "oper_state": "unknown",
+    "operstate": "unknown",
+    "link_type": "loopback",
     "mtu": 65536,
     "addr_info": [
       {"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host"}
@@ -121,7 +121,7 @@ func TestParseIPAddr(t *testing.T) {
 		t.Fatalf("got %d", len(ifaces))
 	}
 	eth := ifaces[0]
-	if eth.Name != "eth0" || eth.MAC != "02:00:00:aa:bb:cc" || eth.MTU != 1500 {
+	if eth.Name != "eth0" || eth.MAC != "02:00:00:aa:bb:cc" || eth.MTU != 1500 || eth.State != "UP" {
 		t.Fatalf("eth0: %+v", eth)
 	}
 	if len(eth.Addrs4) != 1 || eth.Addrs4[0] != "10.0.0.4/20" {

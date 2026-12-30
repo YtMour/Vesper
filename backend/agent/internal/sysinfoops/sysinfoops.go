@@ -226,13 +226,12 @@ type ipAddrInfo struct {
 }
 
 type ipAddr struct {
-	IfName      string       `json:"ifname"`
-	Module      string       `json:"module"`
-	LinkIndex   int          `json:"link_index"`
-	OperState   string       `json:"oper_state"`
-	MTU         int          `json:"mtu"`
-	Group       int          `json:"group"`
-	Addresses   []ipAddrInfo `json:"addr_info"`
+	IfName    string       `json:"ifname"`
+	Operstate string       `json:"operstate"`
+	LinkType  string       `json:"link_type"`
+	Address   string       `json:"address"` // top-level MAC on modern iproute2
+	MTU       int          `json:"mtu"`
+	Addresses []ipAddrInfo `json:"addr_info"`
 }
 
 type ipAddrMAC struct {
@@ -248,20 +247,25 @@ type ipAddrMAC struct {
 // in info). Returns interfaces keyed by name.
 func ParseIPAddr(text string) []NetIface {
 	var raw []struct {
-		IfName    string          `json:"ifname"`
-		OperState string          `json:"oper_state"`
-		MTU       int             `json:"mtu"`
-		AddrInfo  []ipAddrInfo    `json:"addr_info"`
-		Info      []ipAddrMAC     `json:"info"`
+		IfName    string       `json:"ifname"`
+		Operstate string       `json:"operstate"`
+		LinkType  string       `json:"link_type"`
+		Address   string       `json:"address"`
+		MTU       int          `json:"mtu"`
+		AddrInfo  []ipAddrInfo `json:"addr_info"`
+		Info      []ipAddrMAC  `json:"info"` // older iproute2 -d shape
 	}
 	if err := json.Unmarshal([]byte(text), &raw); err != nil {
 		return nil
 	}
 	var out []NetIface
 	for _, r := range raw {
-		it := NetIface{Name: r.IfName, State: r.OperState, MTU: int64(r.MTU)}
+		it := NetIface{Name: r.IfName, State: r.Operstate, MTU: int64(r.MTU)}
+		if r.LinkType == "ether" {
+			it.MAC = r.Address
+		}
 		for _, inf := range r.Info {
-			if inf.Attributes.Kind == "ether" {
+			if inf.Attributes.Kind == "ether" && it.MAC == "" {
 				it.MAC = inf.Attributes.Data.Address
 			}
 		}
