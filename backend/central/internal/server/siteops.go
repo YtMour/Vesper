@@ -14,6 +14,13 @@ func registerSiteOpsRoutes(s *Server, api *gin.RouterGroup) {
 	sg.GET("/read", func(c *gin.Context) {
 		runScopedOp(s, c, "site.read", map[string]any{"domain": c.Query("domain")}, 60)
 	})
+	sg.GET("/logs", func(c *gin.Context) {
+		params := map[string]any{"domain": c.Query("domain")}
+		if q := c.Query("lines"); q != "" {
+			params["lines"] = q
+		}
+		runScopedOp(s, c, "site.logs", params, 90)
+	})
 
 	sgAdmin := sg.Group("", authsvc.Require(authsvc.PermSiteAdmin))
 	sgAdmin.POST("/create", func(c *gin.Context) {
@@ -40,6 +47,14 @@ func registerSiteOpsRoutes(s *Server, api *gin.RouterGroup) {
 		}
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "site.ssl.off", map[string]any{"domain": body.Domain}, 120)
+	})
+	sgAdmin.POST("/update", func(c *gin.Context) {
+		var body struct {
+			Domain  string `json:"domain"`
+			Content string `json:"content"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "site.update", map[string]any{"domain": body.Domain, "content": body.Content}, 120)
 	})
 	sgAdmin.POST("/remove", func(c *gin.Context) {
 		var body struct {

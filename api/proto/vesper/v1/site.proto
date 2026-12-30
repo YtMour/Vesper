@@ -47,6 +47,31 @@ message SiteRemoveResponse {
   string file = 2;
 }
 
+// ---- site.update (vhost editor) -----------------------------------------------------
+
+message SiteUpdateRequest {
+  string domain = 1;
+  string content = 2; // full vhost file content, ≤64KB
+}
+
+message SiteUpdateResponse {
+  string domain = 1;
+  string file = 2;
+}
+
+// ---- site.logs --------------------------------------------------------------------------
+
+message SiteLogsRequest {
+  string domain = 1;
+  int32 lines = 2; // default 200, max 2000
+}
+
+message SiteLogsResponse {
+  string domain = 1;
+  string content = 2; // tail of the vhost's access log, ≤256KB
+  string path = 3;    // which log file was read
+}
+
 // ---- site.ssl / site.ssl.off ------------------------------------------------------
 
 message SiteSSLRequest {

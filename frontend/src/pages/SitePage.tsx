@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { CheckCircle2, Eye, Globe, Lock, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
+import { CheckCircle2, Eye, FileText, Globe, Lock, Pencil, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useLocalServer, useNginxPost, useNginxStatus, useNginxVhosts, useSiteRead } from "../lib/hooks";
+import { api } from "../lib/api";
 import type { NginxVhost } from "../lib/types";
 import { useUi } from "../stores/ui";
 import {
@@ -42,6 +43,10 @@ export function SitePage() {
   const [sslDomain, setSslDomain] = useState<string>("");
   const [certFile, setCertFile] = useState("");
   const [keyFile, setKeyFile] = useState("");
+  const [editing, setEditing] = useState<string>("");
+  const [editContent, setEditContent] = useState("");
+  const [logsDomain, setLogsDomain] = useState<string>("");
+  const [logsOut, setLogsOut] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string>("");
   const siteRead = useSiteRead(sid, viewing);
 
@@ -111,6 +116,45 @@ export function SitePage() {
       void vhosts.refetch();
     } catch (e) {
       toast(errMessage(e), "error");
+    }
+  };
+
+  const openEditor = async (domain: string) => {
+    setEditing(domain);
+    setEditContent("");
+    try {
+      const r = await api.get<{ status: string; result?: { result?: { content?: string } } }>(
+        `/api/v1/servers/${sid}/sites/read?domain=${encodeURIComponent(domain)}`,
+      );
+      const inner = (r.result?.result ?? r.result) as { content?: string } | undefined;
+      setEditContent(inner?.content ?? "");
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doUpdate = async () => {
+    try {
+      await post.mutateAsync({ url: "/sites/update", body: { domain: editing, content: editContent } });
+      toast(`站点 ${editing} 已更新`);
+      setEditing("");
+      void vhosts.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const openLogs = async (domain: string) => {
+    setLogsDomain(domain);
+    setLogsOut(null);
+    try {
+      const r = await api.get<{ status: string; result?: { result?: { content?: string; path?: string } } }>(
+        `/api/v1/servers/${sid}/sites/logs?domain=${encodeURIComponent(domain)}&lines=200`,
+      );
+      const inner = (r.result?.result ?? r.result) as { content?: string; path?: string } | undefined;
+      setLogsOut((inner?.content || "(无日志)") + (inner?.path ? `\n--- ${inner.path}` : ""));
+    } catch (e) {
+      setLogsOut("错误：" + errMessage(e));
     }
   };
 
@@ -223,8 +267,26 @@ export function SitePage() {
                   <Td className="text-xs text-muted-foreground"><Mono>{v.file}</Mono></Td>
                   <Td className="text-right">
                     <span className="flex justify-end gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => setViewing(v.serverName.split(" ")[0] || v.listen)}>
+                      <Button variant="ghost" size="sm" title="配置" onClick={() => setViewing(v.serverName.split(" ")[0] || v.listen)}>
                         <Eye className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="编辑"
+                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
+                        onClick={() => void openEditor(v.serverName.split(" ")[0] || "")}
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="日志"
+                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
+                        onClick={() => void openLogs(v.serverName.split(" ")[0] || "")}
+                      >
+                        <FileText className="size-3.5" />
                       </Button>
                       <Button
                         variant="ghost"
@@ -272,6 +334,24 @@ export function SitePage() {
             <pre className="max-h-[50vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{siteRead.data.content}</pre>
           )}
         </div>
+      </Dialog>
+
+      <Dialog open={!!editing} onClose={() => setEditing("")} title={`编辑配置（${editing}）`}>
+        <div className="space-y-2">
+          <textarea
+            className="h-[50vh] w-full rounded border border-border bg-muted/30 p-2 font-mono text-xs"
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setEditing("")}>取消</Button>
+            <Button size="sm" disabled={!editContent || post.isPending} onClick={() => void doUpdate()}>保存并 reload</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={!!logsDomain} onClose={() => setLogsDomain("")} title={`访问日志（${logsDomain}）`}>
+        <pre className="max-h-[60vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{logsOut ?? "读取中…"}</pre>
       </Dialog>
 
       <Dialog open={!!sslDomain} onClose={() => setSslDomain("")} title={`启用 SSL（${sslDomain}）`}>

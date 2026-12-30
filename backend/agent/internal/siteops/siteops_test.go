@@ -110,3 +110,35 @@ func TestParseRoot(t *testing.T) {
 		t.Fatalf("no root: %q", got)
 	}
 }
+
+func TestValidSiteContent(t *testing.T) {
+	ok := RenderVhost("example.com", "/srv/x", "80")
+	if err := ValidSiteContent(ok); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidSiteContent(""); err == nil {
+		t.Fatal("empty accepted")
+	}
+	if err := ValidSiteContent("server {"); err == nil {
+		t.Fatal("unbalanced accepted")
+	}
+	if err := ValidSiteContent("listen 80;"); err == nil {
+		t.Fatal("no server block accepted")
+	}
+	if err := ValidSiteContent(strings.Repeat("x", MaxSiteBytes+1)); err == nil {
+		t.Fatal("oversize accepted")
+	}
+}
+
+func TestParseAccessLog(t *testing.T) {
+	content := "server {\n    listen 80;\n    access_log /var/log/site/access.log;\n    root /srv;\n}\n"
+	if got := ParseAccessLog(content); got != "/var/log/site/access.log" {
+		t.Fatalf("got %q", got)
+	}
+	if got := ParseAccessLog("server {\n    access_log off;\n}\n"); got != "" {
+		t.Fatalf("off: %q", got)
+	}
+	if got := ParseAccessLog("server {\n    listen 80;\n}\n"); got != "" {
+		t.Fatalf("none: %q", got)
+	}
+}

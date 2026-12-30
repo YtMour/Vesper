@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/vesper/vesper/backend/agent/internal/nginxops"
 )
@@ -24,6 +25,8 @@ type Backend interface {
 	Read(ctx context.Context, domain string) (string, error)
 	SSL(ctx context.Context, domain, certFile, keyFile string) (SiteInfo, error)
 	SSLOff(ctx context.Context, domain string) (SiteInfo, error)
+	Update(ctx context.Context, domain, content string) (SiteInfo, error)
+	Logs(ctx context.Context, domain string, lines int32) (string, string, error)
 }
 
 // SiteInfo is create/remove's payload.
@@ -136,6 +139,72 @@ func (b *SiteBackend) Read(ctx context.Context, domain string) (string, error) {
 		return "", &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
 	}
 	return string(raw), nil
+}
+
+// ---- update -----------------------------------------------------------------------------
+
+func (b *SiteBackend) Update(ctx context.Context, domain, content string) (SiteInfo, error) {
+	if err := ValidDomain(domain); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if err := ValidSiteContent(content); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	avail := b.available(domain)
+	raw, err := os.ReadFile(avail)
+	if err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: err.Error()}
+	}
+	if err := b.validateAndReload(); err != nil {
+		_ = os.WriteFile(avail, raw, 0o644) // rollback
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
+	}
+	return SiteInfo{Domain: domain, File: avail}, nil
+}
+
+// ---- logs ----------------------------------------------------------------------------------
+
+func (b *SiteBackend) Logs(ctx context.Context, domain string, lines int32) (string, string, error) {
+	if err := ValidDomain(domain); err != nil {
+		return "", "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if lines <= 0 {
+		lines = 200
+	}
+	if lines > 2000 {
+		lines = 2000
+	}
+	raw, err := os.ReadFile(b.available(domain))
+	if err != nil {
+		return "", "", &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	path := ParseAccessLog(string(raw))
+	if path == "" {
+		// http-level default from the main config, else the Debian default
+		path = "/var/log/nginx/access.log"
+		if main, err := os.ReadFile("/etc/nginx/nginx.conf"); err == nil {
+			if p := ParseAccessLog(string(main)); p != "" {
+				path = p
+			}
+		}
+	}
+	if _, err := os.Stat(path); err != nil {
+		return "", path, &CodeError{Code: CodeNotFound, Msg: "日志文件不存在：" + path}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "tail", "-n", fmt.Sprint(lines), path).CombinedOutput()
+	if err != nil && len(out) == 0 {
+		return "", path, &CodeError{Code: CodeSite, Msg: "tail: " + err.Error()}
+	}
+	text := string(out)
+	if len(text) > MaxLogBytes {
+		text = text[len(text)-MaxLogBytes:]
+	}
+	return text, path, nil
 }
 
 // ---- ssl -----------------------------------------------------------------------------

@@ -128,3 +128,59 @@ server {
 }
 `, domain, domain, certFile, keyFile, root)
 }
+
+// MaxSiteBytes caps one vhost file.
+const MaxSiteBytes = 64 * 1024
+
+// MaxLogBytes caps one logs response.
+const MaxLogBytes = 256 * 1024
+
+// ValidSiteContent: non-empty, balanced braces, contains a server block.
+func ValidSiteContent(s string) error {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return fmt.Errorf("配置为空")
+	}
+	if len(s) > MaxSiteBytes {
+		return fmt.Errorf("配置超过 64KB")
+	}
+	depth := 0
+	for _, r := range s {
+		switch r {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				return fmt.Errorf("花括号不配对")
+			}
+		}
+	}
+	if depth != 0 {
+		return fmt.Errorf("花括号不配对")
+	}
+	if !strings.Contains(s, "server") {
+		return fmt.Errorf("配置里没有 server 块")
+	}
+	return nil
+}
+
+// ParseAccessLog pulls the access_log path out of a vhost file (first
+// directive wins; empty means "inherit the http-level default").
+func ParseAccessLog(content string) string {
+	for _, line := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(line)
+		rest, ok := strings.CutPrefix(trimmed, "access_log ")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(rest)
+		if len(fields) > 0 {
+			path := strings.TrimSuffix(fields[0], ";")
+			if path != "off" && path != "" {
+				return path
+			}
+		}
+	}
+	return ""
+}

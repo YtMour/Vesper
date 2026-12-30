@@ -505,6 +505,16 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SiteReadRequest{},
 			ResultProto:  &vespercv1.SiteReadResponse{},
 		},
+		"site.update": {
+			Name: "site.update", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SiteUpdateRequest{},
+			ResultProto:  &vespercv1.SiteUpdateResponse{},
+		},
+		"site.logs": {
+			Name: "site.logs", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SiteLogsRequest{},
+			ResultProto:  &vespercv1.SiteLogsResponse{},
+		},
 		"site.ssl": {
 			Name: "site.ssl", Risk: "write", Privilege: "root",
 			RequestProto: &vespercv1.SiteSSLRequest{},

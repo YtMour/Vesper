@@ -54,6 +54,38 @@ func RegisterSiteOps(reg *RootRegistry, b siteops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "site.update",
+		Params: &vespercv1.SiteUpdateRequest{},
+		Result: &vespercv1.SiteUpdateResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SiteUpdateRequest)
+			info, err := b.Update(ctx, r.GetDomain(), r.GetContent())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SiteUpdateResponse{Domain: info.Domain, File: info.File}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "site.logs",
+		Params: &vespercv1.SiteLogsRequest{},
+		Result: &vespercv1.SiteLogsResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SiteLogsRequest)
+			content, path, err := b.Logs(ctx, r.GetDomain(), r.GetLines())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SiteLogsResponse{Domain: r.GetDomain(), Content: content, Path: path}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "site.ssl",
 		Params: &vespercv1.SiteSSLRequest{},
 		Result: &vespercv1.SiteSSLResponse{},

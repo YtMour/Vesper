@@ -468,5 +468,7 @@ func registerSiteOps(r *opregistry.Registry) {
 	decl("site.remove", "write", "site", &vespercv1.SiteRemoveRequest{}, &vespercv1.SiteRemoveResponse{})
 	decl("site.ssl", "write", "site", &vespercv1.SiteSSLRequest{}, &vespercv1.SiteSSLResponse{})
 	decl("site.ssl.off", "write", "site", &vespercv1.SiteSSLOffRequest{}, &vespercv1.SiteSSLOffResponse{})
+	decl("site.update", "write", "site", &vespercv1.SiteUpdateRequest{}, &vespercv1.SiteUpdateResponse{})
+	decl("site.logs", "read", "", &vespercv1.SiteLogsRequest{}, &vespercv1.SiteLogsResponse{})
 	decl("site.read", "read", "", &vespercv1.SiteReadRequest{}, &vespercv1.SiteReadResponse{})
 }
