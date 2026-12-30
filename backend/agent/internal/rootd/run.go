@@ -18,6 +18,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/firewallops"
 	"github.com/vesper/vesper/backend/agent/internal/procops"
 	"github.com/vesper/vesper/backend/agent/internal/snapshotops"
+	"github.com/vesper/vesper/backend/agent/internal/dbops"
 	"github.com/vesper/vesper/backend/agent/internal/sysinfoops"
 )
 
@@ -160,6 +161,12 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	// Host-tools op family (M2.3): overview/disks/network/journal reads and
 	// the clean write — all /proc and exec, all root.
 	if err := RegisterSysinfoOps(reg, sysinfoops.NewSysBackend()); err != nil {
+		return err
+	}
+	// Database op family (M2.3 batch 2): engine detection + databases/users/
+	// create/drop/dump through the CLIs; dumps land beside the backups.
+	dumpDir := filepath.Join(filepath.Dir(cfg.AuditDir), "dumps")
+	if err := RegisterDatabaseOps(reg, dbops.NewDbBackend(dumpDir)); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

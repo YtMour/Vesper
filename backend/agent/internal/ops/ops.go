@@ -69,6 +69,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerProcOps(r)
 	registerSnapshotOps(r)
 	registerSysinfoOps(r)
+	registerDatabaseOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -383,4 +384,25 @@ func registerSysinfoOps(r *opregistry.Registry) {
 	decl("sysinfo.network", "read", "", &vespercv1.SysinfoNetworkRequest{}, &vespercv1.SysinfoNetworkResponse{})
 	decl("sysinfo.journal", "read", "", &vespercv1.SysinfoJournalRequest{}, &vespercv1.SysinfoJournalResponse{})
 	decl("sysinfo.clean", "write", "clean", &vespercv1.SysinfoCleanRequest{}, &vespercv1.SysinfoCleanResponse{})
+}
+
+// registerDatabaseOps mirrors the six M2.3 database ops into the agent op
+// registry. Privilege root. create/drop/dump take the "dbops" lock;
+// list/databases/users are lockless reads.
+func registerDatabaseOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("database op routed to rootd")
+			},
+		})
+	}
+	decl("db.list", "read", "", &vespercv1.DbListRequest{}, &vespercv1.DbListResponse{})
+	decl("db.databases", "read", "", &vespercv1.DbDatabasesRequest{}, &vespercv1.DbDatabasesResponse{})
+	decl("db.users", "read", "", &vespercv1.DbUsersRequest{}, &vespercv1.DbUsersResponse{})
+	decl("db.create", "write", "dbops", &vespercv1.DbCreateRequest{}, &vespercv1.DbCreateResponse{})
+	decl("db.drop", "write", "dbops", &vespercv1.DbDropRequest{}, &vespercv1.DbDropResponse{})
+	decl("db.dump", "write", "dbops", &vespercv1.DbDumpRequest{}, &vespercv1.DbDumpResponse{})
 }

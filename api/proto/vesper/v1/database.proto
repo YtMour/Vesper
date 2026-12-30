@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Database typed-op contracts (M2.3 host-tools, batch 2).
+//
+// Six ops, all privilege: root — the CLIs run as root and fall back to
+// `sudo -u postgres` / peer socket auth, and dumps land in rootd's dump
+// directory.
+//
+//   db.list      — engine detection (postgres / mysql / redis): installed,
+//                  running, version, port
+//   db.databases — databases of one engine with sizes
+//   db.users     — database users of one engine
+//   db.create    — create a database
+//   db.drop      — drop a database (system-name guard)
+//   db.dump      — pg_dump / mysqldump into the dump directory
+//
+// Error codes: db_error, validation_failed, not_found, guard.
+// ---------------------------------------------------------------------------
+
+// ---- db.list ----------------------------------------------------------------
+
+message DbEngineInstance {
+  string engine = 1;  // postgres / mysql / redis
+  bool installed = 2; // CLI present on PATH
+  bool running = 3;   // port answers
+  string version = 4;
+  string port = 5;    // protojson int64
+}
+
+message DbListRequest {}
+
+message DbListResponse {
+  repeated DbEngineInstance instances = 1;
+}
+
+// ---- db.databases --------------------------------------------------------------
+
+message DbDatabaseInfo {
+  string name = 1;
+  string size = 2; // bytes, protojson int64
+}
+
+message DbDatabasesRequest {
+  string engine = 1; // postgres / mysql / redis
+}
+
+message DbDatabasesResponse {
+  repeated DbDatabaseInfo databases = 1;
+}
+
+// ---- db.users -------------------------------------------------------------------
+
+message DbUserInfo {
+  string name = 1;
+  string host = 2; // mysql host column; empty for postgres/redis
+}
+
+message DbUsersRequest {
+  string engine = 1;
+}
+
+message DbUsersResponse {
+  repeated DbUserInfo users = 1;
+}
+
+// ---- db.create --------------------------------------------------------------------
+
+message DbCreateRequest {
+  string engine = 1;
+  string name = 2;
+}
+
+message DbCreateResponse {
+  string engine = 1;
+  string name = 2;
+}
+
+// ---- db.drop ------------------------------------------------------------------------
+
+message DbDropRequest {
+  string engine = 1;
+  string name = 2;
+}
+
+message DbDropResponse {
+  string engine = 1;
+  string name = 2;
+}
+
+// ---- db.dump ------------------------------------------------------------------------
+
+message DbDumpRequest {
+  string engine = 1;
+  string name = 2;
+}
+
+message DbDumpResponse {
+  string engine = 1;
+  string name = 2;
+  string file = 3;  // absolute path of the dump file
+  string size = 4;  // bytes, protojson int64
+}

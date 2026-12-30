@@ -576,3 +576,30 @@ export interface CleanResult {
   output: string;
   ok: boolean;
 }
+
+// ---- databases (M2.3 batch 2) ------------------------------------------------
+
+export interface DbEngineInstance {
+  engine: string;
+  installed: boolean;
+  running: boolean;
+  version: string;
+  port: string; // protojson int64
+}
+
+export interface DbDatabaseInfo {
+  name: string;
+  size: string; // bytes (redis: key count)
+}
+
+export interface DbUserInfo {
+  name: string;
+  host: string;
+}
+
+export interface DbDumpResult {
+  engine: string;
+  name: string;
+  file: string;
+  size: string;
+}

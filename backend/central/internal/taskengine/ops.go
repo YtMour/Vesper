@@ -398,6 +398,38 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SysinfoCleanRequest{},
 			ResultProto:  &vespercv1.SysinfoCleanResponse{},
 		},
+		// M2.3 batch 2 — database family (detection + databases/users/create/
+		// drop/dump through the CLIs).
+		"db.list": {
+			Name: "db.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.DbListRequest{},
+			ResultProto:  &vespercv1.DbListResponse{},
+		},
+		"db.databases": {
+			Name: "db.databases", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.DbDatabasesRequest{},
+			ResultProto:  &vespercv1.DbDatabasesResponse{},
+		},
+		"db.users": {
+			Name: "db.users", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.DbUsersRequest{},
+			ResultProto:  &vespercv1.DbUsersResponse{},
+		},
+		"db.create": {
+			Name: "db.create", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.DbCreateRequest{},
+			ResultProto:  &vespercv1.DbCreateResponse{},
+		},
+		"db.drop": {
+			Name: "db.drop", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.DbDropRequest{},
+			ResultProto:  &vespercv1.DbDropResponse{},
+		},
+		"db.dump": {
+			Name: "db.dump", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.DbDumpRequest{},
+			ResultProto:  &vespercv1.DbDumpResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).
