@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Ban, CheckCircle2, RefreshCw, RotateCw, ShieldAlert, XCircle } from "lucide-react";
 import { errMessage } from "../lib/api";
-import { useFail2banStatus, useLocalServer, useSecPost, useSshdConfig } from "../lib/hooks";
+import { useCertList, useFail2banStatus, useLocalServer, useSecPost, useSshdConfig } from "../lib/hooks";
+import type { CertInfo } from "../lib/types";
 import type { F2BJail } from "../lib/types";
 import { useUi } from "../stores/ui";
 import {
@@ -32,7 +33,11 @@ export function SecurityPage() {
   const toast = useUi((s) => s.toast);
   const sshd = useSshdConfig(sid);
   const f2b = useFail2banStatus(sid);
+  const certs = useCertList(sid);
   const post = useSecPost(sid);
+  const [issuing, setIssuing] = useState(false);
+  const [issueDomain, setIssueDomain] = useState("");
+  const [issueEmail, setIssueEmail] = useState("");
   const [restarting, setRestarting] = useState(false);
   const [banDialog, setBanDialog] = useState<F2BJail | null>(null);
   const [banIp, setBanIp] = useState("");
@@ -105,6 +110,7 @@ export function SecurityPage() {
             onClick={() => {
               void sshd.refetch();
               void f2b.refetch();
+              void certs.refetch();
             }}
           >
             <RefreshCw className="size-3.5" /> 刷新
@@ -235,6 +241,90 @@ export function SecurityPage() {
           </Table>
         )}
       </Card>
+
+      {/* certs */}
+      <Card>
+        <CardHeader
+          title={
+            <span className="flex items-center gap-2">
+              证书
+              {certs.data && (
+                <Badge tone={certs.data.installed ? "success" : "muted"}>
+                  {certs.data.installed ? "certbot" : "未安装"}
+                </Badge>
+              )}
+            </span>
+          }
+          action={
+            <Button size="sm" disabled={post.isPending} onClick={() => setIssuing(true)}>
+              签发证书
+            </Button>
+          }
+        />
+        {certs.isLoading && <div className="p-4"><Spinner /></div>}
+        {certs.isError && <div className="p-4"><ErrorState error={certs.error} onRetry={() => void certs.refetch()} /></div>}
+        {certs.data && !certs.data.installed && (
+          <div className="p-4 text-sm text-muted-foreground">certbot 不在 PATH。</div>
+        )}
+        {certs.data && certs.data.installed && certs.data.certs.length === 0 && (
+          <div className="p-4 text-sm text-muted-foreground">还没有证书。</div>
+        )}
+        {certs.data && certs.data.certs.length > 0 && (
+          <Table>
+            <thead>
+              <tr>
+                <Th>域名</Th>
+                <Th>SAN</Th>
+                <Th>到期</Th>
+                <Th>状态</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {certs.data.certs.map((c: CertInfo) => (
+                <Tr key={c.domain}>
+                  <Td><Mono>{c.domain}</Mono></Td>
+                  <Td className="text-xs text-muted-foreground">{c.sans.join(", ") || "—"}</Td>
+                  <Td className="text-xs"><Mono>{c.expiry}</Mono></Td>
+                  <Td>
+                    <Badge tone={c.status === "VALID" ? "success" : c.status === "EXPIRED" ? "destructive" : "muted"}>
+                      {c.status}
+                    </Badge>
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+
+      <Dialog open={issuing} onClose={() => setIssuing(false)} title="签发证书（certbot webroot）">
+        <div className="space-y-3">
+          <Input placeholder="域名" value={issueDomain} onChange={(e) => setIssueDomain(e.target.value)} autoFocus />
+          <Input placeholder="邮箱（可选）" value={issueEmail} onChange={(e) => setIssueEmail(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setIssuing(false)}>取消</Button>
+            <Button
+              size="sm"
+              disabled={!issueDomain || post.isPending}
+              onClick={async () => {
+                try {
+                  const r = (await post.mutateAsync({ url: "/security/certs/issue", body: { domain: issueDomain, email: issueEmail } })) as {
+                    cert_path?: string;
+                  };
+                  toast(`证书已签发：${r.cert_path}`);
+                  setIssuing(false);
+                  setIssueDomain("");
+                  void certs.refetch();
+                } catch (e) {
+                  toast(errMessage(e), "error");
+                }
+              }}
+            >
+              签发
+            </Button>
+          </div>
+        </div>
+      </Dialog>
 
       <ConfirmDialog
         open={restarting}

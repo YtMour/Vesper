@@ -22,6 +22,8 @@ type Backend interface {
 	SshdAction(ctx context.Context, action string, force bool) (string, error)
 	F2BStatus() (F2BStatusResult, error)
 	F2BAction(ctx context.Context, jail, action, ip string) (string, error)
+	Certs() (bool, []CertInfo, error)
+	CertIssue(ctx context.Context, domain, email, staging string) (string, string, string, error)
 }
 
 // SshdConfigResult is sshd.config's payload.
@@ -220,3 +222,80 @@ type CodeError struct {
 func (e *CodeError) Error() string           { return e.Msg }
 func (e *CodeError) Unwrap() error           { return nil }
 func (e *CodeError) VesperErrorCode() string { return e.Code }
+// ---- certbot ---------------------------------------------------------------------------
+
+// Certs lists the certificates certbot knows about.
+func (b *SysBackend) Certs() (bool, []CertInfo, error) {
+	var installed bool
+	if _, err := exec.LookPath("certbot"); err == nil {
+		installed = true
+	}
+	if !installed {
+		return false, nil, nil
+	}
+	out, err := exec.Command("certbot", "certificates").CombinedOutput()
+	if err != nil && len(out) == 0 {
+		return true, nil, &CodeError{Code: CodeSec, Msg: "certbot certificates: " + err.Error()}
+	}
+	return true, ParseCertbotCertificates(string(out)), nil
+}
+
+// CertIssue runs certbot certonly --webroot (the panel's own nginx
+// serves /.well-known/acme-challenge from the vhost root — the vhost
+// template needs the challenge location; webroot avoids the nginx
+// plugin dependency).
+func (b *SysBackend) CertIssue(ctx context.Context, domain, email, staging string) (string, string, string, error) {
+	if err := ValidDomainName(domain); err != nil {
+		return "", "", "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	args := []string{"certonly", "--webroot", "-d", domain,
+		"--webroot-path", "/var/www/certbot"}
+	if email != "" {
+		args = append(args, "--non-interactive", "--agree-tos", "-m", email)
+	} else {
+		args = append(args, "--non-interactive", "--agree-tos", "--register-unsafely-without-email")
+	}
+	if staging != "" && staging != "false" {
+		args = append(args, "--test-cert")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 300*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "certbot", args...)
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if len(text) > 4096 {
+		text = text[len(text)-4096:]
+	}
+	if err != nil {
+		return domain, "", "", &CodeError{Code: CodeSec, Msg: "certbot: " + err.Error() + "\n" + text}
+	}
+	certPath := "/etc/letsencrypt/live/" + domain + "/fullchain.pem"
+	keyPath := "/etc/letsencrypt/live/" + domain + "/privkey.pem"
+	return domain, certPath, keyPath, nil
+}
+
+// ValidDomainName reuses the site family's domain rule (the cert family
+// validates the same shape).
+func ValidDomainName(s string) error {
+	if s == "" || len(s) > 253 {
+		return fmt.Errorf("域名无效")
+	}
+	if strings.ContainsAny(s, " /\t\\\n") || strings.HasPrefix(s, ".") || strings.HasSuffix(s, ".") {
+		return fmt.Errorf("域名 %q 含非法字符", s)
+	}
+	for _, label := range strings.Split(s, ".") {
+		if label == "" || len(label) > 63 {
+			return fmt.Errorf("域名 %q 的标签无效", s)
+		}
+		for _, r := range label {
+			ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-'
+			if !ok {
+				return fmt.Errorf("域名 %q 含非法字符", s)
+			}
+		}
+	}
+	if !strings.Contains(s, ".") {
+		return fmt.Errorf("域名 %q 至少一个点", s)
+	}
+	return nil
+}

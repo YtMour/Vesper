@@ -102,6 +102,46 @@ func RegisterSecurityOps(reg *RootRegistry, b secops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "cert.list",
+		Params: &vespercv1.CertListRequest{},
+		Result: &vespercv1.CertListResponse{},
+		Handler: func(ctx context.Context, _ proto.Message, _ string) (proto.Message, error) {
+			installed, certs, err := b.Certs()
+			if err != nil {
+				return nil, err
+			}
+			out := &vespercv1.CertListResponse{Installed: installed}
+			for _, c := range certs {
+				out.Certs = append(out.Certs, &vespercv1.CertInfo{
+					Domain: c.Domain, Sans: c.SANs, CertPath: c.CertPath,
+					KeyPath: c.KeyPath, Expiry: c.Expiry, Status: c.Status,
+				})
+			}
+			return out, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "cert.issue",
+		Params: &vespercv1.CertIssueRequest{},
+		Result: &vespercv1.CertIssueResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.CertIssueRequest)
+			domain, certPath, keyPath, err := b.CertIssue(ctx, r.GetDomain(), r.GetEmail(), r.GetStaging())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.CertIssueResponse{
+				Domain: domain, CertPath: certPath, KeyPath: keyPath,
+			}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "fail2ban.action",
 		Params: &vespercv1.Fail2BanActionRequest{},
 		Result: &vespercv1.Fail2BanActionResponse{},

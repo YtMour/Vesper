@@ -472,6 +472,16 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.Fail2BanActionRequest{},
 			ResultProto:  &vespercv1.Fail2BanActionResponse{},
 		},
+		"cert.list": {
+			Name: "cert.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.CertListRequest{},
+			ResultProto:  &vespercv1.CertListResponse{},
+		},
+		"cert.issue": {
+			Name: "cert.issue", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.CertIssueRequest{},
+			ResultProto:  &vespercv1.CertIssueResponse{},
+		},
 		// M2.3 batch 4 — nginx family (status/vhosts/action, the site
 		// surface's first slice).
 		"nginx.status": {

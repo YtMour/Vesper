@@ -102,3 +102,53 @@ func TestValidators(t *testing.T) {
 		t.Fatal("stop accepted")
 	}
 }
+
+func TestParseCertbotCertificates(t *testing.T) {
+	text := `
+- - - - - - - - - - - - - - - - - - - - - - - - - - -
+Found the following certificates:
+Certificate Name: example.com
+  Key Type: rsa
+  Domains: example.com
+  Subject Sans: www.example.com
+  Serial Number: 0e:f9
+  Paths: /etc/letsencrypt/live/example.com/cert.pem
+  Expiry Date: 2026-03-30 12:00:00+00:00 (VALID: 89 days)
+  Certificate Path: /etc/letsencrypt/live/example.com/fullchain.pem
+  Private Key Path: /etc/letsencrypt/live/example.com/privkey.pem
+Certificate Name: expired.test
+  Domains: expired.test
+  Expiry Date: 2026-01-01 00:00:00+00:00 (EXPIRED)
+  Certificate Path: /etc/letsencrypt/live/expired.test/fullchain.pem
+  Private Key Path: /etc/letsencrypt/live/expired.test/privkey.pem
+`
+	certs := ParseCertbotCertificates(text)
+	if len(certs) != 2 {
+		t.Fatalf("got %d", len(certs))
+	}
+	c0 := certs[0]
+	if c0.Domain != "example.com" || c0.CertPath != "/etc/letsencrypt/live/example.com/fullchain.pem" {
+		t.Fatalf("c0: %+v", c0)
+	}
+	if len(c0.SANs) != 1 || c0.SANs[0] != "www.example.com" {
+		t.Fatalf("sans: %v", c0.SANs)
+	}
+	if c0.Status != "VALID" {
+		t.Fatalf("status: %q", c0.Status)
+	}
+	if c1 := certs[1]; c1.Status != "EXPIRED" || c1.Domain != "expired.test" {
+		t.Fatalf("c1: %+v", c1)
+	}
+}
+
+func TestValidDomainName(t *testing.T) {
+	if ValidDomainName("example.com") != nil {
+		t.Fatal("valid rejected")
+	}
+	if ValidDomainName("exa mple.com") == nil {
+		t.Fatal("space accepted")
+	}
+	if ValidDomainName("example") == nil {
+		t.Fatal("no dot accepted")
+	}
+}

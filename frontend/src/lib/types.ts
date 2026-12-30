@@ -690,3 +690,17 @@ export interface NetReadResult {
   files: { path: string; content: string }[];
   interfaces: NetIfaceSummary[];
 }
+
+export interface CertInfo {
+  domain: string;
+  sans: string[];
+  certPath: string;
+  keyPath: string;
+  expiry: string;
+  status: string;
+}
+
+export interface CertListResult {
+  certs: CertInfo[];
+  installed: boolean;
+}

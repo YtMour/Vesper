@@ -79,6 +79,37 @@ message Fail2banStatusResponse {
   repeated F2BJail jails = 4;
 }
 
+// ---- cert.list / cert.issue (certbot) ----------------------------------------------------
+
+message CertInfo {
+  string domain = 1;
+  repeated string sans = 2;
+  string cert_path = 3;  // /etc/letsencrypt/live/<domain>/fullchain.pem
+  string key_path = 4;
+  string expiry = 5;     // RFC3339 of notAfter
+  string status = 6;     // VALID / EXPIRED / INVALID
+}
+
+message CertListRequest {}
+
+message CertListResponse {
+  repeated CertInfo certs = 1;
+  bool installed = 2; // certbot on PATH
+}
+
+message CertIssueRequest {
+  string domain = 1;
+  string email = 2;    // optional
+  string staging = 3;  // --test-cert (Let's Encrypt staging)
+}
+
+message CertIssueResponse {
+  string domain = 1;
+  string cert_path = 2;
+  string key_path = 3;
+  string output = 4;
+}
+
 // ---- fail2ban.action ---------------------------------------------------------------------
 
 message Fail2banActionRequest {

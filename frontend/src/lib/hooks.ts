@@ -55,6 +55,7 @@ import type {
   NginxVhost,
   SiteReadResult,
   NetReadResult,
+  CertListResult,
   UnitItem,
   FirewallRulesResult,
   FirewallStatus,
@@ -1444,5 +1445,20 @@ export function useNetApply(serverId: string | undefined) {
     onSuccess: () => {
       if (serverId) void qc.invalidateQueries({ queryKey: ["net-read", serverId] });
     },
+  });
+}
+
+// ---- certs (M2.3 batch 10) -------------------------------------------------------
+
+export function useCertList(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["cert-list", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<CertListResult>>(
+        `/api/v1/servers/${serverId}/security/certs`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
   });
 }

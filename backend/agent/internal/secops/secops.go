@@ -157,3 +157,80 @@ func ValidSshdAction(s string) error {
 	}
 	return fmt.Errorf("动作 %q 不是 reload/restart 之一", s)
 }
+
+// ---- certbot (cert.list / cert.issue) ----------------------------------------------
+
+// CertInfo is one certificate.
+type CertInfo struct {
+	Domain   string
+	SANs     []string
+	CertPath string
+	KeyPath  string
+	Expiry   string // RFC3339 notAfter
+	Status   string // VALID / EXPIRED / INVALID
+}
+
+// ParseCertbotCertificates parses "certbot certificates" output:
+//
+//  - - - - - - - - - - - - - - - - - - - - - - - - - - -
+//    Found the following certificates:
+//    Certificate Name: example.com
+//      Key Type: rsa
+//      Domain: example.com
+//      Subject Sans: www.example.com
+//      Serial Number: ...
+//      Paths: /etc/letsencrypt/live/example.com/cert.pem
+//      Expiry Date: 2026-03-30 12:00:00+00:00 (VALID: 89 days)
+//      Certificate Path: /etc/letsencrypt/live/example.com/fullchain.pem
+//      Private Key Path: /etc/letsencrypt/live/example.com/privkey.pem
+func ParseCertbotCertificates(text string) []CertInfo {
+	var out []CertInfo
+	var cur *CertInfo
+	flush := func() {
+		if cur != nil {
+			out = append(out, *cur)
+			cur = nil
+		}
+	}
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if v, ok := strings.CutPrefix(trimmed, "Certificate Name: "); ok {
+			flush()
+			cur = &CertInfo{Domain: strings.TrimSpace(v)}
+			continue
+		}
+		if cur == nil {
+			continue
+		}
+		if v, ok := strings.CutPrefix(trimmed, "Subject Sans: "); ok {
+			for _, s := range strings.Split(strings.TrimSpace(v), ",") {
+				if s = strings.TrimSpace(s); s != "" {
+					cur.SANs = append(cur.SANs, s)
+				}
+			}
+		} else if v, ok := strings.CutPrefix(trimmed, "Certificate Path: "); ok {
+			cur.CertPath = strings.TrimSpace(v)
+		} else if v, ok := strings.CutPrefix(trimmed, "Private Key Path: "); ok {
+			cur.KeyPath = strings.TrimSpace(v)
+		} else if v, ok := strings.CutPrefix(trimmed, "Expiry Date: "); ok {
+			// "2026-03-30 12:00:00+00:00 (VALID: 89 days)" or "(EXPIRED)"
+			rest := strings.TrimSpace(v)
+			datePart := rest
+			status := ""
+			if idx := strings.Index(rest, " ("); idx > 0 {
+				datePart = rest[:idx]
+				status = strings.Trim(rest[idx+1:], " ()")
+			}
+			cur.Expiry = datePart
+			if strings.HasPrefix(status, "VALID") {
+				cur.Status = "VALID"
+			} else if strings.HasPrefix(status, "EXPIRED") {
+				cur.Status = "EXPIRED"
+			} else {
+				cur.Status = "INVALID"
+			}
+		}
+	}
+	flush()
+	return out
+}
