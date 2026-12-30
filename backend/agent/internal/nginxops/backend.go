@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -59,10 +60,12 @@ func (b *SysBackend) Status() (StatusResult, error) {
 		}
 	}
 	// config path from nginx -t
-	if out, err := exec.Command("nginx", "-t", "-g", "pid /run/vesper/nginx.pid").CombinedOutput(); err == nil {
-		for _, line := range strings.Split(string(out), "\n") {
-			if _, rest, ok := strings.Cut(line, "configuration file "); ok {
-				res.ConfigPath = strings.TrimSpace(rest)
+	if conf, err := b.testConf(); err == nil {
+		if out, err := exec.Command("nginx", "-t", "-c", conf).CombinedOutput(); err == nil {
+			for _, line := range strings.Split(string(out), "\n") {
+				if _, rest, ok := strings.Cut(line, "configuration file "); ok {
+					res.ConfigPath = strings.TrimSpace(strings.SplitN(rest, " syntax", 2)[0])
+				}
 			}
 		}
 	}
@@ -79,10 +82,47 @@ func (b *SysBackend) Status() (StatusResult, error) {
 	return res, nil
 }
 
-// nginx -t everywhere carries `-g "pid /run/vesper/nginx.pid"`: under
+// mainConf resolves the main config path from nginx -V's --conf-path
+// (fallback /etc/nginx/nginx.conf).
+func (b *SysBackend) mainConf() string {
+	out, err := exec.Command("nginx", "-V").CombinedOutput()
+	if err == nil {
+		for _, f := range strings.Fields(string(out)) {
+			if v, ok := strings.CutPrefix(f, "--conf-path="); ok {
+				return v
+			}
+		}
+	}
+	return "/etc/nginx/nginx.conf"
+}
+
+var pidRe = regexp.MustCompile(`(?m)^(\s*)pid\s+[^\s;]+;`)
+
+// testConf writes a pid-rewritten copy of the main config into
+// /run/vesper and returns its path. Why the copy: under
 // ProtectSystem=strict /run is read-only and nginx -t opens the pid
 // file with O_CREAT — EROFS turns a passing config into a failed test.
-// /run/vesper is rootd's own ReadWritePaths entry.
+// `-g "pid ..."` would collide with configs that already declare pid
+// (Ubuntu's does), so the copy rewrites the directive in place instead.
+// The copy's includes are absolute on Debian/Ubuntu, so -c finds them.
+func (b *SysBackend) testConf() (string, error) {
+	src := b.mainConf()
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return "", err
+	}
+	text := string(raw)
+	if pidRe.MatchString(text) {
+		text = pidRe.ReplaceAllString(text, "${1}pid /run/vesper/nginx.pid;")
+	} else {
+		text = "pid /run/vesper/nginx.pid;\n" + text
+	}
+	dst := "/run/vesper/nginx-test.conf"
+	if err := os.WriteFile(dst, []byte(text), 0o644); err != nil {
+		return "", err
+	}
+	return dst, nil
+}
 
 func nginxUnit() string {
 	for _, u := range []string{"nginx"} {
@@ -99,7 +139,7 @@ func nginxUnit() string {
 func (b *SysBackend) Vhosts() ([]Vhost, error) {
 	// config root: nginx -t's path, else /etc/nginx/nginx.conf
 	root := "/etc/nginx/nginx.conf"
-	if out, err := exec.Command("nginx", "-t", "-g", "pid /run/vesper/nginx.pid").CombinedOutput(); err == nil {
+	if out, err := exec.Command("nginx", "-t", "-g", "pid /run/vesper/nginx.pid;").CombinedOutput(); err == nil {
 		for _, line := range strings.Split(string(out), "\n") {
 			if _, rest, ok := strings.Cut(line, "configuration file "); ok {
 				p := strings.TrimSpace(rest)
@@ -170,7 +210,11 @@ func (b *SysBackend) Action(ctx context.Context, action string, force bool) (str
 		return "", &CodeError{Code: CodeGuard, Msg: "restart 会瞬断所有站点——带 force 确认"}
 	}
 	if action == "test" || action == "restart" {
-		out, err := exec.Command("nginx", "-t", "-g", "pid /run/vesper/nginx.pid").CombinedOutput()
+		conf, cerr := b.testConf()
+		if cerr != nil {
+			return "", &CodeError{Code: CodeNginx, Msg: "读不到主配置：" + cerr.Error()}
+		}
+		out, err := exec.Command("nginx", "-t", "-c", conf).CombinedOutput()
 		text := strings.TrimSpace(string(out))
 		if err != nil {
 			return "", &CodeError{Code: CodeNginx, Msg: "nginx -t 不通过：\n" + text}
