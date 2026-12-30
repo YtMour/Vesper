@@ -311,6 +311,20 @@ RenderVhostSSL 纯函数：两个 server 块——80 的 `return 301 https://$ho
 
 **VPS E2E（2026-12-30，4 项）**：net.read（50-cloud-init.yaml，ens3 MAC match，地址/网关/DNS/routes 全对）→ apply 无 force → guard → apply force → **succeeded**（gateway4 deprecated 警告是 netplan 自己的）。
 
+### M2.3 证书（2026-12-30，batch 10）
+
+两个 op（cert.list 读 / cert.issue 写，"certbot" 锁）：cert.list 解析 `certbot certificates`（Certificate Name、Subject Sans、Certificate Path、Private Key Path、Expiry Date 带 VALID/EXPIRED 标记），certbot 不在 PATH 给诚实 absent 行；cert.issue 跑 `certbot certonly --webroot -d <域名>` 指向 /var/www/certbot，可选邮箱和 --test-cert staging。
+
+vhost 模板两个（RenderVhost / RenderVhostSSL）都加了 `location /.well-known/acme-challenge/ { root /var/www/certbot; }`——webroot 挑战有地方落 token。
+
+**wiring 静默 no-op 第二次**：batch 10 的三处 replace 锚点都是 `Fail2ban`（小写 b）旧拼写——taskengine 条目、REST 路由、opregistry decl 全没进去。E2E 打出三层：`404 page not found`（REST 没有）→ `agent rejected: op_not_found`（decl 没有）→ certbot 真跑起来。教训固化：**wiring replace 完必须 grep 验证**，锚点用 sed 查过的真实文本。
+
+**drop-in 第七形态**：certbot 在沙箱里写 /var/log/letsencrypt 和 /etc/letsencrypt——而 ReadWritePaths 里的目录**必须先存在**，否则 `Failed to set up mount namespacing: /var/log/letsencrypt: No such file or directory`，rootd 直接 226/NAMESPACE 起不来（重启循环 30 次）。mkdir 之后 restart 即活。最终 ReadWritePaths：/var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-available /etc/nginx/sites-enabled /var/www /run /var/log/letsencrypt /etc/letsencrypt。
+
+**VPS E2E（2026-12-30，4 项）**：cert.list（installed=true，0 证书）→ cert.issue 坏域名 `.invalid` → **certbot 真跑**（ACME 服务器拒：不是合法 public suffix——E2E 环境没有真实 DNS，预期行为）→ 坏域名 `EXA MPLE.com` → validation_failed（exec 之前拦）。
+
+**真实签发路径**：有公网 DNS 的域名 → certbot webroot → /etc/letsencrypt/live/<域名>/ → site.ssl 填 cert/key 路径。单测盖了 certificates 解析（VALID + EXPIRED 两形状）和域名校验。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
