@@ -669,6 +669,10 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 	// (compose_projects + compose_file_versions). See compose.go.
 	registerComposeRoutes(s, api, tasks, auth)
 
+	// ---- Firewall REST (M2.3) ----------------------------------------------
+	// Same task-wrapper discipline as docker. See firewall.go.
+	registerFirewallRoutes(s, api)
+
 	// SSE event stream.
 	if bus != nil {
 		api.GET("/events", authsvc.Require(authsvc.PermEventsRead), func(c *gin.Context) {

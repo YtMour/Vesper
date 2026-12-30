@@ -212,6 +212,37 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.ComposeFileValidateRequest{},
 			ResultProto:  &vespercv1.ComposeFileValidateResponse{},
 		},
+		// M2.3 — firewall family (declarative nftables, rootd-owned state).
+		"firewall.status": {
+			Name: "firewall.status", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.FirewallStatusRequest{},
+			ResultProto:  &vespercv1.FirewallStatusResponse{},
+		},
+		"firewall.rules.list": {
+			Name: "firewall.rules.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.FirewallRuleListRequest{},
+			ResultProto:  &vespercv1.FirewallRuleListResponse{},
+		},
+		"firewall.rules.add": {
+			Name: "firewall.rules.add", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FirewallRuleAddRequest{},
+			ResultProto:  &vespercv1.FirewallRuleAddResponse{},
+		},
+		"firewall.rules.remove": {
+			Name: "firewall.rules.remove", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FirewallRuleRemoveRequest{},
+			ResultProto:  &vespercv1.FirewallRuleRemoveResponse{},
+		},
+		"firewall.apply": {
+			Name: "firewall.apply", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.FirewallApplyRequest{},
+			ResultProto:  &vespercv1.FirewallApplyResponse{},
+		},
+		"firewall.reset": {
+			Name: "firewall.reset", Risk: "destructive", Privilege: "root",
+			RequestProto: &vespercv1.FirewallResetRequest{},
+			ResultProto:  &vespercv1.FirewallResetResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

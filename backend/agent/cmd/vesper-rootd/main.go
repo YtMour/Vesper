@@ -30,6 +30,8 @@ func main() {
 	var (
 		sock     = flag.String("sock", envOr("VESPER_ROOTD_SOCK", "/run/vesper/root.sock"), "UDS path")
 		auditDir = flag.String("audit-dir", envOr("VESPER_ROOTD_AUDIT_DIR", "/var/lib/vesper/rootd/audit"), "audit JSONL directory")
+		fwDir    = flag.String("firewall-dir", envOr("VESPER_ROOTD_FIREWALL_DIR", ""), "firewall state directory (default: <audit-dir parent>/firewall)")
+		fwPanel  = flag.String("firewall-panel-ports", envOr("VESPER_FW_PANEL_PORTS", "30081,30080,38443"), "firewall locked panel ports (comma separated)")
 		allowed  = flag.String("allowed-uids", envOr("VESPER_ROOTD_ALLOWED_UIDS", ""), "comma-separated peer uid:gid whitelist (empty = any)")
 		rotation = flag.Int64("rotation-bytes", rootd.DefaultRotationBytes, "JSONL rotation size")
 		reserve  = flag.Int64("reserve-bytes", rootd.DefaultReserveBytes, "minimum free bytes before audit_capacity")
@@ -62,12 +64,27 @@ func main() {
 		Sock: *sock, AuditDir: *auditDir, AllowedUIDs: splitNonEmpty(*allowed),
 		RotationBytes: *rotation, ReserveBytes: *reserve, AdmissionQuota: *quota,
 		DockerSocket: *dockerSock, Version: Version,
+		FirewallDir: *fwDir, PanelPorts: parsePorts(*fwPanel),
 	})
 	if err != nil {
 		slog.Error("rootd", "error", err)
 		os.Exit(1)
 	}
 	slog.Info("vesper-rootd stopped")
+}
+
+func parsePorts(s string) []int {
+	var out []int
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if n, err := strconv.Atoi(part); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func splitNonEmpty(s string) []string {

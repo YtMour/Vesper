@@ -52,6 +52,10 @@ const (
 	// up/down/restart/pull/file.write/rollback).
 	PermComposeRead  = "compose:read"
 	PermComposeAdmin = "compose:admin"
+	// Firewall (M2.3): read = status/rules.list; admin = rules.add/
+	// rules.remove/apply/reset. Viewer keeps read-only visibility.
+	PermFirewallRead  = "firewall:read"
+	PermFirewallAdmin = "firewall:admin"
 )
 
 // BuiltinRole is one built-in role's permission set. The union rule: a user
@@ -78,6 +82,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermTerminalExec,
 			PermDockerRead, PermDockerAdmin, PermDockerPrivileged,
 			PermComposeRead, PermComposeAdmin,
+			PermFirewallRead, PermFirewallAdmin,
 		},
 	},
 	{
@@ -90,6 +95,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermEventsRead, PermUsersRead, PermUsersManage,
 			PermRolesRead, PermSettingsRead, PermSettingsManage,
 			PermDockerRead, PermDockerAdmin,
+			PermFirewallRead, PermFirewallAdmin,
 		},
 	},
 	{
@@ -100,6 +106,7 @@ var BuiltinRoles = []BuiltinRole{
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
 			PermDockerRead, PermDockerAdmin,
 			PermComposeRead, PermComposeAdmin,
+			PermFirewallRead, PermFirewallAdmin,
 		},
 	},
 	{
@@ -107,7 +114,7 @@ var BuiltinRoles = []BuiltinRole{
 		Perms: []string{
 			PermServersRead, PermAgentsRead, PermTasksRead,
 			PermEnrollRead, PermAuditRead, PermMetricsRead, PermEventsRead,
-			PermDockerRead, PermComposeRead,
+			PermDockerRead, PermComposeRead, PermFirewallRead,
 		},
 	},
 }

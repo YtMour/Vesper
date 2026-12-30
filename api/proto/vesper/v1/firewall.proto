@@ -1,0 +1,114 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Firewall typed-op contracts (M2.3, 双 vendor 精华吸纳轮).
+//
+// Six ops, all privilege: root — nft(8) is root-only and the rule state lives
+// under rootd's own directory. The design is declarative (the mini-panel
+// school): Vesper keeps its rules in a JSON state file and renders ONE nft
+// table ("inet vesper_fw") that is deleted and recreated in a single
+// `nft -f` load, so there is no moment where the machine holds half of the
+// rules. The chain policy is drop; loopback, established flows, ICMP and the
+// DHCP client are always accepted; the SSH and panel ports are LOCKED open —
+// they are not deletable rules, because a mistake here would cut the operator
+// off from the machine they are managing.
+//
+//   firewall.status        — table state + lock ports + conflicting backends
+//   firewall.rules.list    — the rule table as stored
+//   firewall.rules.add     — validate + lockout-check + persist (pending)
+//   firewall.rules.remove  — remove by id (pending)
+//   firewall.apply         — render + nft -f (DESTRUCTIVE: policy drop)
+//   firewall.reset         — delete the table (DESTRUCTIVE: escape hatch)
+//
+// Validation runs twice: the agent declares it at the op boundary, rootd
+// re-validates before touching nft(8) (SECURITY_DESIGN §2). A deny rule that
+// would block a lock port for everyone is refused at add time — the lockout
+// guard. Sources: "" (any), an IP, or a CIDR such as 203.0.113.0/24.
+// Ports: "" (any), "443" or "8000-8100".
+//
+// Error codes (PrivilegedResponse.error_code): firewall_error,
+// validation_failed, rule_not_found.
+// ---------------------------------------------------------------------------
+
+// ---- shared ---------------------------------------------------------------
+
+// FirewallRule is one row of the rule table. Comment is operator-facing only;
+// it never reaches nft(8).
+message FirewallRule {
+  int64 id = 1;
+  string action = 2; // allow | deny
+  string proto = 3;  // tcp | udp | both
+  string port = 4;   // "" | "443" | "8000-8100"
+  string source = 5; // "" | ip | cidr
+  string comment = 6;
+}
+
+// ---- firewall.status ------------------------------------------------------
+
+message FirewallStatusRequest {}
+
+message FirewallStatusResponse {
+  bool table_exists = 1;     // "inet vesper_fw" present in the ruleset
+  bool pending_changes = 2;  // state file differs from the loaded table
+  int32 rule_count = 3;
+  repeated int32 ssh_ports = 4;   // locked open (detected from sshd config)
+  repeated int32 panel_ports = 5; // locked open (panel listeners)
+  bool ufw_active = 6;             // conflicting backend: ufw
+  bool firewalld_active = 7;       // conflicting backend: firewalld
+  int64 next_id = 8;
+}
+
+// ---- firewall.rules.list --------------------------------------------------
+
+message FirewallRuleListRequest {}
+
+message FirewallRuleListResponse {
+  repeated FirewallRule rules = 1;
+  bool pending_changes = 2;
+}
+
+// ---- firewall.rules.add ---------------------------------------------------
+
+message FirewallRuleAddRequest {
+  string action = 1;
+  string proto = 2;
+  string port = 3;
+  string source = 4;
+  string comment = 5;
+}
+
+message FirewallRuleAddResponse {
+  FirewallRule rule = 1;
+  bool pending_changes = 2;
+}
+
+// ---- firewall.rules.remove ------------------------------------------------
+
+message FirewallRuleRemoveRequest {
+  int64 id = 1;
+}
+
+message FirewallRuleRemoveResponse {
+  int64 id = 1;
+  bool pending_changes = 2;
+}
+
+// ---- firewall.apply -------------------------------------------------------
+
+message FirewallApplyRequest {}
+
+message FirewallApplyResponse {
+  int32 rule_count = 1;
+}
+
+// ---- firewall.reset -------------------------------------------------------
+
+message FirewallResetRequest {}
+
+message FirewallResetResponse {
+  bool table_exists_before = 1; // whether a table was actually removed
+}

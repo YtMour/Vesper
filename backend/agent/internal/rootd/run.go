@@ -13,6 +13,7 @@ import (
 	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/agent/internal/composeops"
 	"github.com/vesper/vesper/backend/agent/internal/dockerops"
+	"github.com/vesper/vesper/backend/agent/internal/firewallops"
 )
 
 // RunConfig configures the helper process.
@@ -30,7 +31,12 @@ type RunConfig struct {
 	// never opens it. A missing socket does not stop rootd — the first op
 	// answers docker_daemon_unavailable.
 	DockerSocket string
-	Version      string
+	// FirewallDir is the firewall op family's state directory (M2.3;
+	// empty = <audit dir's parent>/firewall). PanelPorts are the ports
+	// locked open beside SSH (empty = 30081/30080/38443).
+	FirewallDir string
+	PanelPorts  []int
+	Version     string
 }
 
 // Run boots the root Helper: audit writer -> registry (canary) -> UDS
@@ -88,6 +94,17 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	// discipline as the docker family.
 	composeBackend := composeops.NewExecBackend(dockerSock)
 	if err := RegisterComposeOps(reg, composeBackend); err != nil {
+		return err
+	}
+	// Firewall op family (M2.3): the declarative nftables table
+	// "inet vesper_fw". State lives in its own rootd directory; no daemon
+	// to dial, so it always registers.
+	firewallDir := cfg.FirewallDir
+	if firewallDir == "" {
+		firewallDir = filepath.Join(filepath.Dir(cfg.AuditDir), "firewall")
+	}
+	firewallBackend := firewallops.NewNFTBackend(firewallDir, cfg.PanelPorts)
+	if err := RegisterFirewallOps(reg, firewallBackend); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

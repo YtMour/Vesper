@@ -63,6 +63,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	// target independently (SECURITY_DESIGN §2).
 	registerDockerOps(r)
 	registerComposeOps(r)
+	registerFirewallOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -246,4 +247,28 @@ func registerComposeOps(r *opregistry.Registry) {
 	decl("compose.project.logs", "read", "", &vespercv1.ComposeProjectLogsRequest{}, &vespercv1.ComposeProjectLogsResponse{})
 	decl("compose.file.write", "destructive", "compose", &vespercv1.ComposeFileWriteRequest{}, &vespercv1.ComposeFileWriteResponse{})
 	decl("compose.file.validate", "read", "", &vespercv1.ComposeFileValidateRequest{}, &vespercv1.ComposeFileValidateResponse{})
+}
+
+// registerFirewallOps mirrors the six M2.3 firewall ops into the agent op
+// registry. Same discipline as docker/compose: privilege root — nft(8) runs
+// inside rootd, where the rule state also lives. Rule add/remove take the
+// coarse "firewall" lock (two rule edits serializing is fine P1 semantics);
+// apply/reset are destructive (policy drop can cut the operator off) and
+// audit intent-first.
+func registerFirewallOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("firewall op routed to rootd")
+			},
+		})
+	}
+	decl("firewall.status", "read", "", &vespercv1.FirewallStatusRequest{}, &vespercv1.FirewallStatusResponse{})
+	decl("firewall.rules.list", "read", "", &vespercv1.FirewallRuleListRequest{}, &vespercv1.FirewallRuleListResponse{})
+	decl("firewall.rules.add", "write", "firewall", &vespercv1.FirewallRuleAddRequest{}, &vespercv1.FirewallRuleAddResponse{})
+	decl("firewall.rules.remove", "write", "firewall", &vespercv1.FirewallRuleRemoveRequest{}, &vespercv1.FirewallRuleRemoveResponse{})
+	decl("firewall.apply", "destructive", "firewall", &vespercv1.FirewallApplyRequest{}, &vespercv1.FirewallApplyResponse{})
+	decl("firewall.reset", "destructive", "firewall", &vespercv1.FirewallResetRequest{}, &vespercv1.FirewallResetResponse{})
 }

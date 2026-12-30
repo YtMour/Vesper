@@ -1,0 +1,124 @@
+package server
+
+// firewall.go — the M2.3 firewall REST surface. Same task-wrapper shape as
+// docker: every route is a typed op scoped to the server, synchronous up to
+// the op budget. firewall:read gates status/rules.list; firewall:admin
+// narrows the rule writes, apply and reset.
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/vesper/vesper/backend/central/internal/authsvc"
+	"github.com/vesper/vesper/backend/central/internal/db"
+	"github.com/vesper/vesper/backend/central/internal/taskengine"
+)
+
+func registerFirewallRoutes(s *Server, api *gin.RouterGroup) {
+	fw := api.Group("/servers/:id/firewall", authsvc.Require(authsvc.PermFirewallRead))
+	fw.GET("/status", func(c *gin.Context) {
+		runFirewallOp(s, c, "firewall.status", nil)
+	})
+	fw.GET("/rules", func(c *gin.Context) {
+		runFirewallOp(s, c, "firewall.rules.list", nil)
+	})
+
+	fwAdmin := fw.Group("", authsvc.Require(authsvc.PermFirewallAdmin))
+	fwAdmin.POST("/rules", func(c *gin.Context) {
+		var body struct {
+			Action  string `json:"action"`
+			Proto   string `json:"proto"`
+			Port    string `json:"port"`
+			Source  string `json:"source"`
+			Comment string `json:"comment"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runFirewallOp(s, c, "firewall.rules.add", map[string]any{
+			"action":  strings.TrimSpace(body.Action),
+			"proto":   strings.TrimSpace(body.Proto),
+			"port":    strings.TrimSpace(body.Port),
+			"source":  strings.TrimSpace(body.Source),
+			"comment": body.Comment,
+		})
+	})
+	fwAdmin.DELETE("/rules/:id", func(c *gin.Context) {
+		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil || id < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "规则 id 无效"})
+			return
+		}
+		runFirewallOp(s, c, "firewall.rules.remove", map[string]any{"id": id})
+	})
+	fwAdmin.POST("/apply", func(c *gin.Context) {
+		runFirewallOp(s, c, "firewall.apply", nil)
+	})
+	fwAdmin.POST("/reset", func(c *gin.Context) {
+		runFirewallOp(s, c, "firewall.reset", nil)
+	})
+}
+
+// runFirewallOp is runDockerOp with the firewall budget: rules are instant,
+// apply/reset load one nft script — 60s is generous.
+func runFirewallOp(s *Server, c *gin.Context, op string, params map[string]any) {
+	serverID := c.Param("id")
+	var cnt int64
+	if err := s.db.Model(&db.Server{}).Where("id = ?", serverID).Count(&cnt).Error; err != nil || cnt == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
+		return
+	}
+	paramsJSON, _ := json.Marshal(params)
+	task, _, err := s.tasks.CreateTask(c.Request.Context(), taskengine.CreateRequest{
+		ScopeServerID: serverID,
+		Op:            op,
+		ParamsJSON:    paramsJSON,
+		CreatedBy:     authsvc.PrincipalFrom(c).Name,
+		TimeoutSec:    60,
+	})
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, taskengine.ErrOpNotFound) {
+			code = http.StatusBadRequest
+		}
+		c.JSON(code, gin.H{"error": err.Error()})
+		return
+	}
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case <-c.Request.Context().Done():
+			c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "accepted": true})
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+		var cur db.Task
+		if err := s.db.First(&cur, "id = ?", task.ID).Error; err != nil {
+			break
+		}
+		switch cur.Status {
+		case "succeeded":
+			var result any
+			if len(cur.Result) > 0 {
+				_ = json.Unmarshal(cur.Result, &result)
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"task_id": cur.ID, "status": cur.Status, "result": result,
+			})
+			return
+		case "failed", "expired", "cancelled":
+			c.JSON(http.StatusOK, gin.H{
+				"task_id":    cur.ID,
+				"status":     cur.Status,
+				"error_code": cur.ErrorCode,
+				"error":      cur.ErrorMessage,
+			})
+			return
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "accepted": true})
+}
