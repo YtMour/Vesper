@@ -59,7 +59,7 @@ func (b *SysBackend) Status() (StatusResult, error) {
 		}
 	}
 	// config path from nginx -t
-	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err == nil {
+	if out, err := exec.Command("nginx", "-t", "-g", "pid /run/vesper/nginx.pid").CombinedOutput(); err == nil {
 		for _, line := range strings.Split(string(out), "\n") {
 			if _, rest, ok := strings.Cut(line, "configuration file "); ok {
 				res.ConfigPath = strings.TrimSpace(rest)
@@ -79,6 +79,11 @@ func (b *SysBackend) Status() (StatusResult, error) {
 	return res, nil
 }
 
+// nginx -t everywhere carries `-g "pid /run/vesper/nginx.pid"`: under
+// ProtectSystem=strict /run is read-only and nginx -t opens the pid
+// file with O_CREAT — EROFS turns a passing config into a failed test.
+// /run/vesper is rootd's own ReadWritePaths entry.
+
 func nginxUnit() string {
 	for _, u := range []string{"nginx"} {
 		out, err := exec.Command("systemctl", "cat", u).CombinedOutput()
@@ -94,7 +99,7 @@ func nginxUnit() string {
 func (b *SysBackend) Vhosts() ([]Vhost, error) {
 	// config root: nginx -t's path, else /etc/nginx/nginx.conf
 	root := "/etc/nginx/nginx.conf"
-	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err == nil {
+	if out, err := exec.Command("nginx", "-t", "-g", "pid /run/vesper/nginx.pid").CombinedOutput(); err == nil {
 		for _, line := range strings.Split(string(out), "\n") {
 			if _, rest, ok := strings.Cut(line, "configuration file "); ok {
 				p := strings.TrimSpace(rest)
@@ -165,7 +170,7 @@ func (b *SysBackend) Action(ctx context.Context, action string, force bool) (str
 		return "", &CodeError{Code: CodeGuard, Msg: "restart 会瞬断所有站点——带 force 确认"}
 	}
 	if action == "test" || action == "restart" {
-		out, err := exec.Command("nginx", "-t").CombinedOutput()
+		out, err := exec.Command("nginx", "-t", "-g", "pid /run/vesper/nginx.pid").CombinedOutput()
 		text := strings.TrimSpace(string(out))
 		if err != nil {
 			return "", &CodeError{Code: CodeNginx, Msg: "nginx -t 不通过：\n" + text}
