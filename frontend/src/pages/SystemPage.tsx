@@ -30,7 +30,8 @@ import {
   PageHeader,
   ProgressBar,
   Select,
-  Spinner,
+  SkeletonBlock,
+  EmptyState,
   StatCard,
   Table,
   Tabs,
@@ -148,7 +149,7 @@ export function SystemPage() {
       {tab === "overview" && (
         <div className="space-y-4">
           {overview.isError && <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />}
-          {overview.isLoading && <Spinner />}
+          {overview.isLoading && <SkeletonBlock rows={6} />}
           {overview.data && (
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -201,7 +202,7 @@ export function SystemPage() {
               </Button>
             }
           />
-          {disks.isLoading && <div className="p-4"><Spinner /></div>}
+          {disks.isLoading && <SkeletonBlock rows={4} />}
           {disks.isError && <div className="p-4"><ErrorState error={disks.error} onRetry={() => void disks.refetch()} /></div>}
           {disks.data && (
             <Table>
@@ -239,7 +240,7 @@ export function SystemPage() {
       {tab === "network" && (
         <div className="space-y-4">
           {network.isError && <ErrorState error={network.error} onRetry={() => void network.refetch()} />}
-          {network.isLoading && <Spinner />}
+          {network.isLoading && <SkeletonBlock rows={5} />}
           {network.data && (
             <>
               <Card>
@@ -299,7 +300,7 @@ export function SystemPage() {
               </div>
             }
           />
-          {journal.isLoading && <div className="p-4"><Spinner /></div>}
+          {journal.isLoading && <SkeletonBlock rows={8} />}
           {journal.isError && <div className="p-4"><ErrorState error={journal.error} onRetry={() => void journal.refetch()} /></div>}
           {journal.data && (
             <pre className="max-h-[60vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">
@@ -367,10 +368,10 @@ export function SystemPage() {
                 </span>
               }
             />
-            {net.isLoading && <div className="p-4"><Spinner /></div>}
+            {net.isLoading && <SkeletonBlock rows={3} />}
             {net.isError && <div className="p-4"><ErrorState error={net.error} onRetry={() => void net.refetch()} /></div>}
             {net.data && net.data.files.length === 0 && (
-              <div className="p-4 text-sm text-muted-foreground">/etc/netplan 里没有 yaml。</div>
+              <EmptyState title="/etc/netplan 里没有 yaml" hint="下方编辑框写入后会生成 50-vesper.yaml" />
             )}
             {net.data && net.data.files.length > 0 && (
               <div className="space-y-3 px-4 pb-4">
@@ -425,7 +426,7 @@ export function SystemPage() {
         <div className="space-y-4">
           <Card>
             <CardHeader title="主机信息" />
-            {hostInfo.isLoading && <div className="p-4"><Spinner /></div>}
+            {hostInfo.isLoading && <SkeletonBlock rows={4} />}
             {hostInfo.isError && <div className="p-4"><ErrorState error={hostInfo.error} onRetry={() => void hostInfo.refetch()} /></div>}
             {hostInfo.data && (
               <div className="grid grid-cols-2 gap-3 p-4 text-sm lg:grid-cols-4">
@@ -454,7 +455,7 @@ export function SystemPage() {
           </Card>
           <Card>
             <CardHeader title="apt 源" />
-            {apt.isLoading && <div className="p-4"><Spinner /></div>}
+            {apt.isLoading && <SkeletonBlock rows={4} />}
             {apt.isError && <div className="p-4"><ErrorState error={apt.error} onRetry={() => void apt.refetch()} /></div>}
             {apt.data && apt.data.files.map((f) => (
               <div key={f.name} className="border-t border-border p-4">

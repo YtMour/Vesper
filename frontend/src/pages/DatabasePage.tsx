@@ -457,8 +457,9 @@ export function DatabasePage() {
                 +
               </button>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Select
+                className="min-w-0 flex-1 sm:flex-none"
                 value={consoleTabs.find((t) => t.id === activeTab)?.db ?? ""}
                 onChange={(e) => {
                   const db = e.target.value;

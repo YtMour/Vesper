@@ -35,6 +35,7 @@ import {
   Td,
   Th,
   Tr,
+  SkeletonBlock,
 } from "../components/ui";
 
 // Compose (M2.2): per-server project registry + docker compose ops.
@@ -467,7 +468,7 @@ function ComposeProjectDetail({ serverId, project }: { serverId: string; project
         <Card>
           <CardHeader title={<span className="flex items-center gap-1.5"><FileClock size={14} /> 版本历史</span>} />
           {versions.isLoading ? (
-            <div className="flex items-center gap-3 p-5 text-sm text-muted-foreground"><Spinner /> 读取中…</div>
+            <SkeletonBlock rows={4} />
           ) : (versions.data ?? []).length === 0 ? (
             <div className="p-5 text-sm text-muted-text">还没有版本 — 保存第一个文件生成 v1</div>
           ) : (

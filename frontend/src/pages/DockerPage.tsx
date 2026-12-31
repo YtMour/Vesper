@@ -28,10 +28,10 @@ import {
   Mono,
   PageHeader,
   Select,
-  Spinner,
   statusTone,
   StatusDot,
   Tabs,
+  SkeletonBlock,
 } from "../components/ui";
 
 // Docker: daemon overview + container table. 单面板形态（owner 2026-12-29）：
@@ -228,9 +228,7 @@ export function ContainerDetailPage() {
       )}
       {inspect.isLoading && (
         <Card>
-          <div className="flex items-center gap-3 p-5 text-sm text-muted-foreground">
-            <Spinner /> 读取 inspect…
-          </div>
+          <SkeletonBlock rows={6} />
         </Card>
       )}
 

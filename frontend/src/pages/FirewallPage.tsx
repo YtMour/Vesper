@@ -15,13 +15,15 @@ import {
   Card,
   CardHeader,
   ConfirmDialog,
+  Dialog,
+  EmptyState,
   ErrorState,
   Input,
   KeyValue,
   Mono,
   PageHeader,
   Select,
-  Spinner,
+  SkeletonBlock,
   StatusDot,
 } from "../components/ui";
 
@@ -97,8 +99,13 @@ export function FirewallPage() {
 
   if (status.isLoading || rules.isLoading) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <Spinner />
+      <div className="space-y-4">
+        <PageHeader title="防火墙" description="nftables 表 inet vesper_fw" />
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card><CardHeader title="状态" /><SkeletonBlock rows={3} /></Card>
+          <Card><CardHeader title="锁定端口" /><SkeletonBlock rows={3} /></Card>
+        </div>
+        <Card><CardHeader title="规则" /><SkeletonBlock rows={5} /></Card>
       </div>
     );
   }
@@ -211,11 +218,13 @@ export function FirewallPage() {
           }
         />
         {list.length === 0 ? (
-          <div className="text-muted-foreground p-4 text-sm">
-            暂无规则。链默认 policy drop：回环、已建立连接、ICMP、DHCP 客户端与锁定端口之外，未放行的都进不来。
-          </div>
+          <EmptyState
+            title="暂无规则"
+            hint="链默认 policy drop：回环、已建立连接、ICMP、DHCP 客户端与锁定端口之外，未放行的都进不来"
+          />
         ) : (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
                 <th className="px-4 py-2">ID</th>
@@ -257,6 +266,7 @@ export function FirewallPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
 
@@ -307,74 +317,70 @@ function AddRuleDialog(props: {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={props.onClose}
+    <Dialog
+      open
+      onClose={props.onClose}
+      title="添加规则"
+      onSubmit={props.busy ? undefined : submit}
+      footer={
+        <>
+          <Button variant="ghost" onClick={props.onClose} disabled={props.busy}>取消</Button>
+          <Button disabled={props.busy} onClick={submit}>添加</Button>
+        </>
+      }
     >
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
-        <Card>
-          <CardHeader title="添加规则" />
-          <div className="space-y-3 p-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-muted-foreground mb-1 block text-xs">动作</label>
-                <Select value={action} onChange={(e) => setAction(e.target.value)}>
-                  <option value="allow">放行 allow</option>
-                  <option value="deny">拒绝 deny</option>
-                </Select>
-              </div>
-              <div>
-                <label className="text-muted-foreground mb-1 block text-xs">协议</label>
-                <Select value={proto} onChange={(e) => setProto(e.target.value)}>
-                  <option value="tcp">tcp</option>
-                  <option value="udp">udp</option>
-                  <option value="both">both</option>
-                </Select>
-              </div>
-            </div>
-            <div>
-              <label className="text-muted-foreground mb-1 block text-xs">
-                端口（留空 = 全端口，支持 8000-8100 范围）
-              </label>
-              <Input value={port} onChange={(e) => setPort(e.target.value)} placeholder="443" />
-            </div>
-            <div>
-              <label className="text-muted-foreground mb-1 block text-xs">
-                来源（留空 = 任意，支持 IP 或 CIDR）
-              </label>
-              <Input
-                value={source}
-                onChange={(e) => setSource(e.target.value)}
-                placeholder="203.0.113.0/24"
-              />
-            </div>
-            <div>
-              <label className="text-muted-foreground mb-1 block text-xs">
-                备注（≤80 字，不写入 nft）
-              </label>
-              <Input
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="例如：内网 SSH 跳板"
-              />
-            </div>
-            {action === "deny" && port !== "" && source === "" && (
-              <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
-                <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
-                无来源限定的 deny 若覆盖 SSH / 面板端口会被拒绝——需要给出来源。
-              </p>
-            )}
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-muted-foreground mb-1 block text-xs">动作</label>
+            <Select value={action} onChange={(e) => setAction(e.target.value)}>
+              <option value="allow">放行 allow</option>
+              <option value="deny">拒绝 deny</option>
+            </Select>
           </div>
-          <div className="flex justify-end gap-2 border-t p-4">
-            <Button variant="outline" size="sm" onClick={props.onClose}>
-              取消
-            </Button>
-            <Button size="sm" disabled={props.busy} onClick={submit}>
-              添加
-            </Button>
+          <div>
+            <label className="text-muted-foreground mb-1 block text-xs">协议</label>
+            <Select value={proto} onChange={(e) => setProto(e.target.value)}>
+              <option value="tcp">tcp</option>
+              <option value="udp">udp</option>
+              <option value="both">both</option>
+            </Select>
           </div>
-        </Card>
+        </div>
+        <div>
+          <label className="text-muted-foreground mb-1 block text-xs">
+            端口（留空 = 全端口，支持 8000-8100 范围）
+          </label>
+          <Input value={port} onChange={(e) => setPort(e.target.value)} placeholder="443" />
+        </div>
+        <div>
+          <label className="text-muted-foreground mb-1 block text-xs">
+            来源（留空 = 任意，支持 IP 或 CIDR）
+          </label>
+          <Input
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            placeholder="203.0.113.0/24"
+          />
+        </div>
+        <div>
+          <label className="text-muted-foreground mb-1 block text-xs">
+            备注（≤80 字，不写入 nft）
+          </label>
+          <Input
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="例如：内网 SSH 跳板"
+          />
+        </div>
+        {action === "deny" && port !== "" && source === "" && (
+          <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
+            无来源限定的 deny 若覆盖 SSH / 面板端口会被拒绝——需要给出来源。
+          </p>
+        )}
+        <p className="text-muted-text text-xs">添加完点右上角「应用」才写进 nft——规则先落在状态文件。</p>
       </div>
-    </div>
+    </Dialog>
   );
 }

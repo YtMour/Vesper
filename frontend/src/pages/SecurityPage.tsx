@@ -16,11 +16,11 @@ import {
   Input,
   Mono,
   PageHeader,
-  Spinner,
   Table,
   Td,
   Th,
   Tr,
+  SkeletonBlock,
 } from "../components/ui";
 
 // 安全（M2.3 batch 3）：sshd 配置 + validate/reload/restart，fail2ban
@@ -156,7 +156,7 @@ export function SecurityPage() {
             </span>
           }
         />
-        {sshd.isLoading && <div className="p-4"><Spinner /></div>}
+        {sshd.isLoading && <SkeletonBlock rows={5} />}
         {sshd.isError && <div className="p-4"><ErrorState error={sshd.error} onRetry={() => void sshd.refetch()} /></div>}
         {sshd.data && (
           <Table>
@@ -203,7 +203,7 @@ export function SecurityPage() {
             </span>
           }
         />
-        {f2b.isLoading && <div className="p-4"><Spinner /></div>}
+        {f2b.isLoading && <SkeletonBlock rows={4} />}
         {f2b.isError && <div className="p-4"><ErrorState error={f2b.error} onRetry={() => void f2b.refetch()} /></div>}
         {f2b.data && !f2b.data.installed && (
           <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
@@ -296,7 +296,7 @@ export function SecurityPage() {
             </Button>
           }
         />
-        {certs.isLoading && <div className="p-4"><Spinner /></div>}
+        {certs.isLoading && <SkeletonBlock rows={4} />}
         {certs.isError && <div className="p-4"><ErrorState error={certs.error} onRetry={() => void certs.refetch()} /></div>}
         {certs.data && !certs.data.installed && (
           <div className="p-4 text-sm text-muted-foreground">certbot 不在 PATH。</div>

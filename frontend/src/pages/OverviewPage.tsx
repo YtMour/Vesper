@@ -41,6 +41,7 @@ import {
   Td,
   Th,
   Tr,
+  SkeletonBlock,
 } from "../components/ui";
 
 // Overview: the landing page — a resource strip (CPU / 内存 / 磁盘 / 网络),
@@ -399,7 +400,7 @@ function SysInfoCard({ serverId, className }: { serverId: string | undefined; cl
         {!serverId ? (
           <EmptyState title="无在线服务器" />
         ) : sys.isLoading ? (
-          <p className="py-3 text-sm text-muted-foreground">读取中…</p>
+          <SkeletonBlock rows={4} className="p-0" />
         ) : sys.error ? (
           <EmptyState title="sys.info 不可用" hint={String((sys.error as Error).message ?? sys.error)} />
         ) : d ? (
