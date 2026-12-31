@@ -90,6 +90,13 @@ export function FilesPage() {
   const [compressing, setCompressing] = useState<FileEntry | null>(null);
   const [decompressing, setDecompressing] = useState<FileEntry | null>(null);
   const [removing, setRemoving] = useState<FileEntry | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [cutNames, setCutNames] = useState<string[]>([]);
+  const [pathEditing, setPathEditing] = useState(false);
+  const [pathInput, setPathInput] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const [dirSizes, setDirSizes] = useState<Record<string, string>>({});
+  const [rowMenu, setRowMenu] = useState<{ x: number; y: number; entry: FileEntry } | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [newFileName, setNewFileName] = useState("");
   const list = useFileList(sid, path);
@@ -101,6 +108,119 @@ export function FilesPage() {
 
   const go = (p: string) => setPath(p === "" ? "/" : p);
   const up = () => go(list.data?.parent ?? "/");
+
+  const toggleSelect = (name: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+  const allSelected = list.data ? list.data.entries.length > 0 && list.data.entries.every((e) => selected.has(e.name)) : false;
+  const toggleAll = () => {
+    if (!list.data) return;
+    if (allSelected) setSelected(new Set());
+    else setSelected(new Set(list.data.entries.map((e) => e.name)));
+  };
+  const selectedFull = (name: string) => (path === "/" ? `/${name}` : `${path}/${name}`);
+
+  const batchDelete = async () => {
+    const names = [...selected];
+    if (names.length === 0) return;
+    let ok = 0;
+    for (const name of names) {
+      try {
+        await post.mutateAsync({ path: "/remove", body: { path: selectedFull(name), recursive: true } });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已删除 ${ok}/${names.length}`);
+    setSelected(new Set());
+    void list.refetch();
+  };
+
+  const batchRecycle = async () => {
+    const names = [...selected];
+    if (names.length === 0) return;
+    let ok = 0;
+    for (const name of names) {
+      try {
+        await post.mutateAsync({ path: "/recycle", body: { path: selectedFull(name) } });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已移入回收站 ${ok}/${names.length}`);
+    setSelected(new Set());
+    void list.refetch();
+  };
+
+  const batchCompress = async () => {
+    const names = [...selected];
+    if (names.length === 0) return;
+    try {
+      const r = (await post.mutateAsync({ path: "/compress", body: { path: selectedFull(names[0]), format: "gz" } })) as { path?: string };
+      toast(`已压缩：${r.path}`);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+    setSelected(new Set());
+    void list.refetch();
+  };
+
+  const doCut = (names: string[]) => {
+    setCutNames(names);
+    toast(`已剪切 ${names.length} 项——去目标目录粘贴`);
+  };
+
+  const doPaste = async () => {
+    if (cutNames.length === 0) return;
+    let ok = 0;
+    for (const name of cutNames) {
+      try {
+        const target = path === "/" ? `/${name}` : `${path}/${name}`;
+        await post.mutateAsync({ path: "/move", body: { from: selectedFull(name), to: target } });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已粘贴 ${ok}/${cutNames.length}`);
+    setCutNames([]);
+    setSelected(new Set());
+    void list.refetch();
+  };
+
+  const calcDirSize = async (name: string) => {
+    const full = selectedFull(name);
+    try {
+      // walk via list ops (one level) — cheap approximation: sum of the
+      // directory's direct entries, recursing one level deep
+      let total = 0;
+      const walk = async (p: string, depth: number) => {
+        const r = await api.get<{ result?: { result?: { entries?: { name: string; isDir: boolean; size: string }[] } } }>(
+          `/api/v1/servers/${sid}/files?path=${encodeURIComponent(p)}`,
+        );
+        const inner = (r.result?.result ?? r.result) as { entries?: { name: string; isDir: boolean; size: string }[] } | undefined;
+        for (const e of inner?.entries ?? []) {
+          const childFull = p === "/" ? `/${e.name}` : `${p}/${e.name}`;
+          if (e.isDir && depth < 3) {
+            await walk(childFull, depth + 1);
+          } else {
+            total += Number(e.size);
+          }
+        }
+      };
+      await walk(full, 0);
+      setDirSizes((prev) => ({ ...prev, [name]: fmtSize(String(total)) }));
+    } catch {
+      setDirSizes((prev) => ({ ...prev, [name]: "?" }));
+    }
+  };
 
   const doRemove = async () => {
     if (!removing) return;
@@ -194,7 +314,44 @@ export function FilesPage() {
         }
       />
 
-      <Card>
+      {cutNames.length > 0 && (
+        <div className="flex items-center gap-2 rounded border border-border bg-muted/30 px-4 py-2 text-sm">
+          <span className="text-muted-foreground">剪切板：{cutNames.length} 项</span>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void doPaste()}>粘贴到当前目录</Button>
+          <Button variant="ghost" size="sm" onClick={() => setCutNames([])}>清除</Button>
+        </div>
+      )}
+
+      {selected.size > 0 && (
+        <div className="flex items-center gap-2 rounded border border-border bg-muted/30 px-4 py-2 text-sm">
+          <span className="text-muted-foreground">已选 {selected.size} 项</span>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => doCut([...selected])}>剪切</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void batchCompress()}>压缩</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void batchRecycle()}>回收站</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void batchDelete()}>删除</Button>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>取消</Button>
+        </div>
+      )}
+
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          const f = e.dataTransfer.files?.[0];
+          if (!f) return;
+          setUploadName(f.name);
+          const reader = new FileReader();
+          reader.onload = () => {
+            const result = reader.result as string;
+            setUploadB64(result.split(",")[1] ?? "");
+            setUploading(true);
+          };
+          reader.readAsDataURL(f);
+        }}
+      >
+      <Card className={dragOver ? "ring-2 ring-primary/40" : ""}>
         <div className="flex items-center gap-1 border-b px-4 py-2 text-sm">
           <button
             className="text-muted-foreground hover:text-foreground cursor-pointer"
@@ -203,6 +360,30 @@ export function FilesPage() {
           >
             <Home className="size-4" />
           </button>
+          {pathEditing ? (
+            <input
+              className="ml-1 flex-1 rounded border border-border bg-background px-2 py-0.5 font-mono text-xs"
+              value={pathInput}
+              autoFocus
+              onChange={(e) => setPathInput(e.target.value)}
+              onBlur={() => setPathEditing(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  go(pathInput.trim() || "/");
+                  setPathEditing(false);
+                }
+                if (e.key === "Escape") setPathEditing(false);
+              }}
+            />
+          ) : (
+            <button
+              className="ml-1 text-muted-foreground hover:text-foreground cursor-pointer text-xs"
+              title="编辑路径"
+              onClick={() => { setPathInput(path); setPathEditing(true); }}
+            >
+              ✎
+            </button>
+          )}
           {crumbs.map((c, i) => {
             const p = "/" + crumbs.slice(0, i + 1).join("/");
             return (
@@ -225,6 +406,9 @@ export function FilesPage() {
           <table className="w-full text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
+                <th className="w-8 px-2 py-2">
+                  <input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-primary" />
+                </th>
                 <th className="px-4 py-2">名称</th>
                 <th className="px-4 py-2">大小</th>
                 <th className="px-4 py-2">权限</th>
@@ -236,7 +420,23 @@ export function FilesPage() {
               {list.data.entries.map((e) => {
                 const full = path === "/" ? `/${e.name}` : `${path}/${e.name}`;
                 return (
-                  <tr key={e.name} className="border-b last:border-0">
+                  <tr
+                    key={e.name}
+                    className={`border-b last:border-0 hover:bg-muted/40 ${selected.has(e.name) ? "bg-primary/5" : ""} ${cutNames.includes(e.name) ? "opacity-50" : ""}`}
+                    onContextMenu={(ev) => {
+                      ev.preventDefault();
+                      if (!selected.has(e.name)) toggleSelect(e.name);
+                      setRowMenu({ x: ev.clientX, y: ev.clientY, entry: e });
+                    }}
+                  >
+                    <td className="w-8 px-2 py-2">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(e.name)}
+                        onChange={() => toggleSelect(e.name)}
+                        className="accent-primary"
+                      />
+                    </td>
                     <td className="px-4 py-2">
                       <button
                         className="flex cursor-pointer items-center gap-2"
@@ -259,7 +459,19 @@ export function FilesPage() {
                         )}
                       </button>
                     </td>
-                    <td className="text-muted-foreground px-4 py-2">{e.isDir ? "—" : fmtSize(e.size)}</td>
+                    <td className="text-muted-foreground px-4 py-2">
+                      {e.isDir ? (
+                        dirSizes[e.name] ? (
+                          <span>{dirSizes[e.name]}</span>
+                        ) : (
+                          <button className="cursor-pointer text-xs underline" onClick={() => void calcDirSize(e.name)}>
+                            计算
+                          </button>
+                        )
+                      ) : (
+                        fmtSize(e.size)
+                      )}
+                    </td>
                     <td className="px-4 py-2">
                       <Mono>{modeStr(e.mode)}</Mono>
                     </td>
@@ -319,6 +531,65 @@ export function FilesPage() {
       </Card>
 
       {viewing && <ViewerDialog sid={sid} entry={viewing} path={path} onClose={() => setViewing(null)} busy={busy} />}
+      {rowMenu && (
+        <div
+          className="fixed inset-0 z-50"
+          onClick={() => setRowMenu(null)}
+          onContextMenu={(e) => { e.preventDefault(); setRowMenu(null); }}
+        >
+          <div
+            className="absolute min-w-44 rounded-[var(--radius-button)] border border-border bg-popover py-1 shadow-xl"
+            style={{ left: rowMenu.x, top: rowMenu.y }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const e = rowMenu.entry;
+              const full = path === "/" ? `/${e.name}` : `${path}/${e.name}`;
+              const items: { label: string; icon?: React.ReactNode; danger?: boolean; onClick: () => void }[] = [];
+              if (!e.isDir) {
+                items.push({ label: "查看 / 编辑", icon: <Pencil className="size-3.5" />, onClick: () => { setViewing(e); setRowMenu(null); } });
+                items.push({ label: "下载", icon: <Download className="size-3.5" />, onClick: () => { void downloadFile(e); setRowMenu(null); } });
+              }
+              items.push({ label: "重命名", icon: <Replace className="size-3.5" />, onClick: () => { setRenaming(e); setRowMenu(null); } });
+              items.push({ label: "权限", icon: <Wrench className="size-3.5" />, onClick: () => { setChmodding(e); setRowMenu(null); } });
+              items.push({ label: "属主 / 属组", icon: <UserCog className="size-3.5" />, onClick: () => { setChownning(e); setRowMenu(null); } });
+              if (!e.isDir) {
+                items.push({ label: "压缩", icon: <Archive className="size-3.5" />, onClick: () => { setCompressing(e); setRowMenu(null); } });
+                if (/\.zip$|\.tar\.gz$|\.tgz$/.test(e.name)) {
+                  items.push({ label: "解压", icon: <PackageOpen className="size-3.5" />, onClick: () => { setDecompressing(e); setRowMenu(null); } });
+                }
+              }
+              items.push({ label: "剪切", icon: <Replace className="size-3.5" />, onClick: () => { doCut([e.name]); setRowMenu(null); } });
+              items.push({
+                label: "移入回收站",
+                icon: <RecycleIcon className="size-3.5" />,
+                onClick: async () => {
+                  setRowMenu(null);
+                  try {
+                    await post.mutateAsync({ path: "/recycle", body: { path: full } });
+                    toast(`已移入回收站：${e.name}`);
+                    void list.refetch();
+                  } catch (err) {
+                    toast(errMessage(err), "error");
+                  }
+                },
+              });
+              items.push({ label: "删除", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => { setRemoving(e); setRowMenu(null); } });
+              return items.map((it) => (
+                <button
+                  key={it.label}
+                  onClick={it.onClick}
+                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted/60 ${it.danger ? "text-destructive" : ""}`}
+                >
+                  {it.icon}
+                  {it.label}
+                </button>
+              ));
+            })()}
+          </div>
+        </div>
+      )}
+
       {newFileOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setNewFileOpen(false)}>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
@@ -373,6 +644,8 @@ export function FilesPage() {
       {mkdirOpen && <MkdirDialog path={path} busy={busy} onClose={() => setMkdirOpen(false)} onDone={() => setMkdirOpen(false)} />}
       {renaming && <RenameDialog entry={renaming} path={path} busy={busy} onClose={() => setRenaming(null)} onDone={() => setRenaming(null)} />}
       {chmodding && <ChmodDialog entry={chmodding} path={path} busy={busy} onClose={() => setChmodding(null)} onDone={() => setChmodding(null)} />}
+      </div>
+
       <Card>
         <CardHeader
           title="文件回收站"

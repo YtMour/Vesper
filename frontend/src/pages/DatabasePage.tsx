@@ -247,7 +247,7 @@ export function DatabasePage() {
                   </thead>
                   <tbody>
                     {dbs.data.map((d: DbDatabaseInfo) => (
-                      <Tr key={d.name}>
+                      <Tr key={d.name} className="hover:bg-muted/40">
                         <Td><Mono>{d.name}</Mono></Td>
                         <Td className="text-right tabular-nums">
                           {selected === "redis" ? d.size : fmtBytes(d.size)}
@@ -296,7 +296,7 @@ export function DatabasePage() {
                   </thead>
                   <tbody>
                     {users.data.map((u: DbUserInfo) => (
-                      <Tr key={u.name + u.host}>
+                      <Tr key={u.name + u.host} className="hover:bg-muted/40">
                         <Td><Mono>{u.name}</Mono></Td>
                         {selected === "mysql" && <Td><Mono>{u.host}</Mono></Td>}
                         <Td className="text-right">

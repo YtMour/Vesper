@@ -162,7 +162,7 @@ export function SnapshotsPage() {
             </thead>
             <tbody>
               {(snaps.data?.snapshots ?? []).map((s) => (
-                <tr key={s.stamp} className="border-b last:border-0">
+                <tr key={s.stamp} className="border-b last:border-0 hover:bg-muted/40">
                   <td className="px-4 py-2">
                     <Mono>{s.stamp}</Mono>
                   </td>

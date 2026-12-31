@@ -124,7 +124,7 @@ export function ProcessPage() {
                   </thead>
                   <tbody>
                     {(procs.data?.processes ?? []).map((p) => (
-                      <tr key={p.pid} className="border-b last:border-0">
+                      <tr key={p.pid} className="border-b last:border-0 hover:bg-muted/40">
                         <td className="px-4 py-1.5"><Mono>{p.pid}</Mono></td>
                         <td className="px-4 py-1.5 font-medium">{p.name}</td>
                         <td className="text-muted-foreground px-4 py-1.5 text-xs">{p.user}</td>
@@ -160,7 +160,7 @@ export function ProcessPage() {
                   </thead>
                   <tbody>
                     {(ports.data?.ports ?? []).map((pt, i) => (
-                      <tr key={i} className="border-b last:border-0">
+                      <tr key={i} className="border-b last:border-0 hover:bg-muted/40">
                         <td className="px-4 py-1.5"><Mono>{pt.port}</Mono></td>
                         <td className="text-muted-foreground px-4 py-1.5 text-xs">{pt.proto}</td>
                         <td className="text-muted-foreground px-4 py-1.5 text-xs">{pt.address}</td>
@@ -211,7 +211,7 @@ export function ProcessPage() {
                   {(units.data?.units ?? [])
                     .filter((u) => !unitFilter || u.name.includes(unitFilter))
                     .map((u) => (
-                      <tr key={u.name} className="border-b last:border-0">
+                      <tr key={u.name} className="border-b last:border-0 hover:bg-muted/40">
                         <td className="px-4 py-1.5">
                           <span className="inline-flex items-center gap-1.5">
                             <Mono>{u.name}</Mono>

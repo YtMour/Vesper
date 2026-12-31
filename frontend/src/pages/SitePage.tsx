@@ -333,7 +333,7 @@ export function SitePage() {
             </thead>
             <tbody>
               {vhosts.data.map((v, i) => (
-                <Tr key={v.file + i}>
+                <Tr key={v.file + i} className="hover:bg-muted/40">
                   <Td><Mono>{v.listen}</Mono></Td>
                   <Td><Mono>{v.serverName || "—"}</Mono></Td>
                   <Td><Mono>{v.root || "—"}</Mono></Td>
@@ -399,7 +399,7 @@ export function SitePage() {
                 </thead>
                 <tbody>
                   {recycle.data.map((e) => (
-                    <Tr key={e.name}>
+                    <Tr key={e.name} className="hover:bg-muted/40">
                       <Td><Mono className="text-xs">{e.name}</Mono></Td>
                       <Td><Mono>{e.domain}</Mono></Td>
                       <Td className="text-xs text-muted-foreground">{e.created}</Td>

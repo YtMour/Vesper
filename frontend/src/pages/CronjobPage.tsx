@@ -137,7 +137,7 @@ export function CronjobPage() {
             </thead>
             <tbody>
               {list.map((j) => (
-                <tr key={j.id} className="border-b last:border-0">
+                <tr key={j.id} className="border-b last:border-0 hover:bg-muted/40">
                   <td className="px-4 py-2 font-medium">{j.name}</td>
                   <td className="px-4 py-2">
                     <Mono>{j.spec}</Mono>
