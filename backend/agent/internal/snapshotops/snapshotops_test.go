@@ -197,8 +197,8 @@ func TestLocalProviderPut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != remote+"/20261231-120000" {
-		t.Fatalf("got %q", got)
+	if filepath.Base(got) != "20261231-120000" || filepath.Dir(got) != remote {
+		t.Fatalf("got %q want under %q", got, remote)
 	}
 	data, err := os.ReadFile(got + "/files.tar.gz")
 	if err != nil || string(data) != "tarball" {
