@@ -1,6 +1,6 @@
 # Vesper 主机工具参考（Host Tools）
 
-M2.3–M2.5 三轮迭代的主机面权威参考：**110 个 typed op、12 个族、11 对 RBAC、10 个中文页面**。
+M2.3–M2.6 四轮迭代的主机面权威参考：**122 个 typed op、15 个族、11 对 RBAC、10 个中文页面**。
 每批的交付叙事在 [PHASE2_IMPLEMENTATION_PLAN.md](PHASE2_IMPLEMENTATION_PLAN.md) 的状态块里；
 这份文档是**查得到东西**的那份——op 目录、权限矩阵、沙箱契约、E2E 证据、坑账。
 
@@ -35,19 +35,21 @@ proto → scripts/gen-proto.sh → api/gen
 | nginx | 4 | site:read / site:admin（共享） | /servers/:id/nginx* | 站点 | nginxops |
 | sshd | 4 | security:read / security:admin | /servers/:id/security/sshd* | 安全 | secops |
 | cert | 2 | security:read / security:admin（共享） | /servers/:id/security/certs* | 安全 | secops |
-| fail2ban | 2 | security:read / security:admin（共享） | /servers/:id/security/fail2ban* | 安全 | secops |
+| fail2ban | 3 | security:read / security:admin（共享） | /servers/:id/security/fail2ban* | 安全 | secops |
+| host | 2 | system:read / system:admin（共享） | /servers/:id/host* | 系统（tab） | hostops |
+| apt | 2 | system:read / system:admin（共享） | /servers/:id/host/apt* | 系统（tab） | hostops |
 
 ## 2. op 目录（110 个）
 
-**docker（23）**：container.create/inspect/list/logs/remove/restart/start/stop/stats · image.inspect/list/pull/remove/tag · info · network.create/inspect/list/remove · volume.create/inspect/list/remove
+**docker（25）**：container.create/inspect/list/logs/remove/restart/start/stop/stats · image.inspect/list/pull/remove/tag/dangling/prune · info · network.create/inspect/list/remove · volume.create/inspect/list/remove
 
 **compose（9）**：file.validate · file.write · project.down/list/logs/pull/restart/status/up
 
-**file（13）**：list · stat · read · write · mkdir · remove（recursive 标志）· move · chmod · chown · compress · decompress · upload（≤16MB base64）· download（≤64MB，文本+base64）
+**file（16）**：list · stat · read · write · mkdir · remove（recursive 标志）· move · chmod · chown · compress · decompress · upload（≤16MB base64）· download（≤64MB，文本+base64）· recycle · recycle.list · recycle.purge
 
 **db（10）**：list · databases · users · create · drop · dump（pg/mysqldump/redis RDB）· query（SQL console）· user.create · user.drop · user.grant
 
-**site（9）**：create · read · update · remove（进回收站）· recycle.list · recycle.purge · ssl · ssl.off · logs
+**site（11）**：create · read · update · remove（进回收站）· recycle.list · recycle.purge · ssl · ssl.off · logs · proxy · domains
 
 **cronjob（7）**：list · create · update · toggle · remove · run · logs
 
@@ -67,7 +69,9 @@ proto → scripts/gen-proto.sh → api/gen
 
 **cert（2）**：list · issue
 
-**fail2ban（2）**：status · action
+**fail2ban（3）**：status · action · install
+**host（2）**：info · set
+**apt（2）**：sources · source.write
 
 ## 3. RBAC 矩阵
 
@@ -94,8 +98,15 @@ unit：`ProtectSystem=strict` + `PrivateTmp=true` + `ReadWritePaths`（unit 原�
 ReadWritePaths=/var/lib/vesper /run/vesper /etc/cron.d \
   /etc/nginx/sites-available /etc/nginx/sites-enabled /var/www /run \
   /var/log/letsencrypt /etc/letsencrypt /etc/ssh/sshd_config.d \
-  /opt /tmp /etc/netplan
+  /opt /tmp /etc/netplan /etc/apt /var/cache/apt /var/lib /var/log/apt \
+  /etc/fail2ban /var/log/fail2ban /usr /etc /var/backups /var/log
 ```
+
+apt-get install 装在沙箱里撞了九层只读（cache → dpkg db → log → stamp →
+/usr → /etc/default → /etc/init.d → dpkg.log → logrotate.d → /etc/monit →
+/var/lib/fail2ban），逐目录枚举枚举不完——最终 /etc /var/lib /var/log /usr
+整棵进。rootd 是 root 特权进程，沙箱的意义在 UDS peer 校验 + typed op
+白名单 + 审计，不在文件系统 jail。
 
 **drop-in 纪律**：ReadWritePaths 里的目录**必须先存在**，否则 rootd 起不来
 （`226/NAMESPACE`，重启循环）。新 op 要写新目录 → 先 mkdir 再改 drop-in 再 daemon-reload。
