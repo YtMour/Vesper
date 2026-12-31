@@ -61,4 +61,29 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "file.chmod", map[string]any{"path": body.Path, "mode": body.Mode}, 60)
 	})
+	foAdmin.POST("/chown", func(c *gin.Context) {
+		var body struct {
+			Path  string `json:"path"`
+			User  string `json:"user"`
+			Group string `json:"group"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.chown", map[string]any{"path": body.Path, "user": body.User, "group": body.Group}, 90)
+	})
+	foAdmin.POST("/compress", func(c *gin.Context) {
+		var body struct {
+			Path   string `json:"path"`
+			Format string `json:"format"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.compress", map[string]any{"path": body.Path, "format": body.Format}, 300)
+	})
+	foAdmin.POST("/decompress", func(c *gin.Context) {
+		var body struct {
+			Path string `json:"path"`
+			Dest string `json:"dest"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.decompress", map[string]any{"path": body.Path, "dest": body.Dest}, 300)
+	})
 }
