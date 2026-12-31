@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -476,10 +477,51 @@ func (b *OSBackend) Recycle(p string) (string, error) {
 		cand = filepath.Join(dir, fmt.Sprintf("%s-%d-%s", stamp, i, strings.TrimLeft(filepath.Base(p), "/")))
 		name = filepath.Base(cand)
 	}
+	// /opt and /var/lib/vesper can be different mounts — rename fails with
+	// EXDEV, so fall back to copy+remove (the same discipline file.move
+	// uses).
 	if err := os.Rename(p, cand); err != nil {
-		return "", err
+		if !errors.Is(err, syscall.EXDEV) {
+			return "", err
+		}
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			if err := copyTree(p, cand); err != nil {
+				return "", err
+			}
+		} else {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return "", err
+			}
+			if err := os.WriteFile(cand, data, 0o644); err != nil {
+				return "", err
+			}
+		}
+		if err := os.RemoveAll(p); err != nil {
+			return "", err
+		}
 	}
 	return name, nil
+}
+
+// copyTree copies a directory tree (files only — the bin doesn't need
+// symlinks/sockets preserved).
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
 }
 
 // RecycleList enumerates the bin.
