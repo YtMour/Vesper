@@ -197,7 +197,13 @@ func ParseAccessLog(content string) string {
 // proxying to the upstream with the standard forwarding headers
 // (websocket upgrade included).
 func RenderProxyVhost(domain, upstream string) string {
-	return fmt.Sprintf(`server {
+	return fmt.Sprintf(`# websocket upgrade map (connection_upgrade)
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
     listen 80;
     listen [::]:80;
 
