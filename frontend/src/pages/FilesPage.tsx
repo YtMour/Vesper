@@ -113,9 +113,9 @@ export function FilesPage() {
   const downloadFile = async (e: FileEntry) => {
     try {
       const r = await post.mutateAsync({ path: "/download", body: { path: path === "/" ? `/${e.name}` : `${path}/${e.name}` } }) as {
-        content_b64?: string;
+        contentB64?: string;
       };
-      await browserDownload(e.name, r.content_b64 ?? "");
+      await browserDownload(e.name, r.contentB64 ?? "");
       toast(`已下载 ${e.name}`);
     } catch (err) {
       toast(errMessage(err), "error");

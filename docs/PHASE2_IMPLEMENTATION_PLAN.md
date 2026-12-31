@@ -375,6 +375,14 @@ sshd.set：一个指令写进 /etc/ssh/sshd_config.d/50-vesper.conf（面板自�
 
 **小瑕疵**：upload 响应的 remote_path 字段 protojson 省略了空值——远端目录列表验证了文件真在，功能没问题，回显字段下一轮顺手修。
 
+### M2.5 文件补全（2026-12-31，batch 1）
+
+三个 op：file.upload（base64 内容 ≤16MB 走任务管线）/ file.download（≤64MB，文本 + base64 双份——前端从 base64 触发浏览器下载）/ file.remove 加 recursive 标志（目录连树删，先走一遍数字节）。
+
+**protojson camelCase 坑**：`content_b64` 的 json tag 是 `contentB64`（驼峰），不是下划线——E2E 脚本和前端都按 `content_b64` 读，全空。proto 字段名下划线、JSON 名驼峰，第四次被 protojson 教育。
+
+**VPS E2E（2026-12-31，7 项）**：mkdir + write → upload 850B → download 文本（content + contentB64 都在）→ download b.txt（round-trip startswith True）→ recursive remove（目录消失）→ **坏 base64 → file_error** → **download 不存在 → 报错**。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
