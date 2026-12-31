@@ -194,3 +194,65 @@ func TestMoveChmod(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveUIDGID(t *testing.T) {
+	// numeric strings go straight through
+	if n, err := resolveUID("0"); err != nil || n != 0 {
+		t.Fatalf("uid 0: %d %v", n, err)
+	}
+	if n, err := resolveGID("0"); err != nil || n != 0 {
+		t.Fatalf("gid 0: %d %v", n, err)
+	}
+	if _, err := resolveUID("nosuchuser-xyz"); err == nil {
+		t.Fatal("bad user accepted")
+	}
+}
+
+func TestTarGzRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	_ = os.MkdirAll(filepath.Join(src, "sub"), 0o755)
+	_ = os.WriteFile(filepath.Join(src, "a.txt"), []byte("alpha"), 0o644)
+	_ = os.WriteFile(filepath.Join(src, "sub", "b.txt"), []byte("beta"), 0o644)
+
+	archive := filepath.Join(dir, "src.tar.gz")
+	if err := tarGz(src, archive, true); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(archive)
+	if err != nil || fi.Size() == 0 {
+		t.Fatalf("archive: %v %v", fi, err)
+	}
+	dest := filepath.Join(dir, "out")
+	if err := untarGz(archive, dest); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dest, "src", "a.txt"))
+	if err != nil || string(got) != "alpha" {
+		t.Fatalf("a.txt: %q %v", got, err)
+	}
+	got2, err := os.ReadFile(filepath.Join(dest, "src", "sub", "b.txt"))
+	if err != nil || string(got2) != "beta" {
+		t.Fatalf("b.txt: %q %v", got2, err)
+	}
+}
+
+func TestZipRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	_ = os.MkdirAll(src, 0o755)
+	_ = os.WriteFile(filepath.Join(src, "x.txt"), []byte("xray"), 0o644)
+
+	archive := filepath.Join(dir, "src.zip")
+	if err := zipDir(src, archive); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, "out")
+	if err := unzip(archive, dest); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dest, "src", "x.txt"))
+	if err != nil || string(got) != "xray" {
+		t.Fatalf("x.txt: %q %v", got, err)
+	}
+}
