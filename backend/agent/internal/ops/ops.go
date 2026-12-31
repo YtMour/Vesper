@@ -75,6 +75,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerSiteOps(r)
 	registerNetworkOps(r)
 	registerHostOps(r)
+	registerDockerExtraOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -527,4 +528,21 @@ func registerHostOps(r *opregistry.Registry) {
 	decl("host.set", "write", "host", &vespercv1.HostSetRequest{}, &vespercv1.HostSetResponse{})
 	decl("apt.sources", "read", "", &vespercv1.AptSourcesRequest{}, &vespercv1.AptSourcesResponse{})
 	decl("apt.source.write", "write", "host", &vespercv1.AptSourceWriteRequest{}, &vespercv1.AptSourceWriteResponse{})
+}
+
+// registerDockerExtraOps mirrors the M2.6 docker extras into the agent op
+// registry. Privilege root (the docker lane). prune takes the "docker"
+// lock; dangling is a lockless read.
+func registerDockerExtraOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("docker op routed to rootd")
+			},
+		})
+	}
+	decl("docker.image.dangling", "read", "", &vespercv1.DockerImageDanglingRequest{}, &vespercv1.DockerImageDanglingResponse{})
+	decl("docker.image.prune", "write", "docker", &vespercv1.DockerImagePruneRequest{}, &vespercv1.DockerImagePruneResponse{})
 }

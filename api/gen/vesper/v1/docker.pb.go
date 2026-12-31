@@ -3253,6 +3253,198 @@ func (x *VolumeRemoveResponse) GetTarget() string {
 	return ""
 }
 
+type DockerImageDanglingRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DockerImageDanglingRequest) Reset() {
+	*x = DockerImageDanglingRequest{}
+	mi := &file_vesper_v1_docker_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DockerImageDanglingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DockerImageDanglingRequest) ProtoMessage() {}
+
+func (x *DockerImageDanglingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_docker_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DockerImageDanglingRequest.ProtoReflect.Descriptor instead.
+func (*DockerImageDanglingRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_docker_proto_rawDescGZIP(), []int{52}
+}
+
+type DockerImageDanglingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ids           []string               `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
+	Count         int64                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	TotalSize     int64                  `protobuf:"varint,3,opt,name=total_size,json=totalSize,proto3" json:"total_size,omitempty"` // bytes
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DockerImageDanglingResponse) Reset() {
+	*x = DockerImageDanglingResponse{}
+	mi := &file_vesper_v1_docker_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DockerImageDanglingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DockerImageDanglingResponse) ProtoMessage() {}
+
+func (x *DockerImageDanglingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_docker_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DockerImageDanglingResponse.ProtoReflect.Descriptor instead.
+func (*DockerImageDanglingResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_docker_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *DockerImageDanglingResponse) GetIds() []string {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
+func (x *DockerImageDanglingResponse) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *DockerImageDanglingResponse) GetTotalSize() int64 {
+	if x != nil {
+		return x.TotalSize
+	}
+	return 0
+}
+
+type DockerImagePruneRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Force         bool                   `protobuf:"varint,1,opt,name=force,proto3" json:"force,omitempty"` // required
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DockerImagePruneRequest) Reset() {
+	*x = DockerImagePruneRequest{}
+	mi := &file_vesper_v1_docker_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DockerImagePruneRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DockerImagePruneRequest) ProtoMessage() {}
+
+func (x *DockerImagePruneRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_docker_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DockerImagePruneRequest.ProtoReflect.Descriptor instead.
+func (*DockerImagePruneRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_docker_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *DockerImagePruneRequest) GetForce() bool {
+	if x != nil {
+		return x.Force
+	}
+	return false
+}
+
+type DockerImagePruneResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SpaceReclaimed int64                  `protobuf:"varint,1,opt,name=space_reclaimed,json=spaceReclaimed,proto3" json:"space_reclaimed,omitempty"` // bytes
+	Ids            []string               `protobuf:"bytes,2,rep,name=ids,proto3" json:"ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DockerImagePruneResponse) Reset() {
+	*x = DockerImagePruneResponse{}
+	mi := &file_vesper_v1_docker_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DockerImagePruneResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DockerImagePruneResponse) ProtoMessage() {}
+
+func (x *DockerImagePruneResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_docker_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DockerImagePruneResponse.ProtoReflect.Descriptor instead.
+func (*DockerImagePruneResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_docker_proto_rawDescGZIP(), []int{55}
+}
+
+func (x *DockerImagePruneResponse) GetSpaceReclaimed() int64 {
+	if x != nil {
+		return x.SpaceReclaimed
+	}
+	return 0
+}
+
+func (x *DockerImagePruneResponse) GetIds() []string {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
 var File_vesper_v1_docker_proto protoreflect.FileDescriptor
 
 var file_vesper_v1_docker_proto_rawDesc = string([]byte{
@@ -3600,17 +3792,34 @@ var file_vesper_v1_docker_proto_rawDesc = string([]byte{
 	0x63, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52, 0x05, 0x66, 0x6f, 0x72, 0x63, 0x65, 0x22,
 	0x2e, 0x0a, 0x14, 0x56, 0x6f, 0x6c, 0x75, 0x6d, 0x65, 0x52, 0x65, 0x6d, 0x6f, 0x76, 0x65, 0x52,
 	0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x16, 0x0a, 0x06, 0x74, 0x61, 0x72, 0x67, 0x65,
-	0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x74, 0x61, 0x72, 0x67, 0x65, 0x74, 0x42,
-	0x96, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x76,
-	0x31, 0x42, 0x0b, 0x44, 0x6f, 0x63, 0x6b, 0x65, 0x72, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01,
-	0x5a, 0x33, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x76, 0x65, 0x73,
-	0x70, 0x65, 0x72, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x67,
-	0x65, 0x6e, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x31, 0x3b, 0x76, 0x65, 0x73,
-	0x70, 0x65, 0x72, 0x76, 0x31, 0xa2, 0x02, 0x03, 0x56, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x56, 0x65,
-	0x73, 0x70, 0x65, 0x72, 0x2e, 0x56, 0x31, 0xca, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72,
-	0x5c, 0x56, 0x31, 0xe2, 0x02, 0x15, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0x5c,
-	0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x56, 0x65,
-	0x73, 0x70, 0x65, 0x72, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x74, 0x61, 0x72, 0x67, 0x65, 0x74, 0x22,
+	0x1c, 0x0a, 0x1a, 0x44, 0x6f, 0x63, 0x6b, 0x65, 0x72, 0x49, 0x6d, 0x61, 0x67, 0x65, 0x44, 0x61,
+	0x6e, 0x67, 0x6c, 0x69, 0x6e, 0x67, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x22, 0x64, 0x0a,
+	0x1b, 0x44, 0x6f, 0x63, 0x6b, 0x65, 0x72, 0x49, 0x6d, 0x61, 0x67, 0x65, 0x44, 0x61, 0x6e, 0x67,
+	0x6c, 0x69, 0x6e, 0x67, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x10, 0x0a, 0x03,
+	0x69, 0x64, 0x73, 0x18, 0x01, 0x20, 0x03, 0x28, 0x09, 0x52, 0x03, 0x69, 0x64, 0x73, 0x12, 0x14,
+	0x0a, 0x05, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x05, 0x63,
+	0x6f, 0x75, 0x6e, 0x74, 0x12, 0x1d, 0x0a, 0x0a, 0x74, 0x6f, 0x74, 0x61, 0x6c, 0x5f, 0x73, 0x69,
+	0x7a, 0x65, 0x18, 0x03, 0x20, 0x01, 0x28, 0x03, 0x52, 0x09, 0x74, 0x6f, 0x74, 0x61, 0x6c, 0x53,
+	0x69, 0x7a, 0x65, 0x22, 0x2f, 0x0a, 0x17, 0x44, 0x6f, 0x63, 0x6b, 0x65, 0x72, 0x49, 0x6d, 0x61,
+	0x67, 0x65, 0x50, 0x72, 0x75, 0x6e, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x14,
+	0x0a, 0x05, 0x66, 0x6f, 0x72, 0x63, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x05, 0x66,
+	0x6f, 0x72, 0x63, 0x65, 0x22, 0x55, 0x0a, 0x18, 0x44, 0x6f, 0x63, 0x6b, 0x65, 0x72, 0x49, 0x6d,
+	0x61, 0x67, 0x65, 0x50, 0x72, 0x75, 0x6e, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65,
+	0x12, 0x27, 0x0a, 0x0f, 0x73, 0x70, 0x61, 0x63, 0x65, 0x5f, 0x72, 0x65, 0x63, 0x6c, 0x61, 0x69,
+	0x6d, 0x65, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x03, 0x52, 0x0e, 0x73, 0x70, 0x61, 0x63, 0x65,
+	0x52, 0x65, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x65, 0x64, 0x12, 0x10, 0x0a, 0x03, 0x69, 0x64, 0x73,
+	0x18, 0x02, 0x20, 0x03, 0x28, 0x09, 0x52, 0x03, 0x69, 0x64, 0x73, 0x42, 0x96, 0x01, 0x0a, 0x0d,
+	0x63, 0x6f, 0x6d, 0x2e, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x76, 0x31, 0x42, 0x0b, 0x44,
+	0x6f, 0x63, 0x6b, 0x65, 0x72, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x33, 0x67, 0x69,
+	0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f,
+	0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x67, 0x65, 0x6e, 0x2f, 0x76,
+	0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x31, 0x3b, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x76,
+	0x31, 0xa2, 0x02, 0x03, 0x56, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72,
+	0x2e, 0x56, 0x31, 0xca, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0xe2,
+	0x02, 0x15, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d,
+	0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72,
+	0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 })
 
 var (
@@ -3625,60 +3834,64 @@ func file_vesper_v1_docker_proto_rawDescGZIP() []byte {
 	return file_vesper_v1_docker_proto_rawDescData
 }
 
-var file_vesper_v1_docker_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_vesper_v1_docker_proto_msgTypes = make([]protoimpl.MessageInfo, 56)
 var file_vesper_v1_docker_proto_goTypes = []any{
-	(*DockerInfoRequest)(nil),        // 0: vesper.v1.DockerInfoRequest
-	(*DockerInfoResponse)(nil),       // 1: vesper.v1.DockerInfoResponse
-	(*ContainerSummary)(nil),         // 2: vesper.v1.ContainerSummary
-	(*ContainerListRequest)(nil),     // 3: vesper.v1.ContainerListRequest
-	(*ContainerListResponse)(nil),    // 4: vesper.v1.ContainerListResponse
-	(*ContainerInspectRequest)(nil),  // 5: vesper.v1.ContainerInspectRequest
-	(*InspectMount)(nil),             // 6: vesper.v1.InspectMount
-	(*InspectNetwork)(nil),           // 7: vesper.v1.InspectNetwork
-	(*ContainerInspectDTO)(nil),      // 8: vesper.v1.ContainerInspectDTO
-	(*ContainerInspectResponse)(nil), // 9: vesper.v1.ContainerInspectResponse
-	(*ContainerStartRequest)(nil),    // 10: vesper.v1.ContainerStartRequest
-	(*ContainerStopRequest)(nil),     // 11: vesper.v1.ContainerStopRequest
-	(*ContainerRestartRequest)(nil),  // 12: vesper.v1.ContainerRestartRequest
-	(*ContainerActionResult)(nil),    // 13: vesper.v1.ContainerActionResult
-	(*ContainerStatsRequest)(nil),    // 14: vesper.v1.ContainerStatsRequest
-	(*ContainerStatsResponse)(nil),   // 15: vesper.v1.ContainerStatsResponse
-	(*ContainerLogsRequest)(nil),     // 16: vesper.v1.ContainerLogsRequest
-	(*ContainerLogsResponse)(nil),    // 17: vesper.v1.ContainerLogsResponse
-	(*ContainerRemoveRequest)(nil),   // 18: vesper.v1.ContainerRemoveRequest
-	(*ContainerRemoveResponse)(nil),  // 19: vesper.v1.ContainerRemoveResponse
-	(*ContainerCreateRequest)(nil),   // 20: vesper.v1.ContainerCreateRequest
-	(*ContainerCreateResponse)(nil),  // 21: vesper.v1.ContainerCreateResponse
-	(*ImageSummary)(nil),             // 22: vesper.v1.ImageSummary
-	(*ImageListRequest)(nil),         // 23: vesper.v1.ImageListRequest
-	(*ImageListResponse)(nil),        // 24: vesper.v1.ImageListResponse
-	(*ImageInspectRequest)(nil),      // 25: vesper.v1.ImageInspectRequest
-	(*ImageInspectResponse)(nil),     // 26: vesper.v1.ImageInspectResponse
-	(*ImagePullRequest)(nil),         // 27: vesper.v1.ImagePullRequest
-	(*ImagePullResponse)(nil),        // 28: vesper.v1.ImagePullResponse
-	(*ImageRemoveRequest)(nil),       // 29: vesper.v1.ImageRemoveRequest
-	(*ImageRemoveResponse)(nil),      // 30: vesper.v1.ImageRemoveResponse
-	(*ImageTagRequest)(nil),          // 31: vesper.v1.ImageTagRequest
-	(*ImageTagResponse)(nil),         // 32: vesper.v1.ImageTagResponse
-	(*NetworkSummary)(nil),           // 33: vesper.v1.NetworkSummary
-	(*NetworkListRequest)(nil),       // 34: vesper.v1.NetworkListRequest
-	(*NetworkListResponse)(nil),      // 35: vesper.v1.NetworkListResponse
-	(*NetworkInspectRequest)(nil),    // 36: vesper.v1.NetworkInspectRequest
-	(*NetworkSubnet)(nil),            // 37: vesper.v1.NetworkSubnet
-	(*NetworkInspectResponse)(nil),   // 38: vesper.v1.NetworkInspectResponse
-	(*NetworkCreateRequest)(nil),     // 39: vesper.v1.NetworkCreateRequest
-	(*NetworkCreateResponse)(nil),    // 40: vesper.v1.NetworkCreateResponse
-	(*NetworkRemoveRequest)(nil),     // 41: vesper.v1.NetworkRemoveRequest
-	(*NetworkRemoveResponse)(nil),    // 42: vesper.v1.NetworkRemoveResponse
-	(*VolumeSummary)(nil),            // 43: vesper.v1.VolumeSummary
-	(*VolumeListRequest)(nil),        // 44: vesper.v1.VolumeListRequest
-	(*VolumeListResponse)(nil),       // 45: vesper.v1.VolumeListResponse
-	(*VolumeInspectRequest)(nil),     // 46: vesper.v1.VolumeInspectRequest
-	(*VolumeInspectResponse)(nil),    // 47: vesper.v1.VolumeInspectResponse
-	(*VolumeCreateRequest)(nil),      // 48: vesper.v1.VolumeCreateRequest
-	(*VolumeCreateResponse)(nil),     // 49: vesper.v1.VolumeCreateResponse
-	(*VolumeRemoveRequest)(nil),      // 50: vesper.v1.VolumeRemoveRequest
-	(*VolumeRemoveResponse)(nil),     // 51: vesper.v1.VolumeRemoveResponse
+	(*DockerInfoRequest)(nil),           // 0: vesper.v1.DockerInfoRequest
+	(*DockerInfoResponse)(nil),          // 1: vesper.v1.DockerInfoResponse
+	(*ContainerSummary)(nil),            // 2: vesper.v1.ContainerSummary
+	(*ContainerListRequest)(nil),        // 3: vesper.v1.ContainerListRequest
+	(*ContainerListResponse)(nil),       // 4: vesper.v1.ContainerListResponse
+	(*ContainerInspectRequest)(nil),     // 5: vesper.v1.ContainerInspectRequest
+	(*InspectMount)(nil),                // 6: vesper.v1.InspectMount
+	(*InspectNetwork)(nil),              // 7: vesper.v1.InspectNetwork
+	(*ContainerInspectDTO)(nil),         // 8: vesper.v1.ContainerInspectDTO
+	(*ContainerInspectResponse)(nil),    // 9: vesper.v1.ContainerInspectResponse
+	(*ContainerStartRequest)(nil),       // 10: vesper.v1.ContainerStartRequest
+	(*ContainerStopRequest)(nil),        // 11: vesper.v1.ContainerStopRequest
+	(*ContainerRestartRequest)(nil),     // 12: vesper.v1.ContainerRestartRequest
+	(*ContainerActionResult)(nil),       // 13: vesper.v1.ContainerActionResult
+	(*ContainerStatsRequest)(nil),       // 14: vesper.v1.ContainerStatsRequest
+	(*ContainerStatsResponse)(nil),      // 15: vesper.v1.ContainerStatsResponse
+	(*ContainerLogsRequest)(nil),        // 16: vesper.v1.ContainerLogsRequest
+	(*ContainerLogsResponse)(nil),       // 17: vesper.v1.ContainerLogsResponse
+	(*ContainerRemoveRequest)(nil),      // 18: vesper.v1.ContainerRemoveRequest
+	(*ContainerRemoveResponse)(nil),     // 19: vesper.v1.ContainerRemoveResponse
+	(*ContainerCreateRequest)(nil),      // 20: vesper.v1.ContainerCreateRequest
+	(*ContainerCreateResponse)(nil),     // 21: vesper.v1.ContainerCreateResponse
+	(*ImageSummary)(nil),                // 22: vesper.v1.ImageSummary
+	(*ImageListRequest)(nil),            // 23: vesper.v1.ImageListRequest
+	(*ImageListResponse)(nil),           // 24: vesper.v1.ImageListResponse
+	(*ImageInspectRequest)(nil),         // 25: vesper.v1.ImageInspectRequest
+	(*ImageInspectResponse)(nil),        // 26: vesper.v1.ImageInspectResponse
+	(*ImagePullRequest)(nil),            // 27: vesper.v1.ImagePullRequest
+	(*ImagePullResponse)(nil),           // 28: vesper.v1.ImagePullResponse
+	(*ImageRemoveRequest)(nil),          // 29: vesper.v1.ImageRemoveRequest
+	(*ImageRemoveResponse)(nil),         // 30: vesper.v1.ImageRemoveResponse
+	(*ImageTagRequest)(nil),             // 31: vesper.v1.ImageTagRequest
+	(*ImageTagResponse)(nil),            // 32: vesper.v1.ImageTagResponse
+	(*NetworkSummary)(nil),              // 33: vesper.v1.NetworkSummary
+	(*NetworkListRequest)(nil),          // 34: vesper.v1.NetworkListRequest
+	(*NetworkListResponse)(nil),         // 35: vesper.v1.NetworkListResponse
+	(*NetworkInspectRequest)(nil),       // 36: vesper.v1.NetworkInspectRequest
+	(*NetworkSubnet)(nil),               // 37: vesper.v1.NetworkSubnet
+	(*NetworkInspectResponse)(nil),      // 38: vesper.v1.NetworkInspectResponse
+	(*NetworkCreateRequest)(nil),        // 39: vesper.v1.NetworkCreateRequest
+	(*NetworkCreateResponse)(nil),       // 40: vesper.v1.NetworkCreateResponse
+	(*NetworkRemoveRequest)(nil),        // 41: vesper.v1.NetworkRemoveRequest
+	(*NetworkRemoveResponse)(nil),       // 42: vesper.v1.NetworkRemoveResponse
+	(*VolumeSummary)(nil),               // 43: vesper.v1.VolumeSummary
+	(*VolumeListRequest)(nil),           // 44: vesper.v1.VolumeListRequest
+	(*VolumeListResponse)(nil),          // 45: vesper.v1.VolumeListResponse
+	(*VolumeInspectRequest)(nil),        // 46: vesper.v1.VolumeInspectRequest
+	(*VolumeInspectResponse)(nil),       // 47: vesper.v1.VolumeInspectResponse
+	(*VolumeCreateRequest)(nil),         // 48: vesper.v1.VolumeCreateRequest
+	(*VolumeCreateResponse)(nil),        // 49: vesper.v1.VolumeCreateResponse
+	(*VolumeRemoveRequest)(nil),         // 50: vesper.v1.VolumeRemoveRequest
+	(*VolumeRemoveResponse)(nil),        // 51: vesper.v1.VolumeRemoveResponse
+	(*DockerImageDanglingRequest)(nil),  // 52: vesper.v1.DockerImageDanglingRequest
+	(*DockerImageDanglingResponse)(nil), // 53: vesper.v1.DockerImageDanglingResponse
+	(*DockerImagePruneRequest)(nil),     // 54: vesper.v1.DockerImagePruneRequest
+	(*DockerImagePruneResponse)(nil),    // 55: vesper.v1.DockerImagePruneResponse
 }
 var file_vesper_v1_docker_proto_depIdxs = []int32{
 	2,  // 0: vesper.v1.ContainerListResponse.containers:type_name -> vesper.v1.ContainerSummary
@@ -3707,7 +3920,7 @@ func file_vesper_v1_docker_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vesper_v1_docker_proto_rawDesc), len(file_vesper_v1_docker_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   52,
+			NumMessages:   56,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

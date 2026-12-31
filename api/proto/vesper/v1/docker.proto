@@ -459,3 +459,26 @@ message VolumeRemoveRequest {
 message VolumeRemoveResponse {
   string target = 1;
 }
+
+// ---- docker.image.dangling / docker.image.prune (M2.6 batch 3) ------------------
+//
+// image.dangling lists the <none>:<none> images (docker image prune -f
+// dry-run shape: list first). image.prune removes them (docker image
+// prune -f). Both are read/write root ops on the docker lane.
+
+message DockerImageDanglingRequest {}
+
+message DockerImageDanglingResponse {
+  repeated string ids = 1;
+  int64 count = 2;
+  int64 total_size = 3; // bytes
+}
+
+message DockerImagePruneRequest {
+  bool force = 1; // required
+}
+
+message DockerImagePruneResponse {
+  int64 space_reclaimed = 1; // bytes
+  repeated string ids = 2;
+}

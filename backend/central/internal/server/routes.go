@@ -514,6 +514,9 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		dockerRead.GET("/images", func(c *gin.Context) {
 			runDockerOp(s, c, "docker.image.list", gin.H{"all": c.Query("all") == "true"})
 		})
+		dockerRead.GET("/images/dangling", func(c *gin.Context) {
+			runScopedOp(s, c, "docker.image.dangling", map[string]any{}, 90)
+		})
 		dockerRead.GET("/images/:target", func(c *gin.Context) {
 			runDockerOp(s, c, "docker.image.inspect", gin.H{"target": c.Param("target")})
 		})
@@ -596,6 +599,13 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 			})
 		})
 
+		dockerWrite.POST("/images/prune", func(c *gin.Context) {
+			var body struct {
+				Force bool `json:"force"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			runScopedOp(s, c, "docker.image.prune", map[string]any{"force": body.Force}, 300)
+		})
 		dockerWrite.POST("/images/pull", func(c *gin.Context) {
 			var body struct {
 				Reference string `json:"reference"`

@@ -388,6 +388,38 @@ func registerDockerFullOps(reg *RootRegistry, b dockerops.Backend) error {
 		return err
 	}
 
+	if err := reg1("docker.image.dangling",
+		&vespercv1.DockerImageDanglingRequest{}, &vespercv1.DockerImageDanglingResponse{}, false,
+		func(ctx context.Context, m proto.Message) (proto.Message, error) {
+			dangling, total, err := b.ImageDangling(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out := &vespercv1.DockerImageDanglingResponse{Count: int64(len(dangling)), TotalSize: total}
+			for _, img := range dangling {
+				out.Ids = append(out.Ids, img.ID)
+			}
+			return out, nil
+		}); err != nil {
+		return err
+	}
+
+	if err := reg1("docker.image.prune",
+		&vespercv1.DockerImagePruneRequest{}, &vespercv1.DockerImagePruneResponse{}, true,
+		func(ctx context.Context, m proto.Message) (proto.Message, error) {
+			r := m.(*vespercv1.DockerImagePruneRequest)
+			if !r.GetForce() {
+				return nil, &dockerops.CodeError{Code: "guard", Msg: "prune 会删悬空镜像——带 force 确认"}
+			}
+			reclaimed, ids, err := b.ImagePrune(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.DockerImagePruneResponse{SpaceReclaimed: reclaimed, Ids: ids}, nil
+		}); err != nil {
+		return err
+	}
+
 	if err := reg1("docker.image.tag",
 		&vespercv1.ImageTagRequest{}, &vespercv1.ImageTagResponse{}, false,
 		func(ctx context.Context, m proto.Message) (proto.Message, error) {

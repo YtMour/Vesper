@@ -180,6 +180,9 @@ type Backend interface {
 	VolumeInspect(ctx context.Context, target string) (*VolumeSummary, error)
 	VolumeCreate(ctx context.Context, name string) (*VolumeSummary, error)
 	VolumeRemove(ctx context.Context, target string, force bool) error
+	// M2.6 — dangling image detection + prune.
+	ImageDangling(ctx context.Context) ([]ImageSummary, int64, error)
+	ImagePrune(ctx context.Context) (int64, []string, error)
 }
 
 // ---- validation (rootd-authoritative) ----------------------------------------

@@ -637,6 +637,17 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.AptSourceWriteRequest{},
 			ResultProto:  &vespercv1.AptSourceWriteResponse{},
 		},
+		// M2.6 batch 3 — docker extras (dangling detection + prune).
+		"docker.image.dangling": {
+			Name: "docker.image.dangling", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.DockerImageDanglingRequest{},
+			ResultProto:  &vespercv1.DockerImageDanglingResponse{},
+		},
+		"docker.image.prune": {
+			Name: "docker.image.prune", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.DockerImagePruneRequest{},
+			ResultProto:  &vespercv1.DockerImagePruneResponse{},
+		},
 		"net.set": {
 			Name: "net.set", Risk: "write", Privilege: "root",
 			RequestProto: &vespercv1.NetSetRequest{},

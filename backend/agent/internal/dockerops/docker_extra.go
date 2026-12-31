@@ -628,3 +628,46 @@ func shortNetID(id string) string {
 	}
 	return id
 }
+
+// ---- M2.6: dangling images + prune ------------------------------------------------
+
+// ImageDangling lists the <none>:<none> images with their sizes.
+func (b *SDKBackend) ImageDangling(ctx context.Context) ([]ImageSummary, int64, error) {
+	rows, err := b.cli.ImageList(ctx, imagetypes.ListOptions{All: true})
+	if err != nil {
+		return nil, 0, mapSDKError("image.dangling", err)
+	}
+	var dangling []ImageSummary
+	var total int64
+	for _, r := range rows {
+		tags := r.RepoTags
+		if len(tags) == 0 || (len(tags) == 1 && (tags[0] == "<none>:<none>" || tags[0] == "")) {
+			dangling = append(dangling, ImageSummary{
+				ID: shortImageID(r.ID), Tags: tags, Size: r.Size, Created: r.Created,
+			})
+			total += r.Size
+		}
+	}
+	return dangling, total, nil
+}
+
+// ImagePrune removes the dangling images (docker image prune -f shape).
+func (b *SDKBackend) ImagePrune(ctx context.Context) (int64, []string, error) {
+	dangling, _, err := b.ImageDangling(ctx)
+	if err != nil {
+		return 0, nil, err
+	}
+	var reclaimed int64
+	var ids []string
+	for _, img := range dangling {
+		deleted, err := b.cli.ImageRemove(ctx, img.ID, imagetypes.RemoveOptions{Force: false})
+		if err != nil {
+			continue // in use or raced: skip, report the rest
+		}
+		for _, d := range deleted {
+			ids = append(ids, d.Deleted)
+		}
+		reclaimed += img.Size
+	}
+	return reclaimed, ids, nil
+}

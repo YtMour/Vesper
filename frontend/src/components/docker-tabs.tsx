@@ -48,6 +48,7 @@ export function ImagesTab({ serverId }: { serverId: string }) {
 
   const [pullOpen, setPullOpen] = useState(false);
   const [pullRef, setPullRef] = useState("");
+  const [pruning, setPruning] = useState(false);
   const [inspectTarget, setInspectTarget] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const inspect = useDockerImageInspect(serverId, inspectTarget ?? undefined);
@@ -88,11 +89,18 @@ export function ImagesTab({ serverId }: { serverId: string }) {
       <CardHeader
         title="镜像"
         action={
-          canAdmin && (
-            <Button variant="outline" size="sm" onClick={() => setPullOpen(true)}>
-              拉取镜像
-            </Button>
-          )
+          <span className="flex gap-2">
+            {canAdmin && (
+              <Button variant="outline" size="sm" onClick={() => setPruning(true)}>
+                清理悬空镜像
+              </Button>
+            )}
+            {canAdmin && (
+              <Button variant="outline" size="sm" onClick={() => setPullOpen(true)}>
+                拉取镜像
+              </Button>
+            )}
+          </span>
         }
       />
       <Table>
@@ -216,6 +224,29 @@ export function ImagesTab({ serverId }: { serverId: string }) {
             移除 <Mono>{removeTarget}</Mono> —— 有容器引用时需要 force（daemon 会拒绝非 force）。这是 destructive op，rootd 走 intent-first 审计。
           </>
         }
+      />
+
+      <ConfirmDialog
+        open={pruning}
+        onClose={() => setPruning(false)}
+        onConfirm={() => {
+          post.mutate(
+            { path: "/docker/images/prune", body: { force: true } },
+            {
+              onSuccess: (r) => {
+                const res = r as { ids?: string[] } | undefined;
+                toast(`已清理 ${res?.ids?.length ?? 0} 个悬空镜像`, "success");
+                setPruning(false);
+                void images.refetch();
+              },
+              onError: (e) => toast("清理失败", "error", errMessage(e)),
+            },
+          );
+        }}
+        busy={post.isPending}
+        title="清理悬空镜像"
+        confirmLabel="清理"
+        description="删除所有 <none>:<none> 悬空镜像（docker image prune -f）。被容器引用的会跳过。"
       />
     </Card>
   );
