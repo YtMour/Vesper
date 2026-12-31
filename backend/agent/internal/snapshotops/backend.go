@@ -404,9 +404,9 @@ func (b *FileBackend) Recover(stamp string, force bool) (int64, error) {
 
 // ---- upload (M2.4 batch 4) --------------------------------------------------------
 
-// Upload copies a stamp's tarball + manifest into the remote directory
-// (the storage-provider skeleton: a directory path for now, S3/whatever
-// lands on ADR-0015). Returns the remote path.
+// Upload copies a stamp's tarball + manifest through the storage
+// provider (ADR-0015 skeleton: LocalProvider for now, S3 and friends
+// land on the same interface). Returns the remote path.
 func (b *FileBackend) Upload(stamp, remoteDir string) (string, error) {
 	dir, err := ValidStampDir(b.Dir, stamp)
 	if err != nil {
@@ -418,29 +418,6 @@ func (b *FileBackend) Upload(stamp, remoteDir string) (string, error) {
 	if !filepath.IsAbs(remoteDir) {
 		return "", &CodeError{Code: CodeValidation, Msg: "remoteDir 必须绝对"}
 	}
-	if err := os.MkdirAll(remoteDir, 0o755); err != nil {
-		return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
-	}
-	dst := filepath.Join(remoteDir, stamp)
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
-	}
-	for _, name := range []string{TarName, ManifestName} {
-		src := filepath.Join(dir, name)
-		if _, err := os.Stat(src); err != nil {
-			continue // manifest-less: unfinished, skip
-		}
-		data, err := os.ReadFile(src)
-		if err != nil {
-			return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
-		}
-		tmp := filepath.Join(dst, name+".tmp")
-		if err := os.WriteFile(tmp, data, 0o600); err != nil {
-			return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
-		}
-		if err := os.Rename(tmp, filepath.Join(dst, name)); err != nil {
-			return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
-		}
-	}
-	return dst, nil
+	provider := NewLocalProvider(remoteDir)
+	return provider.Put(dir)
 }

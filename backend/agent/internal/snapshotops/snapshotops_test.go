@@ -184,3 +184,28 @@ func TestBackendCreateListDelete(t *testing.T) {
 		t.Error("ghost delete accepted")
 	}
 }
+
+func TestLocalProviderPut(t *testing.T) {
+	dir := t.TempDir()
+	stampDir := dir + "/20261231-120000"
+	_ = os.MkdirAll(stampDir, 0o755)
+	_ = os.WriteFile(stampDir+"/files.tar.gz", []byte("tarball"), 0o644)
+	_ = os.WriteFile(stampDir+"/MANIFEST", []byte("manifest"), 0o644)
+	remote := dir + "/remote"
+	p := NewLocalProvider(remote)
+	got, err := p.Put(stampDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != remote+"/20261231-120000" {
+		t.Fatalf("got %q", got)
+	}
+	data, err := os.ReadFile(got + "/files.tar.gz")
+	if err != nil || string(data) != "tarball" {
+		t.Fatalf("tarball: %q %v", data, err)
+	}
+	data2, err := os.ReadFile(got + "/MANIFEST")
+	if err != nil || string(data2) != "manifest" {
+		t.Fatalf("manifest: %q %v", data2, err)
+	}
+}
