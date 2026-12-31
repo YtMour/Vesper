@@ -13,13 +13,17 @@ import {
   CardHeader,
   ConfirmDialog,
   Dialog,
+  EmptyState,
   ErrorState,
   Input,
   Mono,
   Menu,
   PageHeader,
   Select,
-  Spinner,
+  Skeleton,
+  SkeletonRows,
+  STICKY_TD,
+  STICKY_TH,
   Table,
   Td,
   Th,
@@ -69,6 +73,8 @@ export function DatabasePage() {
   const [grantingUser, setGrantingUser] = useState<DbUserInfo | null>(null);
   const [grantDb, setGrantDb] = useState("");
   const [grantPrivs, setGrantPrivs] = useState("SELECT,INSERT,UPDATE,DELETE");
+  const [selectedDbs, setSelectedDbs] = useState<Set<string>>(new Set());
+  const [batchDropping, setBatchDropping] = useState(false);
 
   const dbs = useDbDatabases(sid, selected);
   const users = useDbUsers(sid, selected);
@@ -166,6 +172,24 @@ export function DatabasePage() {
     }
   };
 
+  // 批量 drop（M2.10 ①）：逐个执行，系统库名单里的跳过
+  const SYSTEM_DBS = ["postgres", "template0", "template1", "information_schema", "mysql", "performance_schema", "sys"];
+  const batchDropDbs = async () => {
+    const names = [...selectedDbs].filter((n) => !SYSTEM_DBS.includes(n));
+    let ok = 0;
+    for (const name of names) {
+      try {
+        await post.mutateAsync({ url: "/databases/drop", body: { engine: selected, name } });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已删除 ${ok}/${names.length}`);
+    setSelectedDbs(new Set());
+    void dbs.refetch();
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -203,7 +227,13 @@ export function DatabasePage() {
             </div>
           </button>
         ))}
-        {list.isLoading && <Spinner />}
+        {list.isLoading &&
+          [0, 1, 2].map((i) => (
+            <div key={i} className="rounded-lg border border-border p-3">
+              <Skeleton className="h-4 w-24 opacity-60" />
+              <Skeleton className="mt-2 h-3 w-32 opacity-40" />
+            </div>
+          ))}
         {list.isError && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
       </div>
 
@@ -238,45 +268,93 @@ export function DatabasePage() {
           />
           {tab === "databases" && (
             <>
-              {dbs.isLoading && <div className="p-4"><Spinner /></div>}
               {dbs.isError && <div className="p-4"><ErrorState error={dbs.error} onRetry={() => void dbs.refetch()} /></div>}
+              {selectedDbs.size > 0 && selected !== "redis" && (
+                <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-4 py-2 text-sm">
+                  <span className="text-muted-foreground">已选 {selectedDbs.size} 个库</span>
+                  <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => setBatchDropping(true)}>
+                    <Trash2 className="size-3.5" /> 删除
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setSelectedDbs(new Set())}>取消</Button>
+                </div>
+              )}
               {dbs.data && (
                 <Table>
                   <thead>
                     <tr>
+                      {selected !== "redis" && (
+                        <Th className="w-8">
+                          <input
+                            type="checkbox"
+                            className="accent-primary"
+                            aria-label="全选"
+                            checked={(dbs.data ?? []).length > 0 && dbs.data.every((d) => selectedDbs.has(d.name))}
+                            onChange={(e) => {
+                              if (e.target.checked) setSelectedDbs(new Set(dbs.data.map((d) => d.name)));
+                              else setSelectedDbs(new Set());
+                            }}
+                          />
+                        </Th>
+                      )}
                       <Th>名称</Th>
                       <Th className="text-right">{selected === "redis" ? "键数" : "大小"}</Th>
-                      {selected !== "redis" && <Th className="text-right">操作</Th>}
+                      {selected !== "redis" && <Th className={`${STICKY_TH} text-right`}>操作</Th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {dbs.data.map((d: DbDatabaseInfo) => (
-                      <Tr key={d.name} className="hover:bg-muted/40">
-                        <Td><Mono>{d.name}</Mono></Td>
-                        <Td className="text-right tabular-nums">
-                          {selected === "redis" ? d.size : fmtBytes(d.size)}
-                        </Td>
-                        {selected !== "redis" && (
-                          <Td className="text-right">
-                            <span className="flex justify-end gap-1">
-                              <Button variant="ghost" size="sm" onClick={() => setDumping(d)}>
-                                <Play className="size-3.5" /> dump
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={["postgres", "template0", "template1", "information_schema", "mysql", "performance_schema", "sys"].includes(d.name)}
-                                onClick={() => setDropping(d)}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            </span>
+                    {dbs.isLoading ? (
+                      <SkeletonRows cols={selected === "redis" ? 2 : 3} rows={4} />
+                    ) : (
+                      dbs.data.map((d: DbDatabaseInfo) => (
+                        <Tr key={d.name} className={`group hover:bg-muted/40 ${selectedDbs.has(d.name) ? "bg-primary/5" : ""}`}>
+                          {selected !== "redis" && (
+                            <Td>
+                              <input
+                                type="checkbox"
+                                className="accent-primary"
+                                aria-label={`选择 ${d.name}`}
+                                checked={selectedDbs.has(d.name)}
+                                onChange={() => {
+                                  setSelectedDbs((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(d.name)) next.delete(d.name);
+                                    else next.add(d.name);
+                                    return next;
+                                  });
+                                }}
+                              />
+                            </Td>
+                          )}
+                          <Td><Mono>{d.name}</Mono></Td>
+                          <Td className="text-right tabular-nums">
+                            {selected === "redis" ? d.size : fmtBytes(d.size)}
                           </Td>
-                        )}
-                      </Tr>
-                    ))}
+                          {selected !== "redis" && (
+                            <Td className={`${STICKY_TD} text-right`}>
+                              <span className="flex justify-end gap-1">
+                                <Button variant="ghost" size="sm" onClick={() => setDumping(d)}>
+                                  <Play className="size-3.5" /> dump
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={SYSTEM_DBS.includes(d.name)}
+                                  title={SYSTEM_DBS.includes(d.name) ? "系统库" : undefined}
+                                  onClick={() => setDropping(d)}
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              </span>
+                            </Td>
+                          )}
+                        </Tr>
+                      ))
+                    )}
                   </tbody>
                 </Table>
+              )}
+              {!dbs.isLoading && dbs.data && dbs.data.length === 0 && (
+                <EmptyState title="还没有数据库" hint="点「新建数据库」建第一个——CREATE DATABASE 走引擎 CLI" />
               )}
             </>
           )}
@@ -287,7 +365,6 @@ export function DatabasePage() {
                   <UserPlus className="size-3.5" /> 新建用户
                 </Button>
               </div>
-              {users.isLoading && <div className="p-4"><Spinner /></div>}
               {users.isError && <div className="p-4"><ErrorState error={users.error} onRetry={() => void users.refetch()} /></div>}
               {users.data && (
                 <Table>
@@ -295,34 +372,42 @@ export function DatabasePage() {
                     <tr>
                       <Th>用户</Th>
                       {selected === "mysql" && <Th>主机</Th>}
-                      <Th className="text-right">操作</Th>
+                      <Th className={`${STICKY_TH} text-right`}>操作</Th>
                     </tr>
                   </thead>
                   <tbody>
-                    {users.data.map((u: DbUserInfo) => (
-                      <Tr key={u.name + u.host} className="hover:bg-muted/40">
-                        <Td><Mono>{u.name}</Mono></Td>
-                        {selected === "mysql" && <Td><Mono>{u.host}</Mono></Td>}
-                        <Td className="text-right">
-                          <Menu
-                            trigger={
-                              <span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>
-                            }
-                            items={[
-                              { label: "授权", icon: <KeyRound className="size-3.5" />, onClick: () => { setGrantingUser(u); setGrantDb(consoleTabs.find((t) => t.id === activeTab)?.db ?? ""); } },
-                              {
-                                label: "删除用户",
-                                icon: <Trash2 className="size-3.5" />,
-                                danger: true,
-                                onClick: () => setDroppingUser(u),
-                              },
-                            ]}
-                          />
-                        </Td>
-                      </Tr>
-                    ))}
+                    {users.isLoading ? (
+                      <SkeletonRows cols={selected === "mysql" ? 3 : 2} rows={4} />
+                    ) : (
+                      users.data.map((u: DbUserInfo) => (
+                        <Tr key={u.name + u.host} className="group hover:bg-muted/40">
+                          <Td><Mono>{u.name}</Mono></Td>
+                          {selected === "mysql" && <Td><Mono>{u.host}</Mono></Td>}
+                          <Td className={`${STICKY_TD} text-right`}>
+                            <Menu
+                              align="right"
+                              trigger={
+                                <span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>
+                              }
+                              items={[
+                                { label: "授权", icon: <KeyRound className="size-3.5" />, onClick: () => { setGrantingUser(u); setGrantDb(consoleTabs.find((t) => t.id === activeTab)?.db ?? ""); } },
+                                {
+                                  label: "删除用户",
+                                  icon: <Trash2 className="size-3.5" />,
+                                  danger: true,
+                                  onClick: () => setDroppingUser(u),
+                                },
+                              ]}
+                            />
+                          </Td>
+                        </Tr>
+                      ))
+                    )}
                   </tbody>
                 </Table>
+              )}
+              {!users.isLoading && users.data && users.data.length === 0 && (
+                <EmptyState title="还没有数据库用户" hint="点「新建用户」——应用账号走 CREATE USER + GRANT" />
               )}
             </>
           )}
@@ -346,7 +431,12 @@ export function DatabasePage() {
                     <span
                       onClick={(e) => {
                         e.stopPropagation();
-                        setConsoleTabs((tabs) => tabs.filter((x) => x.id !== t.id));
+                        // 关的是当前标签 → 落到相邻那个（M2.10 ⑨：以前关完
+                        // activeTab 指向死 id，console 空白像坏了）
+                        const idx = consoleTabs.findIndex((x) => x.id === t.id);
+                        const next = consoleTabs.filter((x) => x.id !== t.id);
+                        setConsoleTabs(next);
+                        if (activeTab === t.id) setActiveTab(next.length ? next[Math.min(idx, next.length - 1)].id : 0);
                       }}
                       className="ml-1 text-muted-foreground hover:text-foreground"
                     >
@@ -375,6 +465,7 @@ export function DatabasePage() {
                   setConsoleTabs((tabs) => tabs.map((t) => (t.id === activeTab ? { ...t, db } : t)));
                 }}
               >
+                <option value="">（不选库）</option>
                 {(dbs.data ?? []).map((d) => (
                   <option key={d.name} value={d.name}>{d.name}</option>
                 ))}
@@ -428,9 +519,15 @@ export function DatabasePage() {
         </Card>
       )}
 
-      <Dialog open={creating} onClose={() => setCreating(false)} title="新建数据库">
+      <Dialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        title="新建数据库"
+        onSubmit={newName.trim() && !post.isPending ? () => void doCreate() : undefined}
+      >
         <div className="space-y-3">
           <Input placeholder="库名" value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
+          <div className="text-xs text-muted-foreground">CREATE DATABASE 走 {selected} CLI，建在引擎默认表空间。</div>
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setCreating(false)}>取消</Button>
             <Button size="sm" disabled={!newName || post.isPending} onClick={() => void doCreate()}>创建</Button>
@@ -441,7 +538,12 @@ export function DatabasePage() {
       <ConfirmDialog
         open={!!dropping}
         title={`删除数据库 ${dropping?.name ?? ""}`}
-        description="DROP DATABASE 不可撤销。"
+        description={
+          <>
+            {selected} 执行 <Mono className="text-secondary-foreground">DROP DATABASE {dropping?.name}</Mono>——整库带走，不可撤销。
+            <span className="mt-1 block text-xs text-muted-text">要留就先 dump 一份（行内 dump 按钮）。</span>
+          </>
+        }
         confirmLabel="删除"
         tone="danger"
         busy={post.isPending}
@@ -449,7 +551,8 @@ export function DatabasePage() {
         onClose={() => setDropping(null)}
       />
 
-      <Dialog open={addingUser} onClose={() => setAddingUser(false)} title="新建用户">
+      <Dialog open={addingUser} onClose={() => setAddingUser(false)} title="新建用户"
+        onSubmit={newUser.trim() && newPass.length >= 8 && !post.isPending ? () => void doAddUser() : undefined}>
         <div className="space-y-3">
           <Input placeholder="用户名" value={newUser} onChange={(e) => setNewUser(e.target.value)} autoFocus />
           <Input placeholder="密码（≥8 位）" type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
@@ -460,7 +563,8 @@ export function DatabasePage() {
         </div>
       </Dialog>
 
-      <Dialog open={!!grantingUser} onClose={() => setGrantingUser(null)} title={`授权 ${grantingUser?.name ?? ""}`}>
+      <Dialog open={!!grantingUser} onClose={() => setGrantingUser(null)} title={`授权 ${grantingUser?.name ?? ""}`}
+        onSubmit={grantDb && grantPrivs.trim() && !post.isPending ? () => void doGrant() : undefined}>
         <div className="space-y-3">
           <Select value={grantDb} onChange={(e) => setGrantDb(e.target.value)}>
             {(dbs.data ?? []).map((d) => (
@@ -479,7 +583,12 @@ export function DatabasePage() {
       <ConfirmDialog
         open={!!droppingUser}
         title={`删除用户 ${droppingUser?.name ?? ""}`}
-        description="DROP USER / DROP ROLE 不可撤销。"
+        description={
+          <>
+            {selected} 执行 <Mono className="text-secondary-foreground">DROP USER / DROP ROLE</Mono>——不可撤销，
+            这个用户名下的授权一起走。
+          </>
+        }
         confirmLabel="删除"
         tone="danger"
         busy={post.isPending}
@@ -490,11 +599,32 @@ export function DatabasePage() {
       <ConfirmDialog
         open={!!dumping}
         title={`导出 ${dumping?.name ?? ""}`}
-        description="pg_dump / mysqldump 输出到 rootd 的 dump 目录。"
+        description={
+          <>{selected === "mysql" ? "mysqldump" : "pg_dump"} 输出到 rootd 的 dump 目录——大库会等一会儿（预算 5 分钟）。</>
+        }
         confirmLabel="导出"
         busy={post.isPending}
         onConfirm={() => void doDump()}
         onClose={() => setDumping(null)}
+      />
+
+      <ConfirmDialog
+        open={batchDropping}
+        title={`删除 ${selectedDbs.size} 个库`}
+        description={
+          <>
+            逐个执行 <Mono className="text-secondary-foreground">DROP DATABASE</Mono>（{selected}）——系统库自动跳过，
+            单个失败不拦其余。要留的先 dump。
+          </>
+        }
+        confirmLabel="全部删除"
+        tone="danger"
+        busy={post.isPending}
+        onClose={() => setBatchDropping(false)}
+        onConfirm={async () => {
+          await batchDropDbs();
+          setBatchDropping(false);
+        }}
       />
     </div>
   );

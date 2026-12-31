@@ -11,16 +11,22 @@ import {
   Menu,
   CardHeader,
   ConfirmDialog,
+  EmptyState,
   ErrorState,
   Input,
   Mono,
   PageHeader,
-  Spinner,
+  SkeletonRows,
+  STICKY_TD,
+  STICKY_TH,
 } from "../components/ui";
 
 // 进程 & 单元（M2.3）：list/ports/info/kill + 单元六动作。锁出守卫——
 // vesper-rootd/agent/central、sshd、PID 1 拒绝 kill 和 unit stop/disable，
 // 除非带 force。
+//
+// M2.10：进程/单元两张表都上批量勾选（批量 TERM / 批量 restart，带确认），
+// 加载换 SkeletonRows，空状态进 EmptyState，操作列 sticky。
 
 function fmtMem(bytes: string): string {
   const n = Number(bytes);
@@ -46,6 +52,13 @@ export function ProcessPage() {
   const [unitActioning, setUnitActioning] = useState<UnitItem | null>(null);
   const [forceUnit, setForceUnit] = useState(false);
   const [unitFilter, setUnitFilter] = useState("");
+  const [selProcs, setSelProcs] = useState<Set<string>>(new Set());
+  const [selUnits, setSelUnits] = useState<Set<string>>(new Set());
+  const [batchKilling, setBatchKilling] = useState(false);
+  const [batchRestarting, setBatchRestarting] = useState(false);
+
+  const procList = procs.data?.processes ?? [];
+  const unitList = (units.data?.units ?? []).filter((u) => !unitFilter || u.name.includes(unitFilter));
 
   const doKill = async () => {
     if (!killing) return;
@@ -71,7 +84,58 @@ export function ProcessPage() {
     }
   };
 
+  // 批量（M2.10 ①）：TERM 逐个发、restart 逐开来——锁出守卫在引擎侧，
+  // 拦下的进失败计数不拦其余。
+  const batchKill = async () => {
+    const pids = [...selProcs];
+    let ok = 0;
+    for (const pid of pids) {
+      try {
+        await post.mutateAsync({ url: "/process/kill", body: { pid, signal: "TERM", force: false } });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已发 TERM 到 ${ok}/${pids.length} 个进程`);
+    setSelProcs(new Set());
+    void procs.refetch();
+  };
+
+  const batchRestartUnits = async () => {
+    const names = [...selUnits];
+    let ok = 0;
+    for (const name of names) {
+      try {
+        await post.mutateAsync({ url: "/process/units/action", body: { name, action: "restart", force: false } });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已重启 ${ok}/${names.length} 个单元`);
+    setSelUnits(new Set());
+    void units.refetch();
+  };
+
   const guardUnit = (u: UnitItem) => GUARD_UNITS.includes(u.name);
+
+  const toggleProc = (pid: string) => {
+    setSelProcs((prev) => {
+      const next = new Set(prev);
+      if (next.has(pid)) next.delete(pid);
+      else next.add(pid);
+      return next;
+    });
+  };
+  const toggleUnit = (name: string) => {
+    setSelUnits((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -94,7 +158,7 @@ export function ProcessPage() {
                 <span className="inline-flex items-center gap-1"><Terminal className="size-3" />服务单元</span>
               </button>
             </div>
-            <Button variant="outline" size="sm" onClick={() => void procs.refetch()}>
+            <Button variant="outline" size="sm" onClick={() => { void procs.refetch(); void units.refetch(); }}>
               <RefreshCw className="size-3.5" />
             </Button>
           </div>
@@ -104,46 +168,84 @@ export function ProcessPage() {
       {tab === "process" ? (
         procs.error ? (
           <ErrorState error={procs.error} onRetry={() => void procs.refetch()} />
-        ) : procs.isLoading ? (
-          <div className="flex h-64 items-center justify-center"><Spinner /></div>
         ) : (
           <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
             <Card>
               <CardHeader title={`进程 ${procs.data?.total ?? 0}`} />
+              {selProcs.size > 0 && (
+                <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-4 py-2 text-sm">
+                  <span className="text-muted-foreground">已选 {selProcs.size} 个进程</span>
+                  <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => setBatchKilling(true)}>
+                    <Skull className="size-3.5" /> 杀进程（TERM）
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setSelProcs(new Set())}>取消</Button>
+                </div>
+              )}
               <div className="max-h-[600px] overflow-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-muted-foreground border-b text-left text-xs sticky top-0 bg-card">
+                <table className="w-full min-w-[640px] text-sm">
+                  <thead className="text-muted-foreground border-b text-left text-xs sticky top-0 bg-card z-10">
                     <tr>
+                      <th className="w-8 px-2 py-2">
+                        <input
+                          type="checkbox"
+                          className="accent-primary"
+                          aria-label="全选"
+                          checked={procList.length > 0 && procList.every((p) => selProcs.has(p.pid))}
+                          onChange={(e) => {
+                            if (e.target.checked) setSelProcs(new Set(procList.map((p) => p.pid)));
+                            else setSelProcs(new Set());
+                          }}
+                        />
+                      </th>
                       <th className="px-4 py-2">PID</th>
                       <th className="px-4 py-2">名称</th>
                       <th className="px-4 py-2">用户</th>
                       <th className="px-4 py-2">内存</th>
                       <th className="px-4 py-2">命令</th>
-                      <th className="px-4 py-2" />
+                      <th className={`${STICKY_TH} px-4 py-2`} />
                     </tr>
                   </thead>
                   <tbody>
-                    {(procs.data?.processes ?? []).map((p) => (
-                      <tr key={p.pid} className="border-b last:border-0 hover:bg-muted/40">
-                        <td className="px-4 py-1.5"><Mono>{p.pid}</Mono></td>
-                        <td className="px-4 py-1.5 font-medium">{p.name}</td>
-                        <td className="text-muted-foreground px-4 py-1.5 text-xs">{p.user}</td>
-                        <td className="text-muted-foreground px-4 py-1.5 text-xs">{fmtMem(p.memRss)}</td>
-                        <td className="text-muted-foreground max-w-[320px] truncate px-4 py-1.5 text-xs">
-                          {p.cmd}
-                        </td>
-                        <td className="px-4 py-1.5 text-right">
-                          <Menu
-                            trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
-                            items={[
-                              { label: "杀进程", icon: <Skull className="size-3.5 text-red-400" />, danger: true, onClick: () => { setKilling(p); setForceKill(false); } },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
+                    {procs.isLoading ? (
+                      <SkeletonRows cols={7} rows={8} />
+                    ) : (
+                      procList.map((p, i) => (
+                        // pid 会重（process.list 报过 171 行 155 个唯一 pid——
+                        // 内核线程重复行），key 带上 index 防碰撞
+                        <tr key={`${p.pid}:${i}`} className={`group border-b last:border-0 hover:bg-muted/40 ${selProcs.has(p.pid) ? "bg-primary/5" : ""}`}>
+                          <td className="w-8 px-2 py-2">
+                            <input
+                              type="checkbox"
+                              className="accent-primary"
+                              aria-label={`选择 ${p.name}`}
+                              checked={selProcs.has(p.pid)}
+                              onChange={() => toggleProc(p.pid)}
+                            />
+                          </td>
+                          <td className="px-4 py-1.5"><Mono>{p.pid}</Mono></td>
+                          <td className="px-4 py-1.5 font-medium">{p.name}</td>
+                          <td className="text-muted-foreground px-4 py-1.5 text-xs">{p.user}</td>
+                          <td className="text-muted-foreground px-4 py-1.5 text-xs">{fmtMem(p.memRss)}</td>
+                          <td className="text-muted-foreground max-w-[320px] truncate px-4 py-1.5 text-xs">
+                            {p.cmd}
+                          </td>
+                          <td className={`${STICKY_TD} px-4 py-1.5 text-right`}>
+                            <Menu
+                              align="right"
+                              trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
+                              items={[
+                                { label: "杀进程", icon: <Skull className="size-3.5 text-red-400" />, danger: true, onClick: () => { setKilling(p); setForceKill(false); } },
+                              ]}
+                            />
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
+                {!procs.isLoading && procList.length === 0 && (
+                  <EmptyState title="没有进程数据" hint="process.list 一个都没报上来——agent 还活着吗" />
+                )}
               </div>
             </Card>
             <Card>
@@ -159,19 +261,26 @@ export function ProcessPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(ports.data?.ports ?? []).map((pt, i) => (
-                      <tr key={i} className="border-b last:border-0 hover:bg-muted/40">
-                        <td className="px-4 py-1.5"><Mono>{pt.port}</Mono></td>
-                        <td className="text-muted-foreground px-4 py-1.5 text-xs">{pt.proto}</td>
-                        <td className="text-muted-foreground px-4 py-1.5 text-xs">{pt.address}</td>
-                        <td className="px-4 py-1.5 text-xs">
-                          {pt.process}
-                          {pt.pid !== "0" && <Mono className="ml-1 text-muted-foreground">({pt.pid})</Mono>}
-                        </td>
-                      </tr>
-                    ))}
+                    {ports.isLoading ? (
+                      <SkeletonRows cols={4} rows={5} />
+                    ) : (
+                      (ports.data?.ports ?? []).map((pt, i) => (
+                        <tr key={i} className="border-b last:border-0 hover:bg-muted/40">
+                          <td className="px-4 py-1.5"><Mono>{pt.port}</Mono></td>
+                          <td className="text-muted-foreground px-4 py-1.5 text-xs">{pt.proto}</td>
+                          <td className="text-muted-foreground px-4 py-1.5 text-xs">{pt.address}</td>
+                          <td className="px-4 py-1.5 text-xs">
+                            {pt.process}
+                            {pt.pid !== "0" && <Mono className="ml-1 text-muted-foreground">({pt.pid})</Mono>}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
+                {!ports.isLoading && (ports.data?.ports ?? []).length === 0 && (
+                  <EmptyState title="没有监听端口" hint="ss -lnt 一个都没报上来" />
+                )}
               </div>
             </Card>
           </div>
@@ -194,53 +303,88 @@ export function ProcessPage() {
               </div>
             }
           />
+          {selUnits.size > 0 && (
+            <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-4 py-2 text-sm">
+              <span className="text-muted-foreground">已选 {selUnits.size} 个单元</span>
+              <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => setBatchRestarting(true)}>
+                <RotateCw className="size-3.5" /> 重启
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setSelUnits(new Set())}>取消</Button>
+            </div>
+          )}
           {units.isLoading ? (
-            <div className="flex h-64 items-center justify-center"><Spinner /></div>
+            <div className="p-4"><SkeletonRows cols={4} rows={6} /></div>
           ) : (
             <div className="max-h-[600px] overflow-auto">
-              <table className="w-full text-sm">
-                <thead className="text-muted-foreground border-b text-left text-xs sticky top-0 bg-card">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead className="text-muted-foreground border-b text-left text-xs sticky top-0 bg-card z-10">
                   <tr>
+                    <th className="w-8 px-2 py-2">
+                      <input
+                        type="checkbox"
+                        className="accent-primary"
+                        aria-label="全选"
+                        checked={unitList.length > 0 && unitList.every((u) => selUnits.has(u.name))}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelUnits(new Set(unitList.map((u) => u.name)));
+                          else setSelUnits(new Set());
+                        }}
+                      />
+                    </th>
                     <th className="px-4 py-2">单元</th>
                     <th className="px-4 py-2">状态</th>
                     <th className="px-4 py-2">描述</th>
-                    <th className="px-4 py-2" />
+                    <th className={`${STICKY_TH} px-4 py-2`} />
                   </tr>
                 </thead>
                 <tbody>
-                  {(units.data?.units ?? [])
-                    .filter((u) => !unitFilter || u.name.includes(unitFilter))
-                    .map((u) => (
-                      <tr key={u.name} className="border-b last:border-0 hover:bg-muted/40">
-                        <td className="px-4 py-1.5">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Mono>{u.name}</Mono>
-                            {guardUnit(u) && (
-  <span title="面板自身单元——stop/disable 需要 force">
-    <Lock className="size-3 text-amber-400" />
-  </span>
-)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-1.5">
-                          <Badge tone={u.active === "active" ? "success" : u.active === "failed" ? "destructive" : "muted"}>
-                            {u.active}
-                          </Badge>
-                        </td>
-                        <td className="text-muted-foreground max-w-[400px] truncate px-4 py-1.5 text-xs">{u.description}</td>
-                        <td className="px-4 py-1.5 text-right">
-                          <Menu
-                            trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
-                            items={[
-                              { label: "重启", icon: <RotateCw className="size-3.5" />, onClick: () => void doUnit(u, "restart", false) },
-                              { label: "更多操作", icon: <Power className="size-3.5" />, onClick: () => { setUnitActioning(u); setForceUnit(false); } },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))}
+                  {unitList.map((u) => (
+                    <tr key={u.name} className={`group border-b last:border-0 hover:bg-muted/40 ${selUnits.has(u.name) ? "bg-primary/5" : ""}`}>
+                      <td className="w-8 px-2 py-2">
+                        <input
+                          type="checkbox"
+                          className="accent-primary"
+                          aria-label={`选择 ${u.name}`}
+                          checked={selUnits.has(u.name)}
+                          onChange={() => toggleUnit(u.name)}
+                        />
+                      </td>
+                      <td className="px-4 py-1.5">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Mono>{u.name}</Mono>
+                          {guardUnit(u) && (
+                            <span title="面板自身单元——stop/disable 需要 force">
+                              <Lock className="size-3 text-amber-400" />
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td className="px-4 py-1.5">
+                        <Badge tone={u.active === "active" ? "success" : u.active === "failed" ? "destructive" : "muted"}>
+                          {u.active}
+                        </Badge>
+                      </td>
+                      <td className="text-muted-foreground max-w-[400px] truncate px-4 py-1.5 text-xs">{u.description}</td>
+                      <td className={`${STICKY_TD} px-4 py-1.5 text-right`}>
+                        <Menu
+                          align="right"
+                          trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
+                          items={[
+                            { label: "重启", icon: <RotateCw className="size-3.5" />, onClick: () => void doUnit(u, "restart", false) },
+                            { label: "更多操作", icon: <Power className="size-3.5" />, onClick: () => { setUnitActioning(u); setForceUnit(false); } },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
+              {unitList.length === 0 && (
+                <EmptyState
+                  title={unitFilter ? `没有匹配「${unitFilter}」的单元` : "没有单元"}
+                  hint={unitFilter ? "换个过滤词" : "unit.list 空——systemd 没报东西"}
+                />
+              )}
             </div>
           )}
         </Card>
@@ -266,6 +410,34 @@ export function ProcessPage() {
             force（SIGKILL + 跳过守卫）
           </label>
         }
+      />
+
+      <ConfirmDialog
+        open={batchKilling}
+        title={`杀 ${selProcs.size} 个进程`}
+        description="逐个发 SIGTERM（不带 force）——锁出守卫拦下的（vesper-rootd / agent / central / sshd / PID 1）会计入失败。要 SIGKILL 就逐个来勾 force。"
+        confirmLabel="全部发送"
+        tone="danger"
+        busy={post.isPending}
+        onClose={() => setBatchKilling(false)}
+        onConfirm={async () => {
+          await batchKill();
+          setBatchKilling(false);
+        }}
+      />
+
+      <ConfirmDialog
+        open={batchRestarting}
+        title={`重启 ${selUnits.size} 个单元`}
+        description="逐个 systemctl restart（不带 force）——面板自身单元和锁出守卫拦下的计入失败。有依赖关系的单元一个一个来更稳。"
+        confirmLabel="全部重启"
+        tone="danger"
+        busy={post.isPending}
+        onClose={() => setBatchRestarting(false)}
+        onConfirm={async () => {
+          await batchRestartUnits();
+          setBatchRestarting(false);
+        }}
       />
 
       <ConfirmDialog

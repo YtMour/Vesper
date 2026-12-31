@@ -169,7 +169,7 @@ export function SecurityPage() {
               </tr>
             </thead>
             <tbody>
-              {sshd.data.directives.map((d, i) => (
+              {(sshd.data.directives ?? []).map((d, i) => (
                 <Tr key={d.file + d.key + i}>
                   <Td><Mono>{d.key}</Mono></Td>
                   <Td><Mono>{d.value}</Mono></Td>
@@ -243,14 +243,14 @@ export function SecurityPage() {
               </tr>
             </thead>
             <tbody>
-              {f2b.data.jails.map((j) => (
+              {(f2b.data.jails ?? []).map((j) => (
                 <Tr key={j.name}>
                   <Td><Mono>{j.name}</Mono></Td>
                   <Td className="text-right tabular-nums">{j.currentlyFailed}</Td>
                   <Td className="text-right tabular-nums">{j.currentlyBanned}</Td>
                   <Td>
                     <span className="flex flex-wrap gap-1">
-                      {j.bannedIps.map((ip) => (
+                      {(j.bannedIps ?? []).map((ip) => (
                         <span key={ip} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">
                           <Mono>{ip}</Mono>
                           <button
@@ -315,7 +315,7 @@ export function SecurityPage() {
               </tr>
             </thead>
             <tbody>
-              {certs.data.certs.map((c: CertInfo) => (
+              {(certs.data.certs ?? []).map((c: CertInfo) => (
                 <Tr key={c.domain}>
                   <Td><Mono>{c.domain}</Mono></Td>
                   <Td className="text-xs text-muted-foreground">{c.sans.join(", ") || "—"}</Td>
