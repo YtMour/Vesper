@@ -263,6 +263,32 @@ S3Provider（VESPER_S3_BUCKET / PREFIX / ENDPOINT / REGION 从环境读）把 st
 
 **全量回归 25 脚本**：traceback 零。
 
+### M2.10 体验补完轮（2027-01-01）
+
+M2.8/M2.9 欠账十项一次补齐，七批走完（每批 build + 部署 + 回归 + push）：
+
+- **① 批量勾选全站**：文件页 M2.9 有了，这轮推到站点/快照/计划任务（补活——37b0bcc 只画了 checkbox 列，工具栏没人渲染，batchDeleteSites/Snaps 是死代码）+ 数据库（批量 DROP，系统库跳过）+ 进程（批量 TERM）+ 单元（批量 restart）。每个批量删除都带计数确认。
+- **② 文件页收藏/备注列**：星标列（localStorage 全路径键）+ 「只看收藏」过滤 + 备注列（M2.9 遗留的按名键保留）。
+- **③ toast/空状态**：ToastViewport 单点 bottom-right、移动端 max-w 收进视口、最多显 5 条、160ms rise；空状态全页扫——站点 vhost/回收站、快照（colSpan 6→7 的错也修了）、计划任务、进程/端口/单元、数据库/用户、防火墙、netplan 全进 EmptyState。
+- **④ 移动端**：表格统一 overflow-x-auto + min-w，操作列 STICKY_TH/TD（不透明底 + group-hover 跟随行 hover），防火墙规则表补上缺失的滚动容器，console select 行 flex-wrap。route-tour 390px 六页 +0px 溢出。
+- **⑤ Skeleton**：Skeleton/SkeletonRows/SkeletonBlock 三件，LoadingRow 从 spinner 改 shimmer 条；十几处 `<Spinner/>` 全换——文件/站点/快照/计划任务/数据库/进程/系统×7/安全×3/概览/Compose 版本/Docker inspect。
+- **⑥ 确认文案**：全页 ConfirmDialog 扫一遍——删除类带全路径/引擎/语句，批量类带计数与「单个失败不拦其余」，回收站清空从裸按钮进确认，dump 报工具名与预算。
+- **⑦ 复制/移动 + PathPicker**：新 op **file.copy**（第 111 个）走全链——proto → gen → rootd（OSBackend.Copy：文件保留 mode、目录走 copyTree、目标必须不存在）→ agent 注册表（fileops 锁）→ central 引擎 + POST /files/copy（300s）。前端 PathPickerDialog（1Panel 式目录浏览器：面包屑/上一级/手输路径/目录列表）喂复制和移动两个入口——之前复制根本没有入口。
+- **⑧ 站点向导**：域名+类型 → root/端口或 upstream → 确认三步，Enter 逐步推进（37b0bcc/ac15166 已落，这轮补 onSubmit 与 mobile）。
+- **⑨ 数据库 console**：关当前标签落相邻（原来 activeTab 指死 id）、库 select 补「（不选库）」空项、历史点击回填（M2.7 已有）、执行按钮 loading（已有）。
+- **⑩ 全局键盘**：Dialog 栈——叠放的对话框只有栈顶吃 Esc/Enter；文件页 11 个手写 overlay + 计划任务 2 个 + 快照 MANIFEST + 防火墙 AddRule 全收进共享 Dialog；右键菜单吃 Esc；新建/编辑类全带 onSubmit。
+
+**顺手挖出的活虫**（REST 级 E2E 全测不到、浏览器级一次现形的那类）：
+
+- **useFilePost 少 `/files` 段**：文件页写侧自 M2.3 起全体 404（读侧用自己的正确 URL 所以浏览一直好的）；新建文件还多打了个 `/write` 子路径；download 走 POST 撞 GET-only 路由。三处一起修。
+- **cronjob invalidation 键前缀不中**：建完任务列表纹丝不动，M2.3 起死着。21 对键审计只断这一对。
+- **fail2ban `bannedIps` 空列表 .map 炸页**：banned=0 恰是最常见形状（零值省略第八九次）。
+- **进程表 key={pid} 撞车**：process.list 报 171 行 155 个唯一 pid。
+- **sid race**：/servers 没解析完就点新建 → mutation 抛 "no server"——新建按钮挂 `disabled={!local}`。
+- **snapshots/security 页头 `.length` 炸**：零值省略的又两例。
+
+**验证三件套**（都进仓库，frontend/ 下）：route-tour.mjs（15 路由 + 6 移动页，console/pageerror/溢出三查）、files-smoke.mjs（9 断言：Enter/Esc/星标/过滤/picker/guard/复制落点/批量删除）、pages-smoke + host-smoke（批量工具栏/确认/Esc 全走取消路径）。VPS 侧 e2e-file5.py（copy 全链 + 三守卫）。回归 runner 修了两个自己的 bug（cd 少一层、rc 量了 grep）+ 14 个脚本的旧密码 + 3 个本地驱动脚本的分类。**全量 32 脚本 traceback 零**。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）

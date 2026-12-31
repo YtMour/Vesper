@@ -170,6 +170,9 @@ traceback 零。guard/validation 断言（status=failed 的）都是**预期失�
 18. **Windows 测试工件**：path.Dir 反斜杠、chmod perm、filepath.Join 期望值、key perm——`runtime.GOOS != "windows"` 守卫或 ToSlash。
 19. **git 提交身份**：`-c user.name` 覆盖仓库 local config——64 个提交写成 YtMour。重建身份修回 YtMuxiao。**提交不带 `-c`，用仓库 config**。
 20. **Co-Authored-By trailer**：规则在 M2.1.2 时代定的，72 个提交丢了——commit-tree 重建补上。**每个新提交带 trailer**。
+21. **前端写侧 URL 少一段**（M2.10）：useFilePost 拼 `/servers/:id/<op>`，`/files` 段丢了——文件页全部变更操作自 M2.3 起 404，REST 级 E2E 测不到这层（脚本直接打 REST），浏览器级 smoke 一次现形。**写侧 op 落地配一个浏览器级断言**。
+22. **invalidateQueries 前缀不中**（M2.10）：键 `["cronjob","list",sid]`，失效写 `["cronjob",sid]`——第二元不同，前缀匹配永远空转，建完任务列表不动。21 对键审计只断这一对。**失效键抄查询键的前缀，别凭记忆写**。
+23. **空列表 .map**（M2.10，零值省略第八、九次）：fail2ban jail `bannedIps` 空时整个字段消失，`j.bannedIps.map` 直接炸——banned=0 恰是最常见形状。**列表字段渲染一律 `?? []`**。
 
 ## 7. M2.6+ 欠账
 
