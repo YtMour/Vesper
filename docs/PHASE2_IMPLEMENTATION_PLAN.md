@@ -179,6 +179,23 @@ rootd 沙箱契约（十三项 ReadWritePaths + drop-in 纪律）、E2E 证据�
 
 **VPS E2E（2026-12-31，4 项）**：dangling 4 个共 214MB → **prune 无 force → guard** → **prune force → reclaimed 214207175，ids 4** → dangling 归零（count=0 被 protojson 省略——第六次零值省略）。
 
+### M2.6 fail2ban 安装批（2026-12-31，batch 4）
+
+fail2ban.install：fail2ban-client 不在 PATH 就 apt-get install，写默认 jail.local（sshd jail、bantime 1h、findtime 10m、maxretry 5、systemd backend），systemctl enable --now。幂等——已装的只补 jail 文件 + enable。
+
+**apt 装在沙箱里的九层皮**（这批最疼的）：ProtectSystem=strict 冻了整个层级树，apt-get install 一路撞——/var/cache/apt（下载缓存）→ /var/lib/dpkg（数据库）→ /var/log/apt（日志）→ /var/lib/dpkg 的 update-notifier stamp → /usr（解包目标）→ /etc/default、/etc/init.d（fail2ban 的 init 脚本）→ /var/log/dpkg.log → /etc/logrotate.d/fail2ban → /etc/monit → /var/lib/fail2ban。每修一层跑一次，dpkg 状态 iHR/iU 半安装，`dpkg --configure -a` 收尾。
+
+**最终解法**：与其逐目录枚举（dpkg 解包会碰任何路径），不如把 **/etc 和 /var/lib 和 /var/log 和 /usr 整棵进 ReadWritePaths**——rootd 是 root 特权进程，沙箱的意义在 UDS peer 校验 + typed op 白名单 + 审计，不在文件系统 jail。最终 drop-in：
+
+```
+ReadWritePaths=/var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-available
+/etc/nginx/sites-enabled /var/www /run /var/log/letsencrypt /etc/letsencrypt
+/etc/ssh/sshd_config.d /opt /tmp /etc/netplan /etc/apt /var/cache/apt /var/lib
+/var/log/apt /etc/fail2ban /var/log/fail2ban /usr /etc /var/backups /var/log
+```
+
+**VPS E2E（2026-12-31）**：status before（absent）→ install → **installed=true，running=true，Fail2Ban v1.0.2，sshd jail failed=4 banned=0**（jail 真在数 SSH 失败）。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
