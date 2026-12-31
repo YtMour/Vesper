@@ -7,6 +7,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -37,6 +38,17 @@ func registerDatabaseOpsRoutes(s *Server, api *gin.RouterGroup) {
 		// row: reuse the wrapper by calling it with a recorder.
 		runScopedOpRecorded(s, c, "db.query", map[string]any{"engine": engine, "database": database, "sql": sqlText}, 150,
 			func(taskID string, ok bool, errMsg string, resultJSON []byte) {
+				// psql/mysql exit 0 even when the SQL errors — the error
+				// text is in the output. Detect the error markers.
+				if ok && len(resultJSON) > 0 {
+					s := string(resultJSON)
+					if strings.Contains(s, "ERROR:") || strings.Contains(s, "error:") || strings.Contains(s, "FATAL:") {
+						ok = false
+						if idx := strings.Index(s, "ERROR:"); idx >= 0 {
+							errMsg = s[idx : idx+200]
+						}
+					}
+				}
 				row := db.SqlQueryHistory{
 					ID: newHistoryID(), UserID: principal.UserID, ServerID: c.Param("id"),
 					Engine: engine, Database: database, SQL: sqlText,
