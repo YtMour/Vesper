@@ -337,6 +337,16 @@ sshd.set：一个指令写进 /etc/ssh/sshd_config.d/50-vesper.conf（面板自�
 
 **VPS E2E（2026-12-31）**：sshd.set MaxAuthTries 3 → sshd.config 里 maxauthtries=3（drop-in 文件列）→ 注入 key `maxauthtries; rm -rf /` → validation_failed → 空值移除 → 新密码登录 200。**全量回归九脚本**：sysinfo 6、db 7、db2 6、site 5、net 2、cert 1+1 预期失败、sshset 3、sec/nginx 的 guard 断言全在，traceback 零。
 
+### M2.4 文件补全（2026-12-31，batch 1）
+
+三个 op：file.chown（属主/属组，用户名或数字 id，os/user 解析，空值保持）/ file.compress（文件→tar.gz 或 zip；目录→tar.gz 树或 zip 树）/ file.decompress（.tar.gz 和 .zip 都解，zip-slip 守卫）。tar 写入器是手写的（archive/tar + gzip，零依赖），zip 走 archive/zip。
+
+**drop-in 第九形态**：/opt 不在 ReadWritePaths——M2.3 的文件 E2E 当年用 /opt 是在 drop-in 出现之前跑的（那时 unit 原始 ReadWritePaths 更宽或 E2E 走的路径不同），batch 5 加 drop-in 之后 /opt 就冻了。补 /opt /tmp。最终 ReadWritePaths（十二项）：/var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-available /etc/nginx/sites-enabled /var/www /run /var/log/letsencrypt /etc/letsencrypt /etc/ssh/sshd_config.d /opt /tmp。
+
+**wiring 静默 no-op 第三次**：file.chown/compress/decompress 的 REST 路由 replace 锚点又是没匹配上——E2E 打出 `404`/`Extra data`。教训第三次固化。
+
+**VPS E2E（2026-12-31，9 项）**：mkdir + write 100 行 → compress gz（116B）→ decompress 到 /opt/e2e-unpack（hello.txt 出来）→ chown root:root → **chown 坏用户 → unknown user** → compress 目录（300B）→ decompress 目录树 → list 确认 e2e-file → cleanup。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
