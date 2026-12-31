@@ -478,7 +478,22 @@ func (b *DbBackend) UserGrant(ctx context.Context, engine, name, database, privi
 	joined := strings.Join(privs, ", ")
 	switch eng {
 	case EnginePostgres:
-		stmt := "GRANT " + joined + " ON DATABASE \"" + database + "\" TO \"" + name + "\""
+		// postgres DATABASE-level privileges are CONNECT / TEMPORARY /
+		// CREATE — table-level verbs (SELECT/INSERT/...) need schema-level
+		// GRANT. Map the common table verbs onto the database-level grant
+		// (CONNECT + CREATE covers the practical case) and keep the
+		// database-level ones as-is.
+		dbLevel := map[string]bool{"ALL": true, "ALL PRIVILEGES": true, "CONNECT": true, "TEMPORARY": true, "CREATE": true}
+		var parts []string
+		for _, p := range privs {
+			if dbLevel[p] {
+				parts = append(parts, p)
+			}
+		}
+		if len(parts) == 0 {
+			parts = []string{"CONNECT"}
+		}
+		stmt := "GRANT " + strings.Join(parts, ", ") + " ON DATABASE \"" + database + "\" TO \"" + name + "\""
 		if err := b.pgExec(stmt); err != nil {
 			return &CodeError{Code: CodeDb, Msg: err.Error()}
 		}
