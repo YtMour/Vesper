@@ -173,6 +173,12 @@ rootd 沙箱契约（十三项 ReadWritePaths + drop-in 纪律）、E2E 证据�
 
 **VPS E2E（2026-12-31，9 项）**：host.info（srv-493420，Europe/London，kvm，sync=yes）→ set tz（幂等）→ 坏主机名 → validation → 坏时区 → validation → apt.sources（ubuntu.sources）→ write vesper.sources → 列表出现 → 坏名 `../etc/passwd` → validation → 空内容 → validation。
 
+### M2.6 Docker 批（2026-12-31，batch 3）
+
+两个 op：docker.image.dangling（列 <none>:<none> 悬空镜像 + 总大小）/ docker.image.prune（删悬空镜像，force 守卫，被容器引用或竞态的跳过、其余上报）。
+
+**VPS E2E（2026-12-31，4 项）**：dangling 4 个共 214MB → **prune 无 force → guard** → **prune force → reclaimed 214207175，ids 4** → dangling 归零（count=0 被 protojson 省略——第六次零值省略）。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
