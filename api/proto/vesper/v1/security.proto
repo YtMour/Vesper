@@ -123,6 +123,22 @@ message CertIssueResponse {
   string output = 4;
 }
 
+// ---- fail2ban.install (M2.6 batch 4) ---------------------------------------------------
+//
+// fail2ban.install apt-installs fail2ban when the client is missing,
+// drops a default jail.local (sshd jail, bantime 1h, findtime 10m,
+// maxretry 5) and enables the service. Idempotent: already-installed
+// hosts just get the jail file + enable.
+
+message Fail2banInstallRequest {
+  bool force = 1; // required (apt install is a host change)
+}
+
+message Fail2banInstallResponse {
+  bool installed = 1; // was already installed
+  string output = 2;
+}
+
 // ---- fail2ban.action ---------------------------------------------------------------------
 
 message Fail2banActionRequest {

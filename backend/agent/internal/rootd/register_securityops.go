@@ -118,6 +118,22 @@ func RegisterSecurityOps(reg *RootRegistry, b secops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "fail2ban.install",
+		Params: &vespercv1.Fail2BanInstallRequest{},
+		Result: &vespercv1.Fail2BanInstallResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.Fail2BanInstallRequest)
+			installed, out, err := b.F2BInstall(ctx, r.GetForce())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.Fail2BanInstallResponse{Installed: installed, Output: out}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "cert.list",
 		Params: &vespercv1.CertListRequest{},
 		Result: &vespercv1.CertListResponse{},

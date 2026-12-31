@@ -445,6 +445,7 @@ func registerSecurityOps(r *opregistry.Registry) {
 	decl("fail2ban.action", "write", "fail2ban", &vespercv1.Fail2BanActionRequest{}, &vespercv1.Fail2BanActionResponse{})
 	decl("cert.list", "read", "", &vespercv1.CertListRequest{}, &vespercv1.CertListResponse{})
 	decl("cert.issue", "write", "certbot", &vespercv1.CertIssueRequest{}, &vespercv1.CertIssueResponse{})
+	decl("fail2ban.install", "write", "fail2ban", &vespercv1.Fail2BanInstallRequest{}, &vespercv1.Fail2BanInstallResponse{})
 }
 
 // registerNginxOps mirrors the three M2.3 nginx ops into the agent op

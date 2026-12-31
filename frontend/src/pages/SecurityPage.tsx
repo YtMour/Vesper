@@ -215,6 +215,22 @@ export function SecurityPage() {
             <ShieldAlert className="size-4" /> 已安装但服务没跑（systemctl start fail2ban）。
           </div>
         )}
+        {f2b.data && !f2b.data.installed && (
+          <div className="flex items-center justify-between p-4">
+            <span className="flex items-center gap-2 text-sm text-muted-foreground">
+              <ShieldAlert className="size-4" /> fail2ban-client 不在 PATH。
+            </span>
+            <Button size="sm" disabled={post.isPending} onClick={async () => {
+              try {
+                const r = (await post.mutateAsync({ url: "/security/fail2ban/install", body: { force: true } })) as { installed?: boolean };
+                toast(r.installed ? "fail2ban 已就绪" : "fail2ban 已安装");
+                void f2b.refetch();
+              } catch (e) {
+                toast(errMessage(e), "error");
+              }
+            }}>安装 fail2ban</Button>
+          </div>
+        )}
         {f2b.data && f2b.data.running && (
           <Table>
             <thead>

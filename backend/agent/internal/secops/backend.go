@@ -25,6 +25,7 @@ type Backend interface {
 	Certs() (bool, []CertInfo, error)
 	CertIssue(ctx context.Context, domain, email, staging string) (string, string, string, error)
 	SshdSet(ctx context.Context, key, value string) (string, error)
+	F2BInstall(ctx context.Context, force bool) (bool, string, error)
 }
 
 // SshdConfigResult is sshd.config's payload.
@@ -223,6 +224,64 @@ type CodeError struct {
 func (e *CodeError) Error() string           { return e.Msg }
 func (e *CodeError) Unwrap() error           { return nil }
 func (e *CodeError) VesperErrorCode() string { return e.Code }
+// ---- fail2ban install (M2.6) ---------------------------------------------------------------
+
+const f2bJailLocal = `[DEFAULT]
+bantime  = 1h
+findtime = 10m
+maxretry = 5
+backend  = systemd
+
+[sshd]
+enabled = true
+`
+
+// F2BInstall apt-installs fail2ban when missing, writes the default
+// jail.local and enables the service. Idempotent.
+func (b *SysBackend) F2BInstall(ctx context.Context, force bool) (bool, string, error) {
+	_, lookErr := exec.LookPath("fail2ban-client")
+	installed := lookErr == nil
+	if installed && !force {
+		// still write the jail file + enable (idempotent path)
+	}
+	if !installed {
+		ctx, cancel := context.WithTimeout(ctx, 300*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "apt-get", "install", "-y", "fail2ban")
+		out, err := cmd.CombinedOutput()
+		text := strings.TrimSpace(string(out))
+		if len(text) > 2048 {
+			text = text[len(text)-2048:]
+		}
+		if err != nil {
+			return false, text, &CodeError{Code: CodeSec, Msg: "apt-get: " + err.Error() + "\n" + text}
+		}
+	}
+	// jail.local
+	jailPath := "/etc/fail2ban/jail.local"
+	if _, err := os.Stat(jailPath); err != nil {
+		if err := os.MkdirAll(filepath.Dir(jailPath), 0o755); err != nil {
+			return installed, "", &CodeError{Code: CodeSec, Msg: err.Error()}
+		}
+		tmp := jailPath + ".tmp"
+		if err := os.WriteFile(tmp, []byte(f2bJailLocal), 0o644); err != nil {
+			return installed, "", &CodeError{Code: CodeSec, Msg: err.Error()}
+		}
+		if err := os.Rename(tmp, jailPath); err != nil {
+			return installed, "", &CodeError{Code: CodeSec, Msg: err.Error()}
+		}
+	}
+	// enable + start
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "systemctl", "enable", "--now", "fail2ban").CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		return installed, text, &CodeError{Code: CodeSec, Msg: "systemctl: " + err.Error() + " " + text}
+	}
+	return installed, text, nil
+}
+
 // ---- certbot ---------------------------------------------------------------------------
 
 // Certs lists the certificates certbot knows about.

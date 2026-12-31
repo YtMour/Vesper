@@ -42,6 +42,13 @@ func registerSecurityOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "sshd.action", map[string]any{"action": body.Action, "force": body.Force}, 90)
 	})
+	sgAdmin.POST("/fail2ban/install", func(c *gin.Context) {
+		var body struct {
+			Force bool `json:"force"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "fail2ban.install", map[string]any{"force": body.Force}, 330)
+	})
 	sgAdmin.POST("/certs/issue", func(c *gin.Context) {
 		var body struct {
 			Domain  string `json:"domain"`
