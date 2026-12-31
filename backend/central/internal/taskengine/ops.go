@@ -606,6 +606,16 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.NetApplyRequest{},
 			ResultProto:  &vespercv1.NetApplyResponse{},
 		},
+		"net.set": {
+			Name: "net.set", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.NetSetRequest{},
+			ResultProto:  &vespercv1.NetSetResponse{},
+		},
+		"net.diff": {
+			Name: "net.diff", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.NetDiffRequest{},
+			ResultProto:  &vespercv1.NetDiffResponse{},
+		},
 		// canary.mark: the safe root WRITE op — appends one JSON line to
 		// canary-marks.jsonl (append-only). Destructive risk class so the
 		// dispatch rides intent-first + admission + reserve (ADR-0011).

@@ -52,3 +52,42 @@ message NetApplyRequest {
 message NetApplyResponse {
   string output = 1;
 }
+// ---- net.set / net.diff (M2.5 batch 2) ------------------------------------------------
+//
+// net.set rewrites the interface block of one netplan file: the panel
+// keeps a JSON state of the desired config (addresses, nameservers,
+// gateway, dhcp, mtu) and renders the YAML — the same declarative
+// render-the-whole-file discipline as the firewall. net.diff shows what
+// netplan would change (current file vs rendered) without applying.
+
+message NetInterfaceConfig {
+  string name = 1;
+  repeated string addresses = 2; // cidr
+  repeated string nameservers = 3;
+  string gateway4 = 4;
+  string gateway6 = 5;
+  bool dhcp4 = 6;
+  bool dhcp6 = 7;
+  string mtu = 8; // protojson int64, "" = unset
+  string match_mac = 9;
+}
+
+message NetSetRequest {
+  string file = 1; // netplan file name under /etc/netplan
+  NetInterfaceConfig interface = 2;
+}
+
+message NetSetResponse {
+  string file = 1;
+  string content = 2; // the rendered YAML written
+}
+
+message NetDiffRequest {
+  string file = 1;
+  NetInterfaceConfig interface = 2;
+}
+
+message NetDiffResponse {
+  string current = 1;
+  string rendered = 2;
+}

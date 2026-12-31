@@ -49,6 +49,52 @@ func RegisterNetworkOps(reg *RootRegistry, b netops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "net.set",
+		Params: &vespercv1.NetSetRequest{},
+		Result: &vespercv1.NetSetResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.NetSetRequest)
+			itf := r.GetInterface()
+			cfg := netops.NetIfaceConfig{
+				Name: itf.GetName(), Addresses: itf.GetAddresses(),
+				Nameservers: itf.GetNameservers(), Gateway4: itf.GetGateway4(),
+				Gateway6: itf.GetGateway6(), DHCP4: itf.GetDhcp4(), DHCP6: itf.GetDhcp6(),
+				MTU: itf.GetMtu(), MatchMAC: itf.GetMatchMac(),
+			}
+			content, err := b.Set(r.GetFile(), cfg)
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.NetSetResponse{File: r.GetFile(), Content: content}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "net.diff",
+		Params: &vespercv1.NetDiffRequest{},
+		Result: &vespercv1.NetDiffResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.NetDiffRequest)
+			itf := r.GetInterface()
+			cfg := netops.NetIfaceConfig{
+				Name: itf.GetName(), Addresses: itf.GetAddresses(),
+				Nameservers: itf.GetNameservers(), Gateway4: itf.GetGateway4(),
+				Gateway6: itf.GetGateway6(), DHCP4: itf.GetDhcp4(), DHCP6: itf.GetDhcp6(),
+				MTU: itf.GetMtu(), MatchMAC: itf.GetMatchMac(),
+			}
+			cur, rend, err := b.Diff(r.GetFile(), cfg)
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.NetDiffResponse{Current: cur, Rendered: rend}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "net.apply",
 		Params: &vespercv1.NetApplyRequest{},
 		Result: &vespercv1.NetApplyResponse{},

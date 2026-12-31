@@ -503,4 +503,6 @@ func registerNetworkOps(r *opregistry.Registry) {
 	}
 	decl("net.read", "read", "", &vespercv1.NetReadRequest{}, &vespercv1.NetReadResponse{})
 	decl("net.apply", "write", "network", &vespercv1.NetApplyRequest{}, &vespercv1.NetApplyResponse{})
+	decl("net.set", "write", "network", &vespercv1.NetSetRequest{}, &vespercv1.NetSetResponse{})
+	decl("net.diff", "read", "", &vespercv1.NetDiffRequest{}, &vespercv1.NetDiffResponse{})
 }

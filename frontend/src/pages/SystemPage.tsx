@@ -11,6 +11,7 @@ import {
   useSysinfoNetwork,
   useSysinfoOverview,
 } from "../lib/hooks";
+import { api } from "../lib/api";
 import type { NetIfaceSummary } from "../lib/types";
 import type { DiskItem } from "../lib/types";
 import { useUi } from "../stores/ui";
@@ -374,6 +375,7 @@ export function SystemPage() {
           {net.data && net.data.interfaces.length > 0 && (
             <Card>
               <CardHeader title="接口摘要" />
+              <NetEditForm sid={sid} ifaces={net.data.interfaces} />
               <Table>
                 <thead>
                   <tr>
@@ -428,6 +430,97 @@ export function SystemPage() {
         onConfirm={() => void doClean()}
         onClose={() => setCleaning(false)}
       />
+    </div>
+  );
+}
+function NetEditForm(props: { sid: string | undefined; ifaces: NetIfaceSummary[] }) {
+  const [name, setName] = useState("");
+  const [addresses, setAddresses] = useState("");
+  const [nameservers, setNameservers] = useState("");
+  const [gateway4, setGateway4] = useState("");
+  const [mtu, setMtu] = useState("");
+  const [matchMac, setMatchMac] = useState("");
+  const [diff, setDiff] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useUi((s) => s.toast);
+  const netApply = useNetApply(props.sid);
+  const netRead = useNetRead(props.sid);
+
+  const iface = props.ifaces.find((i) => i.name === name);
+  const buildBody = () => ({
+    file: "50-vesper.yaml",
+    interface: {
+      name,
+      addresses: addresses.split(",").map((s) => s.trim()).filter(Boolean),
+      nameservers: nameservers.split(",").map((s) => s.trim()).filter(Boolean),
+      gateway4,
+      dhcp4: false,
+      dhcp6: false,
+      mtu,
+      match_mac: matchMac,
+    },
+  });
+
+  const doDiff = async () => {
+    try {
+      const r = await api.post<{ result?: { result?: { rendered?: string } } }>(
+        `/api/v1/servers/${props.sid}/net/diff`,
+        buildBody(),
+      );
+      const inner = (r.result?.result ?? r.result) as { rendered?: string } | undefined;
+      setDiff(inner?.rendered ?? "");
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doSet = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/api/v1/servers/${props.sid}/net/set`, buildBody());
+      toast("netplan 文件已写入 50-vesper.yaml");
+      void netRead.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doApply = async () => {
+    setBusy(true);
+    try {
+      await netApply.mutateAsync(true);
+      toast("netplan 已 apply");
+    } catch (e) {
+      toast(errMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3 border-t border-border p-4">
+      <div className="text-sm font-medium">编辑 netplan（写入 50-vesper.yaml）</div>
+      <div className="grid grid-cols-2 gap-2 text-xs">
+        <select className="rounded border border-border bg-background px-2 py-1" value={name} onChange={(e) => { setName(e.target.value); const it = props.ifaces.find((i) => i.name === e.target.value); if (it) { setAddresses(it.addresses.join(", ")); setNameservers(it.nameservers.join(", ")); setGateway4(it.gateway4); setMtu(it.mtu); setMatchMac(it.matchMac); } }}>
+          <option value="">选接口…</option>
+          {props.ifaces.map((i) => <option key={i.name} value={i.name}>{i.name}</option>)}
+        </select>
+        <Input placeholder="MAC match（可选）" value={matchMac} onChange={(e) => setMatchMac(e.target.value)} />
+        <Input placeholder="地址（逗号分隔 cidr）" value={addresses} onChange={(e) => setAddresses(e.target.value)} />
+        <Input placeholder="DNS（逗号分隔）" value={nameservers} onChange={(e) => setNameservers(e.target.value)} />
+        <Input placeholder="gateway4" value={gateway4} onChange={(e) => setGateway4(e.target.value)} />
+        <Input placeholder="MTU（可选）" value={mtu} onChange={(e) => setMtu(e.target.value)} />
+      </div>
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" disabled={!name || busy} onClick={() => void doDiff()}>diff</Button>
+        <Button variant="outline" size="sm" disabled={!name || busy} onClick={() => void doSet()}>写入</Button>
+        <Button size="sm" disabled={!name || busy} onClick={() => void doApply()}>apply</Button>
+      </div>
+      {diff !== null && (
+        <pre className="max-h-48 overflow-auto bg-muted/40 p-2 text-xs leading-5">{diff}</pre>
+      )}
     </div>
   );
 }

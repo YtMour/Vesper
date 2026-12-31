@@ -1,6 +1,9 @@
 package netops
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const cloudInitYAML = `network:
   version: 2
@@ -116,5 +119,29 @@ func TestParseNetplanEmpty(t *testing.T) {
 func TestUnquote(t *testing.T) {
 	if unquote(`"abc"`) != "abc" || unquote("'abc'") != "abc" || unquote("abc") != "abc" {
 		t.Fatal("unquote broken")
+	}
+}
+
+func TestRenderNetplan(t *testing.T) {
+	cfg := NetIfaceConfig{
+		Name: "ens3", MatchMAC: "00:cf:80:d4:68:53",
+		Addresses: []string{"147.125.241.159/24"},
+		Nameservers: []string{"8.8.8.8", "1.1.1.1"},
+		Gateway4: "147.125.241.2", MTU: "1500",
+	}
+	out := RenderNetplan(cfg)
+	for _, want := range []string{
+		"network:", "version: 2", "ethernets:", "ens3:",
+		"macaddress:", "addresses:", `147.125.241.159/24`,
+		"nameservers:", "8.8.8.8", "gateway4: 147.125.241.2", "mtu: 1500",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	// dhcp variant
+	dhcp := RenderNetplan(NetIfaceConfig{Name: "eth0", DHCP4: true})
+	if !strings.Contains(dhcp, "dhcp4: true") || strings.Contains(dhcp, "addresses:") {
+		t.Fatalf("dhcp render:\n%s", dhcp)
 	}
 }
