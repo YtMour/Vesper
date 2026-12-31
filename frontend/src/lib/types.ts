@@ -704,3 +704,25 @@ export interface CertListResult {
   certs: CertInfo[];
   installed: boolean;
 }
+
+// ---- host (M2.6 batch 2) -------------------------------------------------------
+
+export interface HostInfo {
+  hostname: string;
+  machineId: string;
+  bootId: string;
+  virtualization: string;
+  timezone: string;
+  clockSync: boolean;
+  uptimeSeconds: string;
+}
+
+export interface AptSourceFile {
+  name: string;
+  content: string;
+}
+
+export interface AptSources {
+  files: AptSourceFile[];
+  sourcesList: string;
+}

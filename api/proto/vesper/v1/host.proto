@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package vesper.v1;
+
+option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
+
+// ---------------------------------------------------------------------------
+// Host typed-op contracts (M2.6 batch 2).
+//
+// Three ops, all privilege: root — hostnamectl, timedatectl and the apt
+// source files are all root.
+//
+//   host.info    — hostname, machine-id, boot-id, virtualization, timezone,
+//                  clock sync, uptime
+//   host.set     — hostname and/or timezone (hostnamectl / timedatectl)
+//   apt.sources  — list + read + write /etc/apt/sources.list.d/*.sources
+//                  (deb822) and sources.list (classic)
+//
+// Error codes: host_error, validation_failed, not_found.
+// ---------------------------------------------------------------------------
+
+// ---- host.info ----------------------------------------------------------------
+
+message HostInfoRequest {}
+
+message HostInfoResponse {
+  string hostname = 1;
+  string machine_id = 2;
+  string boot_id = 3;
+  string virtualization = 4;
+  string timezone = 5;
+  bool clock_sync = 6;
+  string uptime_seconds = 7; // protojson int64
+}
+
+// ---- host.set --------------------------------------------------------------------
+
+message HostSetRequest {
+  string hostname = 1; // "" = keep
+  string timezone = 2; // "" = keep, e.g. "Asia/Shanghai"
+}
+
+message HostSetResponse {
+  string hostname = 1;
+  string timezone = 2;
+}
+
+// ---- apt.sources -------------------------------------------------------------------
+
+message AptSourceFile {
+  string name = 1;     // file name under sources.list.d
+  string content = 2;
+}
+
+message AptSourcesRequest {}
+
+message AptSourcesResponse {
+  repeated AptSourceFile files = 1;
+  string sources_list = 2; // /etc/apt/sources.list content (may be empty)
+}
+
+message AptSourceWriteRequest {
+  string name = 1;     // file name (e.g. "vesper.sources"); "" = sources.list
+  string content = 2;
+}
+
+message AptSourceWriteResponse {
+  string name = 1;
+  string path = 2;
+}

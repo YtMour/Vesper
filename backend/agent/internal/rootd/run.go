@@ -19,6 +19,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/procops"
 	"github.com/vesper/vesper/backend/agent/internal/snapshotops"
 	"github.com/vesper/vesper/backend/agent/internal/dbops"
+	"github.com/vesper/vesper/backend/agent/internal/hostops"
 	"github.com/vesper/vesper/backend/agent/internal/netops"
 	"github.com/vesper/vesper/backend/agent/internal/nginxops"
 	"github.com/vesper/vesper/backend/agent/internal/siteops"
@@ -191,6 +192,11 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	}
 	// Network op family (M2.3 batch 9): netplan read + apply — all root.
 	if err := RegisterNetworkOps(reg, netops.NewSysBackend()); err != nil {
+		return err
+	}
+	// Host op family (M2.6 batch 2): hostname/timezone + apt sources —
+	// all root.
+	if err := RegisterHostOps(reg, hostops.NewSysBackend()); err != nil {
 		return err
 	}
 	srv := NewServer(reg, audit, cfg.AllowedUIDs)

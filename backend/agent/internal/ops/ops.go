@@ -74,6 +74,7 @@ func RegisterAll(r *opregistry.Registry, agentVersion string) {
 	registerNginxOps(r)
 	registerSiteOps(r)
 	registerNetworkOps(r)
+	registerHostOps(r)
 	_ = r.Register(&opregistry.Spec{
 		Name:        "sys.disk",
 		ParamsProto: &vespercv1.SysDiskRequest{},
@@ -507,4 +508,23 @@ func registerNetworkOps(r *opregistry.Registry) {
 	decl("net.apply", "write", "network", &vespercv1.NetApplyRequest{}, &vespercv1.NetApplyResponse{})
 	decl("net.set", "write", "network", &vespercv1.NetSetRequest{}, &vespercv1.NetSetResponse{})
 	decl("net.diff", "read", "", &vespercv1.NetDiffRequest{}, &vespercv1.NetDiffResponse{})
+}
+
+// registerHostOps mirrors the four M2.6 host ops into the agent op
+// registry. Privilege root. host.set and apt.source.write take the
+// "host" lock; info/sources are lockless reads.
+func registerHostOps(r *opregistry.Registry) {
+	decl := func(name, risk, lock string, req, res proto.Message) {
+		_ = r.Register(&opregistry.Spec{
+			Name: name, ParamsProto: req, ResultProto: res,
+			Risk: risk, Privilege: "root", LockKey: lock,
+			Handler: func(ctx context.Context, m proto.Message) (proto.Message, error) {
+				return nil, errors.New("host op routed to rootd")
+			},
+		})
+	}
+	decl("host.info", "read", "", &vespercv1.HostInfoRequest{}, &vespercv1.HostInfoResponse{})
+	decl("host.set", "write", "host", &vespercv1.HostSetRequest{}, &vespercv1.HostSetResponse{})
+	decl("apt.sources", "read", "", &vespercv1.AptSourcesRequest{}, &vespercv1.AptSourcesResponse{})
+	decl("apt.source.write", "write", "host", &vespercv1.AptSourceWriteRequest{}, &vespercv1.AptSourceWriteResponse{})
 }

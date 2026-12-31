@@ -616,6 +616,27 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.NetApplyRequest{},
 			ResultProto:  &vespercv1.NetApplyResponse{},
 		},
+		// M2.6 batch 2 — host family (hostname/timezone + apt sources).
+		"host.info": {
+			Name: "host.info", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.HostInfoRequest{},
+			ResultProto:  &vespercv1.HostInfoResponse{},
+		},
+		"host.set": {
+			Name: "host.set", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.HostSetRequest{},
+			ResultProto:  &vespercv1.HostSetResponse{},
+		},
+		"apt.sources": {
+			Name: "apt.sources", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.AptSourcesRequest{},
+			ResultProto:  &vespercv1.AptSourcesResponse{},
+		},
+		"apt.source.write": {
+			Name: "apt.source.write", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.AptSourceWriteRequest{},
+			ResultProto:  &vespercv1.AptSourceWriteResponse{},
+		},
 		"net.set": {
 			Name: "net.set", Risk: "write", Privilege: "root",
 			RequestProto: &vespercv1.NetSetRequest{},

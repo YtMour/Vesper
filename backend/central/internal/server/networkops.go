@@ -11,6 +11,7 @@ import (
 )
 
 func registerNetworkOpsRoutes(s *Server, api *gin.RouterGroup) {
+	registerHostOpsRoutes(s, api)
 	ng := api.Group("/servers/:id/net", authsvc.Require(authsvc.PermSystemRead))
 	ng.GET("", func(c *gin.Context) {
 		runScopedOp(s, c, "net.read", map[string]any{}, 60)
@@ -40,5 +41,33 @@ func registerNetworkOpsRoutes(s *Server, api *gin.RouterGroup) {
 		}
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "net.apply", map[string]any{"force": body.Force}, 150)
+	})
+}
+
+func registerHostOpsRoutes(s *Server, api *gin.RouterGroup) {
+	hg := api.Group("/servers/:id/host", authsvc.Require(authsvc.PermSystemRead))
+	hg.GET("/info", func(c *gin.Context) {
+		runScopedOp(s, c, "host.info", map[string]any{}, 60)
+	})
+	hg.GET("/apt", func(c *gin.Context) {
+		runScopedOp(s, c, "apt.sources", map[string]any{}, 60)
+	})
+
+	hgAdmin := hg.Group("", authsvc.Require(authsvc.PermSystemAdmin))
+	hgAdmin.POST("/set", func(c *gin.Context) {
+		var body struct {
+			Hostname string `json:"hostname"`
+			Timezone string `json:"timezone"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "host.set", map[string]any{"hostname": body.Hostname, "timezone": body.Timezone}, 90)
+	})
+	hgAdmin.POST("/apt", func(c *gin.Context) {
+		var body struct {
+			Name    string `json:"name"`
+			Content string `json:"content"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "apt.source.write", map[string]any{"name": body.Name, "content": body.Content}, 90)
 	})
 }

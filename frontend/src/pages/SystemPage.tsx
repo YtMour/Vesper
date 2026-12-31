@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { errMessage } from "../lib/api";
 import {
+  useAptSources,
+  useHostInfo,
+  useHostPost,
   useLocalServer,
   useNetApply,
   useNetRead,
@@ -88,6 +91,13 @@ export function SystemPage() {
   const net = useNetRead(sid);
   const netApply = useNetApply(sid);
   const [applyingNet, setApplyingNet] = useState(false);
+  const hostInfo = useHostInfo(sid);
+  const apt = useAptSources(sid);
+  const hostPost = useHostPost(sid);
+  const [hostnameInput, setHostnameInput] = useState("");
+  const [tzInput, setTzInput] = useState("");
+  const [aptEditing, setAptEditing] = useState<string | null>(null);
+  const [aptContent, setAptContent] = useState("");
 
   const doClean = async () => {
     try {
@@ -129,6 +139,7 @@ export function SystemPage() {
           { id: "journal", label: "日志" },
           { id: "clean", label: "清理" },
           { id: "net", label: "网络" },
+          { id: "host", label: "主机" },
         ]}
         value={tab}
         onChange={setTab}
@@ -405,6 +416,87 @@ export function SystemPage() {
                   ))}
                 </tbody>
               </Table>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {tab === "host" && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader title="主机信息" />
+            {hostInfo.isLoading && <div className="p-4"><Spinner /></div>}
+            {hostInfo.isError && <div className="p-4"><ErrorState error={hostInfo.error} onRetry={() => void hostInfo.refetch()} /></div>}
+            {hostInfo.data && (
+              <div className="grid grid-cols-2 gap-3 p-4 text-sm lg:grid-cols-4">
+                <div><div className="text-muted-foreground text-xs">主机名</div><Mono>{hostInfo.data.hostname}</Mono></div>
+                <div><div className="text-muted-foreground text-xs">时区</div><Mono>{hostInfo.data.timezone}</Mono></div>
+                <div><div className="text-muted-foreground text-xs">虚拟化</div><Mono>{hostInfo.data.virtualization || "—"}</Mono></div>
+                <div><div className="text-muted-foreground text-xs">时钟同步</div><Mono>{hostInfo.data.clockSync ? "yes" : "no"}</Mono></div>
+                <div className="col-span-2"><div className="text-muted-foreground text-xs">Machine ID</div><Mono className="text-xs">{hostInfo.data.machineId}</Mono></div>
+                <div className="col-span-2"><div className="text-muted-foreground text-xs">Boot ID</div><Mono className="text-xs">{hostInfo.data.bootId}</Mono></div>
+              </div>
+            )}
+            <div className="flex gap-2 border-t border-border p-4">
+              <Input placeholder="新主机名" value={hostnameInput} onChange={(e) => setHostnameInput(e.target.value)} />
+              <Input placeholder="时区（如 Asia/Shanghai）" value={tzInput} onChange={(e) => setTzInput(e.target.value)} />
+              <Button size="sm" disabled={(!hostnameInput && !tzInput) || hostPost.isPending} onClick={async () => {
+                try {
+                  await hostPost.mutateAsync({ url: "/host/set", body: { hostname: hostnameInput, timezone: tzInput } });
+                  toast("主机设置已更新");
+                  setHostnameInput("");
+                  setTzInput("");
+                } catch (e) {
+                  toast(errMessage(e), "error");
+                }
+              }}>应用</Button>
+            </div>
+          </Card>
+          <Card>
+            <CardHeader title="apt 源" />
+            {apt.isLoading && <div className="p-4"><Spinner /></div>}
+            {apt.isError && <div className="p-4"><ErrorState error={apt.error} onRetry={() => void apt.refetch()} /></div>}
+            {apt.data && apt.data.files.map((f) => (
+              <div key={f.name} className="border-t border-border p-4">
+                <div className="mb-1 flex items-center justify-between">
+                  <Mono className="text-xs">{f.name}</Mono>
+                  <Button variant="ghost" size="sm" onClick={() => { setAptEditing(f.name); setAptContent(f.content); }}>
+                    <Pencil className="size-3.5" />
+                  </Button>
+                </div>
+                <pre className="max-h-40 overflow-auto bg-muted/40 p-2 text-xs leading-5">{f.content}</pre>
+              </div>
+            ))}
+            {apt.data && apt.data.sourcesList && (
+              <div className="border-t border-border p-4">
+                <div className="mb-1 flex items-center justify-between">
+                  <Mono className="text-xs">sources.list</Mono>
+                  <Button variant="ghost" size="sm" onClick={() => { setAptEditing(""); setAptContent(apt.data?.sourcesList ?? ""); }}>
+                    <Pencil className="size-3.5" />
+                  </Button>
+                </div>
+                <pre className="max-h-40 overflow-auto bg-muted/40 p-2 text-xs leading-5">{apt.data.sourcesList}</pre>
+              </div>
+            )}
+          </Card>
+          {aptEditing !== null && (
+            <Card>
+              <CardHeader title={aptEditing ? `编辑 ${aptEditing}` : "编辑 sources.list"} />
+              <div className="space-y-2 p-4">
+                <textarea className="h-48 w-full rounded border border-border bg-muted/30 p-2 font-mono text-xs" value={aptContent} onChange={(e) => setAptContent(e.target.value)} />
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setAptEditing(null)}>取消</Button>
+                  <Button size="sm" disabled={hostPost.isPending} onClick={async () => {
+                    try {
+                      await hostPost.mutateAsync({ url: "/host/apt", body: { name: aptEditing, content: aptContent } });
+                      toast("apt 源已写入");
+                      setAptEditing(null);
+                    } catch (e) {
+                      toast(errMessage(e), "error");
+                    }
+                  }}>写入</Button>
+                </div>
+              </div>
             </Card>
           )}
         </div>

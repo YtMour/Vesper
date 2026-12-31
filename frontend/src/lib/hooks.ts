@@ -56,6 +56,8 @@ import type {
   SiteReadResult,
   NetReadResult,
   CertListResult,
+  HostInfo,
+  AptSources,
   UnitItem,
   FirewallRulesResult,
   FirewallStatus,
@@ -1460,5 +1462,62 @@ export function useCertList(serverId: string | undefined) {
       return dockerResult(r);
     },
     enabled: !!serverId,
+  });
+}
+
+// ---- host (M2.6 batch 2) --------------------------------------------------------
+
+export function useHostInfo(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["host-info", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<HostInfo>>(`/api/v1/servers/${serverId}/host/info`);
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useAptSources(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["apt-sources", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<AptSources>>(`/api/v1/servers/${serverId}/host/apt`);
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
+export function useHostPost(serverId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { url: string; body?: unknown }): Promise<unknown> => {
+      if (!serverId) throw new Error("no server");
+      const r = await api.post<DockerOpResponse<unknown>>(`/api/v1/servers/${serverId}${p.url}`, p.body ?? {});
+      if (r.status === "succeeded" && r.result !== undefined) return r.result;
+      if (r.status !== "succeeded" && (r.error || r.error_code)) {
+        throw new ApiError(200, r.error || r.error_code || "task failed", r.error_code);
+      }
+      const taskId = r.task_id;
+      for (let i = 0; i < 240; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const t = await api.get<Task>(`/api/v1/tasks/${taskId}`);
+        if (t.status === "succeeded") {
+          const res = (t.result ?? {}) as { result?: unknown };
+          return res.result !== undefined ? res.result : t.result;
+        }
+        if (["failed", "expired", "cancelled"].includes(t.status)) {
+          throw new ApiError(200, t.error_message || t.error_code || "task failed", t.error_code);
+        }
+      }
+      throw new ApiError(200, "任务未在 240s 内完成，可在任务中心查看", "");
+    },
+    onSuccess: () => {
+      if (serverId) {
+        void qc.invalidateQueries({ queryKey: ["host-info", serverId] });
+        void qc.invalidateQueries({ queryKey: ["apt-sources", serverId] });
+      }
+    },
   });
 }
