@@ -45,7 +45,11 @@ func registerDatabaseOpsRoutes(s *Server, api *gin.RouterGroup) {
 					if strings.Contains(s, "ERROR:") || strings.Contains(s, "error:") || strings.Contains(s, "FATAL:") {
 						ok = false
 						if idx := strings.Index(s, "ERROR:"); idx >= 0 {
-							errMsg = s[idx : idx+200]
+							end := idx + 200
+							if end > len(s) {
+								end = len(s)
+							}
+							errMsg = s[idx:end]
 						}
 					}
 				}
