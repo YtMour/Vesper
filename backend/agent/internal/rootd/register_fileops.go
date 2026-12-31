@@ -8,6 +8,7 @@ package rootd
 
 import (
 	"context"
+	"strconv"
 
 	"google.golang.org/protobuf/proto"
 
@@ -162,6 +163,70 @@ func RegisterFileOps(reg *RootRegistry, b fileops.Backend) error {
 				return nil, err
 			}
 			return &vespercv1.FileMoveResponse{From: from, To: to}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.chown",
+		Params: &vespercv1.FileChownRequest{},
+		Result: &vespercv1.FileChownResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileChownRequest)
+			p, err := fileops.ValidatePath(r.GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			_ = p
+			user, group, err := b.Chown(r.GetPath(), r.GetUser(), r.GetGroup())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileChownResponse{Path: r.GetPath(), User: user, Group: group}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.compress",
+		Params: &vespercv1.FileCompressRequest{},
+		Result: &vespercv1.FileCompressResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileCompressRequest)
+			if _, err := fileops.ValidatePath(r.GetPath()); err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			archive, size, err := b.Compress(r.GetPath(), r.GetFormat())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileCompressResponse{Path: archive, Size: strconv.FormatInt(size, 10)}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.decompress",
+		Params: &vespercv1.FileDecompressRequest{},
+		Result: &vespercv1.FileDecompressResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileDecompressRequest)
+			if _, err := fileops.ValidatePath(r.GetPath()); err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			if r.GetDest() != "" {
+				if _, err := fileops.ValidatePath(r.GetDest()); err != nil {
+					return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+				}
+			}
+			dest, err := b.Decompress(r.GetPath(), r.GetDest())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileDecompressResponse{Path: r.GetPath(), Dest: dest}, nil
 		},
 	}); err != nil {
 		return err

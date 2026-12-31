@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Archive,
   ChevronRight,
   FileText,
   Folder,
@@ -7,10 +8,12 @@ import {
   FolderPlus,
   Home,
   Link2,
+  PackageOpen,
   Pencil,
   RefreshCw,
   Replace,
   Trash2,
+  UserCog,
   Wrench,
 } from "lucide-react";
 import { errMessage } from "../lib/api";
@@ -61,6 +64,9 @@ export function FilesPage() {
   const [mkdirOpen, setMkdirOpen] = useState(false);
   const [renaming, setRenaming] = useState<FileEntry | null>(null);
   const [chmodding, setChmodding] = useState<FileEntry | null>(null);
+  const [chownning, setChownning] = useState<FileEntry | null>(null);
+  const [compressing, setCompressing] = useState<FileEntry | null>(null);
+  const [decompressing, setDecompressing] = useState<FileEntry | null>(null);
   const [removing, setRemoving] = useState<FileEntry | null>(null);
   const list = useFileList(sid, path);
   const post = useFilePost(sid);
@@ -196,6 +202,19 @@ export function FilesPage() {
                         <Button variant="ghost" size="sm" onClick={() => setChmodding(e)} title="权限" aria-label="权限">
                           <Wrench className="size-3.5" />
                         </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setChownning(e)} title="属主/属组" aria-label="属主">
+                          <UserCog className="size-3.5" />
+                        </Button>
+                        {!e.isDir && (
+                          <Button variant="ghost" size="sm" onClick={() => setCompressing(e)} title="压缩" aria-label="压缩">
+                            <Archive className="size-3.5" />
+                          </Button>
+                        )}
+                        {!e.isDir && (/\.zip$|\.tar\.gz$|\.tgz$/.test(e.name)) && (
+                          <Button variant="ghost" size="sm" onClick={() => setDecompressing(e)} title="解压" aria-label="解压">
+                            <PackageOpen className="size-3.5" />
+                          </Button>
+                        )}
                         <Button variant="ghost" size="sm" onClick={() => setRemoving(e)} title="删除" aria-label="删除">
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -218,6 +237,9 @@ export function FilesPage() {
       {mkdirOpen && <MkdirDialog path={path} busy={busy} onClose={() => setMkdirOpen(false)} onDone={() => setMkdirOpen(false)} />}
       {renaming && <RenameDialog entry={renaming} path={path} busy={busy} onClose={() => setRenaming(null)} onDone={() => setRenaming(null)} />}
       {chmodding && <ChmodDialog entry={chmodding} path={path} busy={busy} onClose={() => setChmodding(null)} onDone={() => setChmodding(null)} />}
+      {chownning && <ChownDialog entry={chownning} path={path} busy={busy} onClose={() => setChownning(null)} onDone={() => setChownning(null)} />}
+      {compressing && <CompressDialog entry={compressing} path={path} busy={busy} onClose={() => setCompressing(null)} onDone={() => setCompressing(null)} />}
+      {decompressing && <DecompressDialog entry={decompressing} path={path} busy={busy} onClose={() => setDecompressing(null)} onDone={() => setDecompressing(null)} />}
 
       <ConfirmDialog
         open={!!removing}
@@ -440,6 +462,120 @@ function ChmodDialog(props: { entry: FileEntry; path: string; busy: boolean; onC
             <Button size="sm" disabled={props.busy} onClick={() => void submit()}>
               应用
             </Button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+function ChownDialog(props: { entry: FileEntry; path: string; busy: boolean; onClose: () => void; onDone: () => void }) {
+  const [user, setUser] = useState("");
+  const [group, setGroup] = useState("");
+  const post = useFilePost(useLocalServer().local?.id);
+  const toast = useUi((s) => s.toast);
+  const full = props.path === "/" ? `/${props.entry.name}` : `${props.path}/${props.entry.name}`;
+  const submit = async () => {
+    try {
+      await post.mutateAsync({ path: "/chown", body: { path: full, user: user.trim(), group: group.trim() } });
+      props.onDone();
+      toast("属主/属组已更新");
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={props.onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+        <Card>
+          <CardHeader title={`属主/属组「${props.entry.name}」`} />
+          <div className="space-y-3 p-4">
+            <div>
+              <label className="text-muted-foreground mb-1 block text-xs">属主（用户名或 uid，留空不变）</label>
+              <Input value={user} onChange={(e) => setUser(e.target.value)} placeholder="root" />
+            </div>
+            <div>
+              <label className="text-muted-foreground mb-1 block text-xs">属组（组名或 gid，留空不变）</label>
+              <Input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="www-data" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 border-t p-4">
+            <Button variant="outline" size="sm" onClick={props.onClose}>取消</Button>
+            <Button size="sm" disabled={props.busy || (!user.trim() && !group.trim())} onClick={() => void submit()}>应用</Button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function CompressDialog(props: { entry: FileEntry; path: string; busy: boolean; onClose: () => void; onDone: () => void }) {
+  const [format, setFormat] = useState("gz");
+  const post = useFilePost(useLocalServer().local?.id);
+  const toast = useUi((s) => s.toast);
+  const full = props.path === "/" ? `/${props.entry.name}` : `${props.path}/${props.entry.name}`;
+  const submit = async () => {
+    try {
+      const r = (await post.mutateAsync({ path: "/compress", body: { path: full, format } })) as { path?: string; size?: string };
+      props.onDone();
+      toast(`已压缩：${r.path}`);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={props.onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+        <Card>
+          <CardHeader title={`压缩「${props.entry.name}」`} />
+          <div className="space-y-3 p-4">
+            <div>
+              <label className="text-muted-foreground mb-1 block text-xs">格式</label>
+              <div className="flex gap-2">
+                <Button variant={format === "gz" ? "subtle" : "outline"} size="sm" onClick={() => setFormat("gz")}>tar.gz</Button>
+                <Button variant={format === "zip" ? "subtle" : "outline"} size="sm" onClick={() => setFormat("zip")}>zip</Button>
+              </div>
+            </div>
+            <div className="text-muted-foreground text-xs">产物与源同目录，源文件保留。</div>
+          </div>
+          <div className="flex justify-end gap-2 border-t p-4">
+            <Button variant="outline" size="sm" onClick={props.onClose}>取消</Button>
+            <Button size="sm" disabled={props.busy} onClick={() => void submit()}>压缩</Button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function DecompressDialog(props: { entry: FileEntry; path: string; busy: boolean; onClose: () => void; onDone: () => void }) {
+  const [dest, setDest] = useState("");
+  const post = useFilePost(useLocalServer().local?.id);
+  const toast = useUi((s) => s.toast);
+  const full = props.path === "/" ? `/${props.entry.name}` : `${props.path}/${props.entry.name}`;
+  const submit = async () => {
+    try {
+      const r = (await post.mutateAsync({ path: "/decompress", body: { path: full, dest: dest.trim() } })) as { dest?: string };
+      props.onDone();
+      toast(`已解压到 ${r.dest}`);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={props.onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+        <Card>
+          <CardHeader title={`解压「${props.entry.name}」`} />
+          <div className="space-y-3 p-4">
+            <div>
+              <label className="text-muted-foreground mb-1 block text-xs">目标目录（留空 = 压缩包所在目录）</label>
+              <Input value={dest} onChange={(e) => setDest(e.target.value)} placeholder="/var/www" />
+            </div>
+            <div className="text-muted-foreground text-xs">.zip 和 .tar.gz 都认；zip-slip 有守卫。</div>
+          </div>
+          <div className="flex justify-end gap-2 border-t p-4">
+            <Button variant="outline" size="sm" onClick={props.onClose}>取消</Button>
+            <Button size="sm" disabled={props.busy} onClick={() => void submit()}>解压</Button>
           </div>
         </Card>
       </div>

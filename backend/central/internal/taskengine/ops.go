@@ -320,6 +320,21 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.FileChmodRequest{},
 			ResultProto:  &vespercv1.FileChmodResponse{},
 		},
+		"file.chown": {
+			Name: "file.chown", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileChownRequest{},
+			ResultProto:  &vespercv1.FileChownResponse{},
+		},
+		"file.compress": {
+			Name: "file.compress", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileCompressRequest{},
+			ResultProto:  &vespercv1.FileCompressResponse{},
+		},
+		"file.decompress": {
+			Name: "file.decompress", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileDecompressRequest{},
+			ResultProto:  &vespercv1.FileDecompressResponse{},
+		},
 		// M2.3 — process & unit family (/proc, ss, systemctl).
 		"process.list": {
 			Name: "process.list", Risk: "read", Privilege: "root",

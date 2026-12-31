@@ -921,6 +921,334 @@ func (x *FileChmodResponse) GetMode() uint32 {
 	return 0
 }
 
+type FileChownRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	User          string                 `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`   // owner name or uid; "" keeps the current owner
+	Group         string                 `protobuf:"bytes,3,opt,name=group,proto3" json:"group,omitempty"` // group name or gid; "" keeps the current group
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileChownRequest) Reset() {
+	*x = FileChownRequest{}
+	mi := &file_vesper_v1_fileops_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileChownRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileChownRequest) ProtoMessage() {}
+
+func (x *FileChownRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_fileops_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileChownRequest.ProtoReflect.Descriptor instead.
+func (*FileChownRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_fileops_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *FileChownRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileChownRequest) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *FileChownRequest) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+type FileChownResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	User          string                 `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	Group         string                 `protobuf:"bytes,3,opt,name=group,proto3" json:"group,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileChownResponse) Reset() {
+	*x = FileChownResponse{}
+	mi := &file_vesper_v1_fileops_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileChownResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileChownResponse) ProtoMessage() {}
+
+func (x *FileChownResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_fileops_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileChownResponse.ProtoReflect.Descriptor instead.
+func (*FileChownResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_fileops_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *FileChownResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileChownResponse) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *FileChownResponse) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+type FileCompressRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`     // file or directory
+	Format        string                 `protobuf:"bytes,2,opt,name=format,proto3" json:"format,omitempty"` // "gz" (default) or "zip"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileCompressRequest) Reset() {
+	*x = FileCompressRequest{}
+	mi := &file_vesper_v1_fileops_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileCompressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileCompressRequest) ProtoMessage() {}
+
+func (x *FileCompressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_fileops_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileCompressRequest.ProtoReflect.Descriptor instead.
+func (*FileCompressRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_fileops_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *FileCompressRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileCompressRequest) GetFormat() string {
+	if x != nil {
+		return x.Format
+	}
+	return ""
+}
+
+type FileCompressResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"` // the created archive
+	Size          string                 `protobuf:"bytes,2,opt,name=size,proto3" json:"size,omitempty"` // bytes, protojson int64
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileCompressResponse) Reset() {
+	*x = FileCompressResponse{}
+	mi := &file_vesper_v1_fileops_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileCompressResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileCompressResponse) ProtoMessage() {}
+
+func (x *FileCompressResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_fileops_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileCompressResponse.ProtoReflect.Descriptor instead.
+func (*FileCompressResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_fileops_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *FileCompressResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileCompressResponse) GetSize() string {
+	if x != nil {
+		return x.Size
+	}
+	return ""
+}
+
+type FileDecompressRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"` // archive path
+	Dest          string                 `protobuf:"bytes,2,opt,name=dest,proto3" json:"dest,omitempty"` // destination dir; default: archive's dir
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileDecompressRequest) Reset() {
+	*x = FileDecompressRequest{}
+	mi := &file_vesper_v1_fileops_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileDecompressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileDecompressRequest) ProtoMessage() {}
+
+func (x *FileDecompressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_fileops_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileDecompressRequest.ProtoReflect.Descriptor instead.
+func (*FileDecompressRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_fileops_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *FileDecompressRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileDecompressRequest) GetDest() string {
+	if x != nil {
+		return x.Dest
+	}
+	return ""
+}
+
+type FileDecompressResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Dest          string                 `protobuf:"bytes,2,opt,name=dest,proto3" json:"dest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileDecompressResponse) Reset() {
+	*x = FileDecompressResponse{}
+	mi := &file_vesper_v1_fileops_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileDecompressResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileDecompressResponse) ProtoMessage() {}
+
+func (x *FileDecompressResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_fileops_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileDecompressResponse.ProtoReflect.Descriptor instead.
+func (*FileDecompressResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_fileops_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *FileDecompressResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileDecompressResponse) GetDest() string {
+	if x != nil {
+		return x.Dest
+	}
+	return ""
+}
+
 var File_vesper_v1_fileops_proto protoreflect.FileDescriptor
 
 var file_vesper_v1_fileops_proto_rawDesc = string([]byte{
@@ -998,17 +1326,44 @@ var file_vesper_v1_fileops_proto_rawDesc = string([]byte{
 	0x3b, 0x0a, 0x11, 0x46, 0x69, 0x6c, 0x65, 0x43, 0x68, 0x6d, 0x6f, 0x64, 0x52, 0x65, 0x73, 0x70,
 	0x6f, 0x6e, 0x73, 0x65, 0x12, 0x12, 0x0a, 0x04, 0x70, 0x61, 0x74, 0x68, 0x18, 0x01, 0x20, 0x01,
 	0x28, 0x09, 0x52, 0x04, 0x70, 0x61, 0x74, 0x68, 0x12, 0x12, 0x0a, 0x04, 0x6d, 0x6f, 0x64, 0x65,
-	0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x04, 0x6d, 0x6f, 0x64, 0x65, 0x42, 0x97, 0x01, 0x0a,
-	0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x76, 0x31, 0x42, 0x0c,
-	0x46, 0x69, 0x6c, 0x65, 0x6f, 0x70, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x33,
-	0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65,
-	0x72, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x67, 0x65, 0x6e,
-	0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x31, 0x3b, 0x76, 0x65, 0x73, 0x70, 0x65,
-	0x72, 0x76, 0x31, 0xa2, 0x02, 0x03, 0x56, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70,
-	0x65, 0x72, 0x2e, 0x56, 0x31, 0xca, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56,
-	0x31, 0xe2, 0x02, 0x15, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0x5c, 0x47, 0x50,
-	0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x56, 0x65, 0x73, 0x70,
-	0x65, 0x72, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x04, 0x6d, 0x6f, 0x64, 0x65, 0x22, 0x50, 0x0a, 0x10,
+	0x46, 0x69, 0x6c, 0x65, 0x43, 0x68, 0x6f, 0x77, 0x6e, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74,
+	0x12, 0x12, 0x0a, 0x04, 0x70, 0x61, 0x74, 0x68, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04,
+	0x70, 0x61, 0x74, 0x68, 0x12, 0x12, 0x0a, 0x04, 0x75, 0x73, 0x65, 0x72, 0x18, 0x02, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x04, 0x75, 0x73, 0x65, 0x72, 0x12, 0x14, 0x0a, 0x05, 0x67, 0x72, 0x6f, 0x75,
+	0x70, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x67, 0x72, 0x6f, 0x75, 0x70, 0x22, 0x51,
+	0x0a, 0x11, 0x46, 0x69, 0x6c, 0x65, 0x43, 0x68, 0x6f, 0x77, 0x6e, 0x52, 0x65, 0x73, 0x70, 0x6f,
+	0x6e, 0x73, 0x65, 0x12, 0x12, 0x0a, 0x04, 0x70, 0x61, 0x74, 0x68, 0x18, 0x01, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x04, 0x70, 0x61, 0x74, 0x68, 0x12, 0x12, 0x0a, 0x04, 0x75, 0x73, 0x65, 0x72, 0x18,
+	0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x75, 0x73, 0x65, 0x72, 0x12, 0x14, 0x0a, 0x05, 0x67,
+	0x72, 0x6f, 0x75, 0x70, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x67, 0x72, 0x6f, 0x75,
+	0x70, 0x22, 0x41, 0x0a, 0x13, 0x46, 0x69, 0x6c, 0x65, 0x43, 0x6f, 0x6d, 0x70, 0x72, 0x65, 0x73,
+	0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x12, 0x0a, 0x04, 0x70, 0x61, 0x74, 0x68,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x70, 0x61, 0x74, 0x68, 0x12, 0x16, 0x0a, 0x06,
+	0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x66, 0x6f,
+	0x72, 0x6d, 0x61, 0x74, 0x22, 0x3e, 0x0a, 0x14, 0x46, 0x69, 0x6c, 0x65, 0x43, 0x6f, 0x6d, 0x70,
+	0x72, 0x65, 0x73, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x12, 0x0a, 0x04,
+	0x70, 0x61, 0x74, 0x68, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x70, 0x61, 0x74, 0x68,
+	0x12, 0x12, 0x0a, 0x04, 0x73, 0x69, 0x7a, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04,
+	0x73, 0x69, 0x7a, 0x65, 0x22, 0x3f, 0x0a, 0x15, 0x46, 0x69, 0x6c, 0x65, 0x44, 0x65, 0x63, 0x6f,
+	0x6d, 0x70, 0x72, 0x65, 0x73, 0x73, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x12, 0x0a,
+	0x04, 0x70, 0x61, 0x74, 0x68, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x70, 0x61, 0x74,
+	0x68, 0x12, 0x12, 0x0a, 0x04, 0x64, 0x65, 0x73, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52,
+	0x04, 0x64, 0x65, 0x73, 0x74, 0x22, 0x40, 0x0a, 0x16, 0x46, 0x69, 0x6c, 0x65, 0x44, 0x65, 0x63,
+	0x6f, 0x6d, 0x70, 0x72, 0x65, 0x73, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12,
+	0x12, 0x0a, 0x04, 0x70, 0x61, 0x74, 0x68, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x70,
+	0x61, 0x74, 0x68, 0x12, 0x12, 0x0a, 0x04, 0x64, 0x65, 0x73, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x04, 0x64, 0x65, 0x73, 0x74, 0x42, 0x97, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e,
+	0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x76, 0x31, 0x42, 0x0c, 0x46, 0x69, 0x6c, 0x65, 0x6f,
+	0x70, 0x73, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x33, 0x67, 0x69, 0x74, 0x68, 0x75,
+	0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x65, 0x73,
+	0x70, 0x65, 0x72, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x67, 0x65, 0x6e, 0x2f, 0x76, 0x65, 0x73, 0x70,
+	0x65, 0x72, 0x2f, 0x76, 0x31, 0x3b, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x76, 0x31, 0xa2, 0x02,
+	0x03, 0x56, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x56, 0x31,
+	0xca, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0xe2, 0x02, 0x15, 0x56,
+	0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61,
+	0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x3a, 0x3a, 0x56,
+	0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 })
 
 var (
@@ -1023,25 +1378,31 @@ func file_vesper_v1_fileops_proto_rawDescGZIP() []byte {
 	return file_vesper_v1_fileops_proto_rawDescData
 }
 
-var file_vesper_v1_fileops_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_vesper_v1_fileops_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_vesper_v1_fileops_proto_goTypes = []any{
-	(*FileEntry)(nil),          // 0: vesper.v1.FileEntry
-	(*FileListRequest)(nil),    // 1: vesper.v1.FileListRequest
-	(*FileListResponse)(nil),   // 2: vesper.v1.FileListResponse
-	(*FileStatRequest)(nil),    // 3: vesper.v1.FileStatRequest
-	(*FileStatResponse)(nil),   // 4: vesper.v1.FileStatResponse
-	(*FileReadRequest)(nil),    // 5: vesper.v1.FileReadRequest
-	(*FileReadResponse)(nil),   // 6: vesper.v1.FileReadResponse
-	(*FileWriteRequest)(nil),   // 7: vesper.v1.FileWriteRequest
-	(*FileWriteResponse)(nil),  // 8: vesper.v1.FileWriteResponse
-	(*FileMkdirRequest)(nil),   // 9: vesper.v1.FileMkdirRequest
-	(*FileMkdirResponse)(nil),  // 10: vesper.v1.FileMkdirResponse
-	(*FileRemoveRequest)(nil),  // 11: vesper.v1.FileRemoveRequest
-	(*FileRemoveResponse)(nil), // 12: vesper.v1.FileRemoveResponse
-	(*FileMoveRequest)(nil),    // 13: vesper.v1.FileMoveRequest
-	(*FileMoveResponse)(nil),   // 14: vesper.v1.FileMoveResponse
-	(*FileChmodRequest)(nil),   // 15: vesper.v1.FileChmodRequest
-	(*FileChmodResponse)(nil),  // 16: vesper.v1.FileChmodResponse
+	(*FileEntry)(nil),              // 0: vesper.v1.FileEntry
+	(*FileListRequest)(nil),        // 1: vesper.v1.FileListRequest
+	(*FileListResponse)(nil),       // 2: vesper.v1.FileListResponse
+	(*FileStatRequest)(nil),        // 3: vesper.v1.FileStatRequest
+	(*FileStatResponse)(nil),       // 4: vesper.v1.FileStatResponse
+	(*FileReadRequest)(nil),        // 5: vesper.v1.FileReadRequest
+	(*FileReadResponse)(nil),       // 6: vesper.v1.FileReadResponse
+	(*FileWriteRequest)(nil),       // 7: vesper.v1.FileWriteRequest
+	(*FileWriteResponse)(nil),      // 8: vesper.v1.FileWriteResponse
+	(*FileMkdirRequest)(nil),       // 9: vesper.v1.FileMkdirRequest
+	(*FileMkdirResponse)(nil),      // 10: vesper.v1.FileMkdirResponse
+	(*FileRemoveRequest)(nil),      // 11: vesper.v1.FileRemoveRequest
+	(*FileRemoveResponse)(nil),     // 12: vesper.v1.FileRemoveResponse
+	(*FileMoveRequest)(nil),        // 13: vesper.v1.FileMoveRequest
+	(*FileMoveResponse)(nil),       // 14: vesper.v1.FileMoveResponse
+	(*FileChmodRequest)(nil),       // 15: vesper.v1.FileChmodRequest
+	(*FileChmodResponse)(nil),      // 16: vesper.v1.FileChmodResponse
+	(*FileChownRequest)(nil),       // 17: vesper.v1.FileChownRequest
+	(*FileChownResponse)(nil),      // 18: vesper.v1.FileChownResponse
+	(*FileCompressRequest)(nil),    // 19: vesper.v1.FileCompressRequest
+	(*FileCompressResponse)(nil),   // 20: vesper.v1.FileCompressResponse
+	(*FileDecompressRequest)(nil),  // 21: vesper.v1.FileDecompressRequest
+	(*FileDecompressResponse)(nil), // 22: vesper.v1.FileDecompressResponse
 }
 var file_vesper_v1_fileops_proto_depIdxs = []int32{
 	0, // 0: vesper.v1.FileListResponse.entries:type_name -> vesper.v1.FileEntry
@@ -1064,7 +1425,7 @@ func file_vesper_v1_fileops_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vesper_v1_fileops_proto_rawDesc), len(file_vesper_v1_fileops_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

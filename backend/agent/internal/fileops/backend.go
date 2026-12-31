@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -26,6 +27,9 @@ type Backend interface {
 	Remove(p string) error
 	Move(from, to string) error
 	Chmod(p string, mode uint32) (uint32, error)
+	Chown(p, user, group string) (string, string, error)
+	Compress(p, format string) (string, int64, error)
+	Decompress(p, dest string) (string, error)
 }
 
 // OSBackend is the production Backend (plain os calls).
@@ -277,3 +281,77 @@ type CodeError struct {
 func (e *CodeError) Error() string           { return e.Msg }
 func (e *CodeError) Unwrap() error           { return nil }
 func (e *CodeError) VesperErrorCode() string { return e.Code }
+
+// ---- chown (M2.4) -------------------------------------------------------------------
+
+// Chown changes owner/group. User/group are names or numeric strings;
+// "" keeps the current value.
+func (b *OSBackend) Chown(p, user, group string) (string, string, error) {
+	uid := -1
+	gid := -1
+	if user != "" {
+		u, err := resolveUID(user)
+		if err != nil {
+			return "", "", err
+		}
+		uid = u
+	}
+	if group != "" {
+		g, err := resolveGID(group)
+		if err != nil {
+			return "", "", err
+		}
+		gid = g
+	}
+	if err := os.Chown(p, uid, gid); err != nil {
+		return "", "", err
+	}
+	return userName(uid), groupName(gid), nil
+}
+
+// ---- compress / decompress (M2.4) ------------------------------------------------------
+
+// Compress archives a file or directory. gz = tar.gz of the tree (or a
+// single file); zip = zip archive. Returns the archive path.
+func (b *OSBackend) Compress(p, format string) (string, int64, error) {
+	st, err := os.Stat(p)
+	if err != nil {
+		return "", 0, err
+	}
+	base := strings.TrimRight(p, "/")
+	if format == "" || format == "gz" {
+		out := base + ".tar.gz"
+		if err := tarGz(base, out, st.IsDir()); err != nil {
+			return "", 0, err
+		}
+		fi, _ := os.Stat(out)
+		return out, fi.Size(), nil
+	}
+	// zip
+	out := base + ".zip"
+	if st.IsDir() {
+		if err := zipDir(base, out); err != nil {
+			return "", 0, err
+		}
+	} else {
+		if err := zipFile(base, out); err != nil {
+			return "", 0, err
+		}
+	}
+	fi, _ := os.Stat(out)
+	return out, fi.Size(), nil
+}
+
+// Decompress extracts a .tar.gz or .zip archive into dest.
+func (b *OSBackend) Decompress(p, dest string) (string, error) {
+	if dest == "" {
+		dest = filepath.Dir(p)
+	}
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return "", err
+	}
+	if strings.HasSuffix(p, ".zip") {
+		return dest, unzip(p, dest)
+	}
+	return dest, untarGz(p, dest)
+}

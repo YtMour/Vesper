@@ -133,3 +133,38 @@ message FileChmodResponse {
   string path = 1;
   uint32 mode = 2;
 }
+// ---- file.chown (M2.4 file completion) ------------------------------------------
+
+message FileChownRequest {
+  string path = 1;
+  string user = 2;  // owner name or uid; "" keeps the current owner
+  string group = 3; // group name or gid; "" keeps the current group
+}
+
+message FileChownResponse {
+  string path = 1;
+  string user = 2;
+  string group = 3;
+}
+
+// ---- file.compress / file.decompress ----------------------------------------------
+
+message FileCompressRequest {
+  string path = 1;    // file or directory
+  string format = 2;  // "gz" (default) or "zip"
+}
+
+message FileCompressResponse {
+  string path = 1;    // the created archive
+  string size = 2;    // bytes, protojson int64
+}
+
+message FileDecompressRequest {
+  string path = 1;    // archive path
+  string dest = 2;    // destination dir; default: archive's dir
+}
+
+message FileDecompressResponse {
+  string path = 1;
+  string dest = 2;
+}
