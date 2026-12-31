@@ -365,6 +365,16 @@ sshd.set：一个指令写进 /etc/ssh/sshd_config.d/50-vesper.conf（面板自�
 
 **VPS E2E（2026-12-31，6 项）**：user.create e2euser2 → grant SELECT,INSERT on vesper → **has_database_privilege 验证**（grant 成功）→ **坏权限 `SUPERUSER;DROP` → validation_failed** → **坏库名 NOPE → validation_failed** → user.drop（带依赖撤销）→ succeeded。
 
+### M2.4 快照补全（2026-12-31，batch 4）
+
+两个 op：snapshot.recover（files.tar.gz 解回活动树——逐文件 SHA-256 对照 MANIFEST，不匹配跳过该文件；快照根不 .extract 进自己；tmp+rename 落盘）+ snapshot.upload（tarball + MANIFEST 拷进远端目录——storage provider 骨架，目录路径先行，S3 等留 ADR-0015）。
+
+前端：快照页每行加恢复 + 上传按钮。
+
+**VPS E2E（2026-12-31，8 项）**：create /opt/e2e-snap（1 文件）→ recover（restored=1）→ upload 到 /var/lib/vesper/rootd/remote → **远端目录 files.tar.gz + MANIFEST 都在** → **`../etc` stamp → validation_failed** → **相对 remote_dir → validation_failed** → **recover 不存在 → not_found** → delete。
+
+**小瑕疵**：upload 响应的 remote_path 字段 protojson 省略了空值——远端目录列表验证了文件真在，功能没问题，回显字段下一轮顺手修。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
