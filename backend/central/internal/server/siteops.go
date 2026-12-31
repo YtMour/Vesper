@@ -58,6 +58,22 @@ func registerSiteOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "site.recycle.purge", map[string]any{"name": body.Name}, 90)
 	})
+	sgAdmin.POST("/proxy", func(c *gin.Context) {
+		var body struct {
+			Domain   string `json:"domain"`
+			Upstream string `json:"upstream"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "site.proxy", map[string]any{"domain": body.Domain, "upstream": body.Upstream}, 120)
+	})
+	sgAdmin.POST("/domains", func(c *gin.Context) {
+		var body struct {
+			Domain string   `json:"domain"`
+			Names  []string `json:"names"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "site.domains", map[string]any{"domain": body.Domain, "names": body.Names}, 120)
+	})
 	sgAdmin.POST("/update", func(c *gin.Context) {
 		var body struct {
 			Domain  string `json:"domain"`

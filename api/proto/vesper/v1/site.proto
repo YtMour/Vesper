@@ -133,3 +133,32 @@ message SiteRecyclePurgeResponse {
   string name = 1;
   int64 removed = 2; // files removed
 }
+
+// ---- site.proxy / site.domains (M2.6 batch 1) ---------------------------------------
+//
+// site.proxy rewrites a vhost into a reverse-proxy block: an 80 listener
+// with proxy_pass to the upstream plus the standard forwarding headers
+// (Host, X-Real-IP, X-Forwarded-For/Proto, Upgrade/Connection for
+// websockets). site.domains rewrites the server_name line of a vhost
+// (add/remove names, first is primary).
+
+message SiteProxyRequest {
+  string domain = 1;
+  string upstream = 2; // http://host:port or https://...
+}
+
+message SiteProxyResponse {
+  string domain = 1;
+  string upstream = 2;
+  string file = 3;
+}
+
+message SiteDomainsRequest {
+  string domain = 1;   // the site (keyed by its file name)
+  repeated string names = 2; // new server_name set; first is primary
+}
+
+message SiteDomainsResponse {
+  string domain = 1;
+  repeated string names = 2;
+}

@@ -192,3 +192,83 @@ func ParseAccessLog(content string) string {
 	}
 	return ""
 }
+
+// RenderProxyVhost is the reverse-proxy vhost template: an 80 listener
+// proxying to the upstream with the standard forwarding headers
+// (websocket upgrade included).
+func RenderProxyVhost(domain, upstream string) string {
+	return fmt.Sprintf(`server {
+    listen 80;
+    listen [::]:80;
+
+    server_name %s;
+
+    location / {
+        proxy_pass %s;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+    }
+}
+`, domain, upstream)
+}
+
+// ValidUpstream: http:// or https:// + host[:port], no spaces, no slash
+// in the host part.
+func ValidUpstream(s string) error {
+	rest := s
+	if strings.HasPrefix(rest, "https://") {
+		rest = rest[len("https://"):]
+	} else if strings.HasPrefix(rest, "http://") {
+		rest = rest[len("http://"):]
+	} else {
+		return fmt.Errorf("upstream 必须以 http:// 或 https:// 开头")
+	}
+	if rest == "" {
+		return fmt.Errorf("upstream 缺主机")
+	}
+	if strings.ContainsAny(rest, " \t/\n") {
+		return fmt.Errorf("upstream %q 含非法字符", s)
+	}
+	host := rest
+	if idx := strings.LastIndex(rest, ":"); idx > 0 {
+		host = rest[:idx]
+		port := rest[idx+1:]
+		if port == "" || len(port) > 5 {
+			return fmt.Errorf("upstream 端口无效")
+		}
+		for _, r := range port {
+			if r < '0' || r > '9' {
+				return fmt.Errorf("upstream 端口非数字")
+			}
+		}
+	}
+	if host == "" {
+		return fmt.Errorf("upstream 缺主机")
+	}
+	return nil
+}
+
+// ParseSiteDomain pulls the server_name line out of a vhost file.
+func ParseSiteDomain(content string) []string {
+	for _, line := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(line)
+		rest, ok := strings.CutPrefix(trimmed, "server_name ")
+		if !ok {
+			continue
+		}
+		rest = strings.TrimSuffix(strings.TrimSpace(rest), ";")
+		var names []string
+		for _, n := range strings.Fields(rest) {
+			if n != "" {
+				names = append(names, n)
+			}
+		}
+		return names
+	}
+	return nil
+}

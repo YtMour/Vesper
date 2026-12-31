@@ -570,6 +570,16 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SiteRecyclePurgeRequest{},
 			ResultProto:  &vespercv1.SiteRecyclePurgeResponse{},
 		},
+		"site.proxy": {
+			Name: "site.proxy", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SiteProxyRequest{},
+			ResultProto:  &vespercv1.SiteProxyResponse{},
+		},
+		"site.domains": {
+			Name: "site.domains", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SiteDomainsRequest{},
+			ResultProto:  &vespercv1.SiteDomainsResponse{},
+		},
 		"nginx.logs": {
 			Name: "nginx.logs", Risk: "read", Privilege: "root",
 			RequestProto: &vespercv1.NginxLogsRequest{},

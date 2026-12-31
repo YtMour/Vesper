@@ -86,6 +86,38 @@ func RegisterSiteOps(reg *RootRegistry, b siteops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "site.proxy",
+		Params: &vespercv1.SiteProxyRequest{},
+		Result: &vespercv1.SiteProxyResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SiteProxyRequest)
+			info, err := b.Proxy(ctx, r.GetDomain(), r.GetUpstream())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SiteProxyResponse{Domain: info.Domain, Upstream: r.GetUpstream(), File: info.File}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "site.domains",
+		Params: &vespercv1.SiteDomainsRequest{},
+		Result: &vespercv1.SiteDomainsResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SiteDomainsRequest)
+			names, err := b.Domains(ctx, r.GetDomain(), r.GetNames())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SiteDomainsResponse{Domain: r.GetDomain(), Names: names}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "site.recycle.list",
 		Params: &vespercv1.SiteRecycleListRequest{},
 		Result: &vespercv1.SiteRecycleListResponse{},

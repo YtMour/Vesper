@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Eye, FileText, Globe, Lock, Pencil, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
+import { CheckCircle2, Eye, FileText, Globe, Lock, Network, Pencil, Plus, RefreshCw, RotateCw, Tags, Trash2 } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useLocalServer, useNginxPost, useNginxStatus, useNginxVhosts, useSiteRead } from "../lib/hooks";
 import { useQuery } from "@tanstack/react-query";
@@ -46,6 +46,10 @@ export function SitePage() {
   const [keyFile, setKeyFile] = useState("");
   const [editing, setEditing] = useState<string>("");
   const [editContent, setEditContent] = useState("");
+  const [proxying, setProxying] = useState<string>("");
+  const [upstream, setUpstream] = useState("");
+  const [domainsDomain, setDomainsDomain] = useState<string>("");
+  const [domainNames, setDomainNames] = useState("");
   const [logsDomain, setLogsDomain] = useState<string>("");
   const [logsOut, setLogsOut] = useState<string | null>(null);
   const [logFile, setLogFile] = useState("access.log");
@@ -186,6 +190,31 @@ export function SitePage() {
     }
   };
 
+  const doProxy = async () => {
+    try {
+      await post.mutateAsync({ url: "/sites/proxy", body: { domain: proxying, upstream } });
+      toast(`${proxying} → ${upstream} 反代已生效`);
+      setProxying("");
+      setUpstream("");
+      void vhosts.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doDomains = async () => {
+    try {
+      const names = domainNames.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+      await post.mutateAsync({ url: "/sites/domains", body: { domain: domainsDomain, names } });
+      toast(`${domainsDomain} 域名已更新`);
+      setDomainsDomain("");
+      setDomainNames("");
+      void vhosts.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
   const doRestart = async () => {
     try {
       await post.mutateAsync({ url: "/nginx/action", body: { action: "restart", force: true } });
@@ -319,6 +348,24 @@ export function SitePage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        title="反代"
+                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
+                        onClick={() => setProxying(v.serverName.split(" ")[0] || "")}
+                      >
+                        <Network className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="域名"
+                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
+                        onClick={() => { setDomainsDomain(v.serverName.split(" ")[0] || ""); setDomainNames(v.serverName); }}
+                      >
+                        <Tags className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         title="SSL"
                         disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
                         onClick={() => setSslDomain(v.serverName.split(" ")[0] || "")}
@@ -444,6 +491,27 @@ export function SitePage() {
             </select>
           </div>
           <pre className="max-h-[60vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{logsOut ?? "读取中…"}</pre>
+        </div>
+      </Dialog>
+
+      <Dialog open={!!proxying} onClose={() => setProxying("")} title={`反向代理（${proxying}）`}>
+        <div className="space-y-3">
+          <Input placeholder="upstream（http://host:port）" value={upstream} onChange={(e) => setUpstream(e.target.value)} autoFocus />
+          <div className="text-xs text-muted-foreground">vhost 重写成 proxy_pass 块，标准转发头 + websocket upgrade。</div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setProxying("")}>取消</Button>
+            <Button size="sm" disabled={!proxying || !upstream || post.isPending} onClick={() => void doProxy()}>应用</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={!!domainsDomain} onClose={() => setDomainsDomain("")} title={`域名（${domainsDomain}）`}>
+        <div className="space-y-3">
+          <Input placeholder="域名列表（空格或逗号分隔，第一个是主域名）" value={domainNames} onChange={(e) => setDomainNames(e.target.value)} autoFocus />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDomainsDomain("")}>取消</Button>
+            <Button size="sm" disabled={!domainsDomain || !domainNames || post.isPending} onClick={() => void doDomains()}>应用</Button>
+          </div>
         </div>
       </Dialog>
 

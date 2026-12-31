@@ -30,6 +30,8 @@ type Backend interface {
 	Logs(ctx context.Context, domain string, lines int32) (string, string, error)
 	RecycleList() ([]RecycleEntry, error)
 	RecyclePurge(name string) (int64, error)
+	Proxy(ctx context.Context, domain, upstream string) (SiteInfo, error)
+	Domains(ctx context.Context, domain string, names []string) ([]string, error)
 }
 
 // RecycleEntry is one recycle-bin entry.
@@ -356,6 +358,77 @@ func (b *SiteBackend) SSLOff(ctx context.Context, domain string) (SiteInfo, erro
 		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
 	}
 	return SiteInfo{Domain: domain, File: avail, Root: root, Listen: "80"}, nil
+}
+
+// ---- proxy / domains (M2.6) ---------------------------------------------------------------
+
+func (b *SiteBackend) Proxy(ctx context.Context, domain, upstream string) (SiteInfo, error) {
+	if err := ValidDomain(domain); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if err := ValidUpstream(upstream); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	avail := b.available(domain)
+	raw, err := os.ReadFile(avail)
+	if err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	content := RenderProxyVhost(domain, upstream)
+	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: err.Error()}
+	}
+	if err := b.validateAndReload(); err != nil {
+		_ = os.WriteFile(avail, raw, 0o644)
+		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
+	}
+	return SiteInfo{Domain: domain, File: avail}, nil
+}
+
+func (b *SiteBackend) Domains(ctx context.Context, domain string, names []string) ([]string, error) {
+	if err := ValidDomain(domain); err != nil {
+		return nil, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if len(names) == 0 {
+		return nil, &CodeError{Code: CodeValidation, Msg: "域名列表为空"}
+	}
+	for _, n := range names {
+		if err := ValidDomain(n); err != nil {
+			return nil, &CodeError{Code: CodeValidation, Msg: err.Error()}
+		}
+	}
+	avail := b.available(domain)
+	raw, err := os.ReadFile(avail)
+	if err != nil {
+		return nil, &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	content := string(raw)
+	// rewrite the server_name line; insert after listen block if absent
+	newLine := "    server_name " + strings.Join(names, " ") + ";"
+	if strings.Contains(content, "server_name ") {
+		out := make([]string, 0)
+		done := false
+		for _, line := range strings.Split(content, "\n") {
+			trimmed := strings.TrimSpace(line)
+			if !done && strings.HasPrefix(trimmed, "server_name ") {
+				out = append(out, newLine)
+				done = true
+				continue
+			}
+			out = append(out, line)
+		}
+		content = strings.Join(out, "\n")
+	} else {
+		content = strings.Replace(content, "{\n", "{\n"+newLine+"\n", 1)
+	}
+	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
+		return nil, &CodeError{Code: CodeSite, Msg: err.Error()}
+	}
+	if err := b.validateAndReload(); err != nil {
+		_ = os.WriteFile(avail, raw, 0o644)
+		return nil, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
+	}
+	return names, nil
 }
 
 // ---- nginx test + reload -----------------------------------------------------------------

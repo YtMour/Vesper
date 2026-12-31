@@ -158,3 +158,45 @@ func TestRecycleNameShape(t *testing.T) {
 		t.Fatal("slash accepted")
 	}
 }
+
+func TestRenderProxyVhost(t *testing.T) {
+	out := RenderProxyVhost("app.example.com", "http://127.0.0.1:8090")
+	for _, want := range []string{
+		"server_name app.example.com;",
+		"proxy_pass http://127.0.0.1:8090;",
+		"proxy_set_header Host $host;",
+		"proxy_set_header Upgrade $http_upgrade;",
+		"proxy_set_header Connection $connection_upgrade;",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+func TestValidUpstream(t *testing.T) {
+	ok := []string{"http://127.0.0.1:8090", "https://example.com", "http://host:443"}
+	for _, u := range ok {
+		if err := ValidUpstream(u); err != nil {
+			t.Errorf("%q rejected: %v", u, err)
+		}
+	}
+	bad := []string{"", "ftp://x", "http://", "http://host/x", "http://host:99999x", "127.0.0.1:80"}
+	for _, u := range bad {
+		if err := ValidUpstream(u); err == nil {
+			t.Errorf("%q accepted", u)
+		}
+	}
+}
+
+func TestParseSiteDomain(t *testing.T) {
+	content := RenderVhost("example.com", "/srv/x", "80")
+	names := ParseSiteDomain(content)
+	if len(names) != 1 || names[0] != "example.com" {
+		t.Fatalf("got %v", names)
+	}
+	multi := "server {\n    listen 80;\n    server_name a.com b.com c.com;\n}\n"
+	if got := ParseSiteDomain(multi); len(got) != 3 {
+		t.Fatalf("multi: %v", got)
+	}
+}
