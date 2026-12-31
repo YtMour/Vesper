@@ -383,6 +383,16 @@ sshd.set：一个指令写进 /etc/ssh/sshd_config.d/50-vesper.conf（面板自�
 
 **VPS E2E（2026-12-31，7 项）**：mkdir + write → upload 850B → download 文本（content + contentB64 都在）→ download b.txt（round-trip startswith True）→ recursive remove（目录消失）→ **坏 base64 → file_error** → **download 不存在 → 报错**。
 
+### M2.5 网络编辑（2026-12-31，batch 2）
+
+两个 op：net.set（期望态配置 → 渲染整个 netplan 文件——和防火墙一样的「渲染整文件」纪律：addresses/nameservers/gateway/dhcp/mtu/match MAC）+ net.diff（渲染结果 vs 当前文件，不 apply）。
+
+前端：系统页网络 tab 加编辑表单——接口选择器预填当前值，diff / 写入 / apply 三按钮。
+
+**drop-in 第十形态**：/etc/netplan 只读 → ReadWritePaths 补上。最终十三项：/var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-available /etc/nginx/sites-enabled /var/www /run /var/log/letsencrypt /etc/letsencrypt /etc/ssh/sshd_config.d /opt /tmp /etc/netplan。
+
+**VPS E2E（2026-12-31，5 项）**：diff（14 行渲染，地址/网关都在）→ set（50-vesper.yaml 写入）→ net.read（两个文件都在）→ **diff current==rendered True**（写进去的和渲染的一致）→ 空接口名 → validation_failed。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
