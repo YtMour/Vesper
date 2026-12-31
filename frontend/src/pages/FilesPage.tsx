@@ -97,6 +97,24 @@ export function FilesPage() {
   const [dragOver, setDragOver] = useState(false);
   const [dirSizes, setDirSizes] = useState<Record<string, string>>({});
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; entry: FileEntry } | null>(null);
+  const [moving, setMoving] = useState<FileEntry | null>(null);
+  const [moveDest, setMoveDest] = useState("");
+  const [remarks, setRemarks] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("vesper-file-remarks") ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  const setRemark = (name: string, value: string) => {
+    setRemarks((prev) => {
+      const next = { ...prev };
+      if (value.trim() === "") delete next[name];
+      else next[name] = value;
+      localStorage.setItem("vesper-file-remarks", JSON.stringify(next));
+      return next;
+    });
+  };
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [newFileName, setNewFileName] = useState("");
   const list = useFileList(sid, path);
@@ -193,6 +211,21 @@ export function FilesPage() {
     setCutNames([]);
     setSelected(new Set());
     void list.refetch();
+  };
+
+  const doMove = async () => {
+    if (!moving) return;
+    try {
+      const from = selectedFull(moving.name);
+      const to = moveDest.trim() || path;
+      await post.mutateAsync({ path: "/move", body: { from, to: to === "/" ? `/${moving.name}` : `${to}/${moving.name}` } });
+      toast(`已移动 ${moving.name} → ${to}`);
+      setMoving(null);
+      setMoveDest("");
+      void list.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
   };
 
   const calcDirSize = async (name: string) => {
@@ -414,6 +447,7 @@ export function FilesPage() {
                 <th className="px-4 py-2">大小</th>
                 <th className="px-4 py-2">权限</th>
                 <th className="px-4 py-2">修改时间</th>
+                <th className="px-4 py-2">备注</th>
                 <th className="px-4 py-2" />
               </tr>
             </thead>
@@ -477,6 +511,14 @@ export function FilesPage() {
                       <Mono>{modeStr(e.mode)}</Mono>
                     </td>
                     <td className="text-muted-foreground px-4 py-2 text-xs">{e.modTime}</td>
+                    <td className="px-4 py-2">
+                      <input
+                        className="w-32 rounded border border-transparent bg-transparent px-1 py-0.5 text-xs hover:border-border focus:border-border focus:outline-none"
+                        value={remarks[e.name] ?? ""}
+                        placeholder="—"
+                        onChange={(ev) => setRemark(e.name, ev.target.value)}
+                      />
+                    </td>
                     <td className="px-4 py-2 text-right">
                       <Menu
                         trigger={
@@ -489,6 +531,7 @@ export function FilesPage() {
                                 { label: "下载", icon: <Download className="size-3.5" />, onClick: () => void downloadFile(e) },
                               ]
                             : []),
+                          { label: "移动 / 改名", icon: <Replace className="size-3.5" />, onClick: () => { setMoving(e); setMoveDest(path); } },
                           { label: "重命名", icon: <Replace className="size-3.5" />, onClick: () => setRenaming(e) },
                           { label: "权限", icon: <Wrench className="size-3.5" />, onClick: () => setChmodding(e) },
                           { label: "属主 / 属组", icon: <UserCog className="size-3.5" />, onClick: () => setChownning(e) },
@@ -534,6 +577,27 @@ export function FilesPage() {
       </Card>
 
       {viewing && <ViewerDialog sid={sid} entry={viewing} path={path} onClose={() => setViewing(null)} busy={busy} />}
+      {moving && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setMoving(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+            <Card>
+              <CardHeader title={`移动「${moving.name}」`} />
+              <div className="space-y-3 p-4">
+                <div>
+                  <label className="text-muted-foreground mb-1 block text-xs">目标目录</label>
+                  <Input value={moveDest} onChange={(e) => setMoveDest(e.target.value)} placeholder="/var/www" />
+                </div>
+                <div className="text-muted-foreground text-xs">同目录 = 改名；跨目录 = 移动（EXDEV 自动 copy+remove）。</div>
+              </div>
+              <div className="flex justify-end gap-2 border-t p-4">
+                <Button variant="outline" size="sm" onClick={() => setMoving(null)}>取消</Button>
+                <Button size="sm" disabled={!moveDest.trim() || busy} onClick={() => void doMove()}>移动</Button>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
       {rowMenu && (
         <div
           className="fixed inset-0 z-50"
