@@ -204,6 +204,14 @@ ReadWritePaths=/var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-availabl
 
 **VPS E2E（2026-12-31，8 项）**：mkdir + 2 文件 → recycle 目录（entry 出来）→ /opt 里消失 → recycle.list（isDir=true）→ purge 单条 → list 空 → 坏名 `../etc/passwd` → file_error → 不存在 → not_found → recycle 单文件 → purge all。
 
+### M2.7 SQL console 历史（2026-12-31，batch 1）
+
+SqlQueryHistory 落 central（AutoMigrate）：每次 db.query 一行——user/server/engine/database/sql/ok/error。runScopedOpRecorded 是 runScopedOp 带结果回调；query 路由在任务落定后记一行。GET /databases/history 读最近 50 条。前端 console 历史列表换成服务端列表。
+
+**psql exit 0 坑**：psql/mysql SQL 出错也 exit 0——错误在输出里。记录器扫 ERROR:/error:/FATAL: 标记翻 ok=false 带错误摘录。**slice bounds panic**：`s[idx:idx+200]` 在 ERROR: 距尾部不足 200 字节时 panic——clamp 到 len。
+
+**VPS E2E（2026-12-31）**：select 1（ok=true）→ select * from no_such_table（**ok=false 带错误摘录**）→ history 10 条两形状都在。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
