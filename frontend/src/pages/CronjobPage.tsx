@@ -48,6 +48,7 @@ export function CronjobPage() {
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Cronjob | null>(null);
   const [logJob, setLogJob] = useState<Cronjob | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const list = useMemo(() => jobs.data?.jobs ?? [], [jobs.data]);
   const busy = post.isPending;
@@ -75,6 +76,22 @@ export function CronjobPage() {
     } catch (e) {
       toast(errMessage(e), "error");
     }
+  };
+
+  const batchDeleteJobs = async () => {
+    const ids = [...selected];
+    let ok = 0;
+    for (const id of ids) {
+      try {
+        await post.mutateAsync({ path: `/cronjobs/${id}`, method: "DELETE" });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已删除 ${ok}/${ids.length}`);
+    setSelected(new Set());
+    void jobs.refetch();
   };
 
   const doRemove = async () => {
@@ -118,6 +135,16 @@ export function CronjobPage() {
         }
       />
 
+      {selected.size > 0 && (
+        <div className="flex items-center gap-2 rounded border border-border bg-muted/30 px-4 py-2 text-sm">
+          <span className="text-muted-foreground">已选 {selected.size} 个任务</span>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void batchDeleteJobs()}>
+            <Trash2 className="size-3.5" /> 批量删除
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>取消</Button>
+        </div>
+      )}
+
       <Card>
         <CardHeader title="任务" />
         {list.length === 0 ? (
@@ -128,6 +155,17 @@ export function CronjobPage() {
           <table className="w-full text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
+                <th className="w-8 px-2 py-2">
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    checked={list.length > 0 && list.every((j) => selected.has(j.id))}
+                    onChange={(e) => {
+                      if (e.target.checked) setSelected(new Set(list.map((j) => j.id)));
+                      else setSelected(new Set());
+                    }}
+                  />
+                </th>
                 <th className="px-4 py-2">名称</th>
                 <th className="px-4 py-2">调度</th>
                 <th className="px-4 py-2">命令</th>
@@ -137,7 +175,22 @@ export function CronjobPage() {
             </thead>
             <tbody>
               {list.map((j) => (
-                <tr key={j.id} className="border-b last:border-0 hover:bg-muted/40">
+                <tr key={j.id} className={`border-b last:border-0 hover:bg-muted/40 ${selected.has(j.id) ? "bg-primary/5" : ""}`}>
+                  <td className="w-8 px-2 py-2">
+                    <input
+                      type="checkbox"
+                      className="accent-primary"
+                      checked={selected.has(j.id)}
+                      onChange={() => {
+                        setSelected((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(j.id)) next.delete(j.id);
+                          else next.add(j.id);
+                          return next;
+                        });
+                      }}
+                    />
+                  </td>
                   <td className="px-4 py-2 font-medium">{j.name}</td>
                   <td className="px-4 py-2">
                     <Mono>{j.spec}</Mono>

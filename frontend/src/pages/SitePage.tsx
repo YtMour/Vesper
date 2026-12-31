@@ -51,6 +51,7 @@ export function SitePage() {
   const [upstream, setUpstream] = useState("");
   const [certbotDomain, setCertbotDomain] = useState<string>("");
   const [certbotEmail, setCertbotEmail] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [domainsDomain, setDomainsDomain] = useState<string>("");
   const [domainNames, setDomainNames] = useState("");
   const [logsDomain, setLogsDomain] = useState<string>("");
@@ -232,6 +233,22 @@ export function SitePage() {
     }
   };
 
+  const selectedVhosts = (vhosts.data ?? []).filter((v) => selected.has(v.serverName || v.file));
+  const batchDeleteSites = async () => {
+    let ok = 0;
+    for (const v of selectedVhosts) {
+      try {
+        await post.mutateAsync({ url: "/sites/remove", body: { domain: v.serverName.split(" ")[0] } });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已删除 ${ok}/${selectedVhosts.length}`);
+    setSelected(new Set());
+    void vhosts.refetch();
+  };
+
   const doRestart = async () => {
     try {
       await post.mutateAsync({ url: "/nginx/action", body: { action: "restart", force: true } });
@@ -323,6 +340,17 @@ export function SitePage() {
           <Table>
             <thead>
               <tr>
+                <Th className="w-8">
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    checked={vhosts.data.length > 0 && vhosts.data.every((v) => selected.has(v.serverName || v.file))}
+                    onChange={(e) => {
+                      if (e.target.checked) setSelected(new Set(vhosts.data.map((v) => v.serverName || v.file)));
+                      else setSelected(new Set());
+                    }}
+                  />
+                </Th>
                 <Th>listen</Th>
                 <Th>server_name</Th>
                 <Th>root</Th>
@@ -333,7 +361,23 @@ export function SitePage() {
             </thead>
             <tbody>
               {vhosts.data.map((v, i) => (
-                <Tr key={v.file + i} className="hover:bg-muted/40">
+                <Tr key={v.file + i} className={`hover:bg-muted/40 ${selected.has(v.serverName || v.file) ? "bg-primary/5" : ""}`}>
+                  <Td>
+                    <input
+                      type="checkbox"
+                      className="accent-primary"
+                      checked={selected.has(v.serverName || v.file)}
+                      onChange={() => {
+                        setSelected((prev) => {
+                          const next = new Set(prev);
+                          const key = v.serverName || v.file;
+                          if (next.has(key)) next.delete(key);
+                          else next.add(key);
+                          return next;
+                        });
+                      }}
+                    />
+                  </Td>
                   <Td><Mono>{v.listen}</Mono></Td>
                   <Td><Mono>{v.serverName || "—"}</Mono></Td>
                   <Td><Mono>{v.root || "—"}</Mono></Td>

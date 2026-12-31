@@ -414,6 +414,7 @@ export function Dialog({
   children,
   footer,
   width = "max-w-md",
+  onSubmit,
 }: {
   open: boolean;
   onClose: () => void;
@@ -421,15 +422,39 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   width?: string;
+  /** Enter inside the dialog fires this (the footer's primary action) */
+  onSubmit?: () => void;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      // Enter submits when the focus is not inside a textarea (multi-line
+      // input keeps its newlines) and an onSubmit was provided.
+      if (e.key === "Enter" && onSubmit && panelRef.current?.contains(document.activeElement)) {
+        const tag = (document.activeElement as HTMLElement | null)?.tagName;
+        if (tag !== "TEXTAREA" && !e.shiftKey) {
+          e.preventDefault();
+          onSubmit();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, onSubmit]);
+
+  // autofocus the first input when the dialog opens
+  useEffect(() => {
+    if (!open || !panelRef.current) return;
+    const first = panelRef.current.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      "input:not([type=hidden]), textarea",
+    );
+    if (first && !first.value) first.focus();
+  }, [open]);
 
   if (!open) return null;
   return (
@@ -439,7 +464,7 @@ export function Dialog({
       aria-modal="true"
     >
       <div className="absolute inset-0 bg-background/70 backdrop-blur-[2px]" onClick={onClose} />
-      <div className={`relative w-full ${width} rounded-[var(--radius-card)] border border-border bg-popover shadow-2xl`}>
+      <div ref={panelRef} className={`relative w-full ${width} rounded-[var(--radius-card)] border border-border bg-popover shadow-2xl`}>
         <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
           <h3 className="text-sm font-semibold">{title}</h3>
           <button
@@ -483,6 +508,7 @@ export function ConfirmDialog({
     <Dialog
       open={open}
       onClose={busy ? () => undefined : onClose}
+      onSubmit={busy ? undefined : onConfirm}
       title={title}
       footer={
         <>

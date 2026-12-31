@@ -44,6 +44,7 @@ export function SnapshotsPage() {
   const [recovering, setRecovering] = useState<SnapshotItem | null>(null);
   const [uploading, setUploading] = useState<SnapshotItem | null>(null);
   const [remoteDir, setRemoteDir] = useState("/var/lib/vesper/rootd/remote");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const s3 = useQuery({
     queryKey: ["snapshot-s3", sid],
     queryFn: async () => {
@@ -96,6 +97,22 @@ export function SnapshotsPage() {
     } catch (e) {
       toast(errMessage(e), "error");
     }
+  };
+
+  const batchDeleteSnaps = async () => {
+    const stamps = [...selected];
+    let ok = 0;
+    for (const stamp of stamps) {
+      try {
+        await post.mutateAsync({ url: "/snapshots/delete", body: { stamp } });
+        ok++;
+      } catch {
+        // keep going
+      }
+    }
+    toast(`已删除 ${ok}/${stamps.length}`);
+    setSelected(new Set());
+    void snaps.refetch();
   };
 
   const doDelete = async () => {
@@ -152,6 +169,17 @@ export function SnapshotsPage() {
           <table className="w-full text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
+                <th className="w-8 px-2 py-2">
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    checked={(snaps.data?.snapshots ?? []).length > 0 && (snaps.data?.snapshots ?? []).every((s) => selected.has(s.stamp))}
+                    onChange={(e) => {
+                      if (e.target.checked) setSelected(new Set((snaps.data?.snapshots ?? []).map((s) => s.stamp)));
+                      else setSelected(new Set());
+                    }}
+                  />
+                </th>
                 <th className="px-4 py-2">Stamp</th>
                 <th className="px-4 py-2">名称</th>
                 <th className="px-4 py-2">文件</th>
@@ -162,7 +190,22 @@ export function SnapshotsPage() {
             </thead>
             <tbody>
               {(snaps.data?.snapshots ?? []).map((s) => (
-                <tr key={s.stamp} className="border-b last:border-0 hover:bg-muted/40">
+                <tr key={s.stamp} className={`border-b last:border-0 hover:bg-muted/40 ${selected.has(s.stamp) ? "bg-primary/5" : ""}`}>
+                  <td className="w-8 px-2 py-2">
+                    <input
+                      type="checkbox"
+                      className="accent-primary"
+                      checked={selected.has(s.stamp)}
+                      onChange={() => {
+                        setSelected((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(s.stamp)) next.delete(s.stamp);
+                          else next.add(s.stamp);
+                          return next;
+                        });
+                      }}
+                    />
+                  </td>
                   <td className="px-4 py-2">
                     <Mono>{s.stamp}</Mono>
                   </td>
