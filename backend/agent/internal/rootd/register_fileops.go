@@ -132,9 +132,16 @@ func RegisterFileOps(reg *RootRegistry, b fileops.Backend) error {
 		Params: &vespercv1.FileRemoveRequest{},
 		Result: &vespercv1.FileRemoveResponse{},
 		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
-			p, err := fileops.ValidatePath(req.(*vespercv1.FileRemoveRequest).GetPath())
+			rr := req.(*vespercv1.FileRemoveRequest)
+			p, err := fileops.ValidatePath(rr.GetPath())
 			if err != nil {
 				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			if rr.GetRecursive() {
+				if _, err := b.RemoveRecursive(p); err != nil {
+					return nil, err
+				}
+				return &vespercv1.FileRemoveResponse{Path: p}, nil
 			}
 			if err := b.Remove(p); err != nil {
 				return nil, err
@@ -227,6 +234,46 @@ func RegisterFileOps(reg *RootRegistry, b fileops.Backend) error {
 				return nil, err
 			}
 			return &vespercv1.FileDecompressResponse{Path: r.GetPath(), Dest: dest}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.upload",
+		Params: &vespercv1.FileUploadRequest{},
+		Result: &vespercv1.FileUploadResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileUploadRequest)
+			p, err := fileops.ValidatePath(r.GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			size, err := b.Upload(p, r.GetContentB64())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileUploadResponse{Path: p, Size: size}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.download",
+		Params: &vespercv1.FileDownloadRequest{},
+		Result: &vespercv1.FileDownloadResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileDownloadRequest)
+			p, err := fileops.ValidatePath(r.GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			text, b64, size, err := b.Download(p)
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileDownloadResponse{Path: p, Content: text, ContentB64: b64, Size: size}, nil
 		},
 	}); err != nil {
 		return err

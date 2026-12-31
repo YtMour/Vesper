@@ -6,6 +6,7 @@ package fileops
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // Backend is the surface register_fileops.go drives.
@@ -30,6 +32,9 @@ type Backend interface {
 	Chown(p, user, group string) (string, string, error)
 	Compress(p, format string) (string, int64, error)
 	Decompress(p, dest string) (string, error)
+	Upload(p, contentB64 string) (int64, error)
+	Download(p string) (string, string, int64, error)
+	RemoveRecursive(p string) (int64, error)
 }
 
 // OSBackend is the production Backend (plain os calls).
@@ -269,6 +274,7 @@ const (
 	CodeExists   = "exists"
 	CodeIsDir    = "is_dir"
 	CodeTooBig   = "too_big"
+	CodeFile     = "file_error"
 	CodeBinary   = "binary_file"
 )
 
@@ -354,4 +360,79 @@ func (b *OSBackend) Decompress(p, dest string) (string, error) {
 		return dest, unzip(p, dest)
 	}
 	return dest, untarGz(p, dest)
+}
+
+// ---- upload / download (M2.5) ------------------------------------------------------
+
+// MaxUploadBytes caps one upload (16MB through the task pipeline).
+const MaxUploadBytes = 16 * 1024 * 1024
+
+// MaxDownloadBytes caps one download (64MB).
+const MaxDownloadBytes = 64 * 1024 * 1024
+
+// Upload decodes base64 content and writes it to p (parent must exist).
+func (b *OSBackend) Upload(p, contentB64 string) (int64, error) {
+	data, err := base64.StdEncoding.DecodeString(contentB64)
+	if err != nil {
+		return 0, &CodeError{Code: CodeFile, Msg: "base64 解码：" + err.Error()}
+	}
+	if len(data) > MaxUploadBytes {
+		return 0, &CodeError{Code: CodeTooBig, Msg: fmt.Sprintf("上传超过 %d 字节", MaxUploadBytes)}
+	}
+	if err := os.WriteFile(p, data, 0o644); err != nil {
+		return 0, err
+	}
+	return int64(len(data)), nil
+}
+
+// Download reads a file: raw text + base64 (for binary) + size.
+func (b *OSBackend) Download(p string) (string, string, int64, error) {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return "", "", 0, err
+	}
+	if fi.Size() > MaxDownloadBytes {
+		return "", "", 0, &CodeError{Code: CodeTooBig, Msg: fmt.Sprintf("下载超过 %d 字节", MaxDownloadBytes)}
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return "", "", 0, err
+	}
+	b64 := base64.StdEncoding.EncodeToString(raw)
+	// text content when the file is valid UTF-8 and has no NUL
+	text := ""
+	if !bytes.ContainsRune(raw, 0) && utf8.Valid(raw) {
+		text = string(raw)
+	}
+	return text, b64, fi.Size(), nil
+}
+
+// ---- recursive remove (M2.5) ----------------------------------------------------------
+
+// RemoveRecursive removes a file or a directory tree; returns the byte
+// count freed.
+func (b *OSBackend) RemoveRecursive(p string) (int64, error) {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return 0, err
+	}
+	if !fi.IsDir() {
+		if err := os.Remove(p); err != nil {
+			return 0, err
+		}
+		return fi.Size(), nil
+	}
+	var freed int64
+	_ = filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if info, err := d.Info(); err == nil {
+				freed += info.Size()
+			}
+		}
+		return nil
+	})
+	if err := os.RemoveAll(p); err != nil {
+		return 0, err
+	}
+	return freed, nil
 }

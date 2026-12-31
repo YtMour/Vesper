@@ -2,11 +2,13 @@ import { useState } from "react";
 import {
   Archive,
   ChevronRight,
+  Download,
   FileText,
   Folder,
   FolderOpen,
   FolderPlus,
   Home,
+  Upload,
   Link2,
   PackageOpen,
   Pencil,
@@ -56,12 +58,28 @@ function modeStr(m: number): string {
   return out.join("");
 }
 
+async function browserDownload(name: string, b64: string) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes]);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function FilesPage() {
   const { local } = useLocalServer();
   const sid = local?.id;
   const [path, setPath] = useState("/");
   const [viewing, setViewing] = useState<FileEntry | null>(null);
   const [mkdirOpen, setMkdirOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadName, setUploadName] = useState("");
+  const [uploadB64, setUploadB64] = useState("");
   const [renaming, setRenaming] = useState<FileEntry | null>(null);
   const [chmodding, setChmodding] = useState<FileEntry | null>(null);
   const [chownning, setChownning] = useState<FileEntry | null>(null);
@@ -81,9 +99,38 @@ export function FilesPage() {
   const doRemove = async () => {
     if (!removing) return;
     try {
-      await post.mutateAsync({ path: "/remove", body: { path: path === "/" ? "" : `${path}/${removing.name}` } });
+      await post.mutateAsync({
+        path: "/remove",
+        body: { path: path === "/" ? `/${removing.name}` : `${path}/${removing.name}`, recursive: removing.isDir },
+      });
       setRemoving(null);
-      toast("已删除");
+      toast(removing.isDir ? "目录已删除" : "已删除");
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const downloadFile = async (e: FileEntry) => {
+    try {
+      const r = await post.mutateAsync({ path: "/download", body: { path: path === "/" ? `/${e.name}` : `${path}/${e.name}` } }) as {
+        content_b64?: string;
+      };
+      await browserDownload(e.name, r.content_b64 ?? "");
+      toast(`已下载 ${e.name}`);
+    } catch (err) {
+      toast(errMessage(err), "error");
+    }
+  };
+
+  const doUpload = async () => {
+    try {
+      const target = path === "/" ? `/${uploadName}` : `${path}/${uploadName}`;
+      await post.mutateAsync({ path: "/upload", body: { path: target, content_b64: uploadB64 } });
+      toast(`已上传 ${uploadName}`);
+      setUploading(false);
+      setUploadName("");
+      setUploadB64("");
+      void list.refetch();
     } catch (e) {
       toast(errMessage(e), "error");
     }
@@ -114,6 +161,10 @@ export function FilesPage() {
             <Button size="sm" onClick={() => setMkdirOpen(true)}>
               <FolderPlus className="size-3.5" />
               新建目录
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setUploading(true)}>
+              <Upload className="size-3.5" />
+              上传
             </Button>
           </div>
         }
@@ -210,6 +261,11 @@ export function FilesPage() {
                             <Archive className="size-3.5" />
                           </Button>
                         )}
+                        {!e.isDir && (
+                          <Button variant="ghost" size="sm" title="下载" aria-label="下载" onClick={() => void downloadFile(e)}>
+                            <Download className="size-3.5" />
+                          </Button>
+                        )}
                         {!e.isDir && (/\.zip$|\.tar\.gz$|\.tgz$/.test(e.name)) && (
                           <Button variant="ghost" size="sm" onClick={() => setDecompressing(e)} title="解压" aria-label="解压">
                             <PackageOpen className="size-3.5" />
@@ -237,6 +293,45 @@ export function FilesPage() {
       {mkdirOpen && <MkdirDialog path={path} busy={busy} onClose={() => setMkdirOpen(false)} onDone={() => setMkdirOpen(false)} />}
       {renaming && <RenameDialog entry={renaming} path={path} busy={busy} onClose={() => setRenaming(null)} onDone={() => setRenaming(null)} />}
       {chmodding && <ChmodDialog entry={chmodding} path={path} busy={busy} onClose={() => setChmodding(null)} onDone={() => setChmodding(null)} />}
+      {uploading && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setUploading(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+            <Card>
+              <CardHeader title="上传文件" />
+              <div className="space-y-3 p-4">
+                <div>
+                  <label className="text-muted-foreground mb-1 block text-xs">文件名</label>
+                  <Input value={uploadName} onChange={(e) => setUploadName(e.target.value)} placeholder="archive.tar.gz" />
+                </div>
+                <div>
+                  <label className="text-muted-foreground mb-1 block text-xs">内容（≤16MB）</label>
+                  <input
+                    type="file"
+                    className="block w-full text-xs"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploadName(f.name);
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        const result = reader.result as string;
+                        setUploadB64(result.split(",")[1] ?? "");
+                      };
+                      reader.readAsDataURL(f);
+                    }}
+                  />
+                </div>
+                {uploadB64 && <div className="text-muted-foreground text-xs">已读 {Math.round(uploadB64.length * 0.75 / 1024)} KB</div>}
+              </div>
+              <div className="flex justify-end gap-2 border-t p-4">
+                <Button variant="outline" size="sm" onClick={() => setUploading(false)}>取消</Button>
+                <Button size="sm" disabled={!uploadName || !uploadB64 || post.isPending} onClick={() => void doUpload()}>上传</Button>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
       {chownning && <ChownDialog entry={chownning} path={path} busy={busy} onClose={() => setChownning(null)} onDone={() => setChownning(null)} />}
       {compressing && <CompressDialog entry={compressing} path={path} busy={busy} onClose={() => setCompressing(null)} onDone={() => setCompressing(null)} />}
       {decompressing && <DecompressDialog entry={decompressing} path={path} busy={busy} onClose={() => setDecompressing(null)} onDone={() => setDecompressing(null)} />}

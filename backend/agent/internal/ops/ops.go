@@ -331,6 +331,8 @@ func registerFileOps(r *opregistry.Registry) {
 	decl("file.chown", "write", "fileops", &vespercv1.FileChownRequest{}, &vespercv1.FileChownResponse{})
 	decl("file.compress", "write", "fileops", &vespercv1.FileCompressRequest{}, &vespercv1.FileCompressResponse{})
 	decl("file.decompress", "write", "fileops", &vespercv1.FileDecompressRequest{}, &vespercv1.FileDecompressResponse{})
+	decl("file.upload", "write", "fileops", &vespercv1.FileUploadRequest{}, &vespercv1.FileUploadResponse{})
+	decl("file.download", "read", "", &vespercv1.FileDownloadRequest{}, &vespercv1.FileDownloadResponse{})
 }
 
 // registerProcOps mirrors the six M2.3 procops into the agent op registry.

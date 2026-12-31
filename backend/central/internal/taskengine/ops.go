@@ -335,6 +335,16 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.FileDecompressRequest{},
 			ResultProto:  &vespercv1.FileDecompressResponse{},
 		},
+		"file.upload": {
+			Name: "file.upload", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileUploadRequest{},
+			ResultProto:  &vespercv1.FileUploadResponse{},
+		},
+		"file.download": {
+			Name: "file.download", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.FileDownloadRequest{},
+			ResultProto:  &vespercv1.FileDownloadResponse{},
+		},
 		// M2.3 — process & unit family (/proc, ss, systemctl).
 		"process.list": {
 			Name: "process.list", Risk: "read", Privilege: "root",

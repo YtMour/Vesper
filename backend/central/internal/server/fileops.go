@@ -21,6 +21,9 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 	fo.GET("/content", func(c *gin.Context) {
 		runScopedOp(s, c, "file.read", map[string]any{"path": c.Query("path")}, 60)
 	})
+	fo.GET("/download", func(c *gin.Context) {
+		runScopedOp(s, c, "file.download", map[string]any{"path": c.Query("path")}, 120)
+	})
 
 	foAdmin := fo.Group("", authsvc.Require(authsvc.PermFileAdmin))
 	foAdmin.POST("", func(c *gin.Context) {
@@ -40,10 +43,11 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 	})
 	foAdmin.POST("/remove", func(c *gin.Context) {
 		var body struct {
-			Path string `json:"path"`
+			Path      string `json:"path"`
+			Recursive bool   `json:"recursive"`
 		}
 		_ = c.ShouldBindJSON(&body)
-		runScopedOp(s, c, "file.remove", map[string]any{"path": body.Path}, 60)
+		runScopedOp(s, c, "file.remove", map[string]any{"path": body.Path, "recursive": body.Recursive}, 60)
 	})
 	foAdmin.POST("/move", func(c *gin.Context) {
 		var body struct {
@@ -60,6 +64,14 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 		}
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "file.chmod", map[string]any{"path": body.Path, "mode": body.Mode}, 60)
+	})
+	foAdmin.POST("/upload", func(c *gin.Context) {
+		var body struct {
+			Path       string `json:"path"`
+			ContentB64 string `json:"content_b64"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.upload", map[string]any{"path": body.Path, "content_b64": body.ContentB64}, 120)
 	})
 	foAdmin.POST("/chown", func(c *gin.Context) {
 		var body struct {

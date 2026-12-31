@@ -104,6 +104,7 @@ message FileMkdirResponse {
 
 message FileRemoveRequest {
   string path = 1;
+  bool recursive = 2; // directories: remove the whole tree
 }
 
 message FileRemoveResponse {
@@ -167,4 +168,32 @@ message FileDecompressRequest {
 message FileDecompressResponse {
   string path = 1;
   string dest = 2;
+}
+
+// ---- file.upload / file.download (M2.5) ------------------------------------------
+//
+// Upload sends content through the task pipeline (base64 in the proto —
+// the 1MB write cap becomes a 16MB upload cap; bigger files want the
+// streaming terminal lane, noted). Download reads a file and returns its
+// content (≤64MB) plus base64 for binary.
+
+message FileUploadRequest {
+  string path = 1;     // destination file path
+  string content_b64 = 2; // base64 content
+}
+
+message FileUploadResponse {
+  string path = 1;
+  int64 size = 2; // bytes written
+}
+
+message FileDownloadRequest {
+  string path = 1;
+}
+
+message FileDownloadResponse {
+  string path = 1;
+  string content = 2;   // raw text content (≤64MB)
+  string content_b64 = 3; // base64 (for binary)
+  int64 size = 4;
 }
