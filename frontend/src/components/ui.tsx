@@ -88,6 +88,14 @@ export function Select({
 
 // ---- Table ---------------------------------------------------------------------------
 
+/** Sticky last (action) column for wide tables inside overflow-x-auto
+ *  (M2.10 ④). Usage: the row gets `group` (Tr already forwards className),
+ *  the last Th gets STICKY_TH and the last Td gets STICKY_TD — the cell keeps
+ *  an opaque background so scrolled content passes underneath, and follows
+ *  the row hover. */
+export const STICKY_TH = "sticky right-0 z-10 bg-card";
+export const STICKY_TD = "sticky right-0 bg-card group-hover:bg-muted/60";
+
 export function Table({ children }: { children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
@@ -200,6 +208,47 @@ export function Spinner({ className = "size-4" }: { className?: string }) {
   );
 }
 
+// Skeleton loading (M2.10 ⑤): tables and cards shimmer their shape instead of
+// spinning a dot — the page keeps its layout while data is in flight.
+const SKEL_WIDTHS = ["w-16", "w-24", "w-32", "w-20", "w-40", "w-12"];
+
+export function Skeleton({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded bg-muted/70 ${className}`} />;
+}
+
+/** Table-body skeleton: drop inside a <tbody> where SkeletonRows belong. */
+export function SkeletonRows({ cols, rows = 5 }: { cols: number; rows?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, r) => (
+        <Tr key={r} aria-hidden>
+          {Array.from({ length: cols }, (_, c) => (
+            <Td key={c}>
+              <Skeleton
+                className={`h-3.5 ${SKEL_WIDTHS[(c * 2 + r) % SKEL_WIDTHS.length]} ${(r + c) % 3 === 0 ? "opacity-80" : "opacity-40"}`}
+              />
+            </Td>
+          ))}
+        </Tr>
+      ))}
+    </>
+  );
+}
+
+/** Card-area skeleton (replaces the bare <Spinner/> in card bodies). */
+export function SkeletonBlock({ rows = 3, className = "" }: { rows?: number; className?: string }) {
+  return (
+    <div className={`space-y-2.5 p-4 ${className}`} role="status" aria-label="读取中">
+      {Array.from({ length: rows }, (_, i) => (
+        <Skeleton
+          key={i}
+          className={`h-3.5 opacity-50 ${i % 3 === 2 ? "w-1/3" : i % 3 === 1 ? "w-2/3" : "w-1/2"}`}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
@@ -209,12 +258,16 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-export function LoadingRow({ colSpan, label = "读取中…" }: { colSpan: number; label?: string }) {
+export function LoadingRow({ colSpan, label, bars = 4 }: { colSpan: number; label?: string; bars?: number }) {
+  const widths = ["w-1/2", "w-2/3", "w-1/3", "w-3/5", "w-2/5"];
   return (
     <tr>
       <td colSpan={colSpan}>
-        <div className="flex items-center justify-center gap-2 px-6 py-12 text-sm text-muted-foreground">
-          <Spinner /> {label}
+        <div className="space-y-2.5 px-4 py-3.5" role="status" aria-label={label ?? "读取中"}>
+          {Array.from({ length: bars }, (_, i) => (
+            <Skeleton key={i} className={`h-3.5 opacity-50 ${widths[i % widths.length]}`} />
+          ))}
+          {label && <p className="pt-0.5 text-xs text-muted-text">{label}</p>}
         </div>
       </td>
     </tr>
@@ -407,6 +460,11 @@ export function Tabs({
 
 // ---- Dialog / ConfirmDialog ---------------------------------------------------------------------
 
+// Dialog stack (M2.10 ⑩): overlapping dialogs (a confirm on top of a form)
+// must not both react to Esc/Enter — only the topmost one does.
+const dialogStack: number[] = [];
+let dialogSeq = 0;
+
 export function Dialog({
   open,
   onClose,
@@ -426,9 +484,19 @@ export function Dialog({
   onSubmit?: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const [dialogId] = useState(() => ++dialogSeq);
+  useEffect(() => {
+    if (!open) return;
+    dialogStack.push(dialogId);
+    return () => {
+      const i = dialogStack.indexOf(dialogId);
+      if (i >= 0) dialogStack.splice(i, 1);
+    };
+  }, [open, dialogId]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (dialogStack[dialogStack.length - 1] !== dialogId) return; // only the top dialog
       if (e.key === "Escape") {
         onClose();
         return;
@@ -445,7 +513,7 @@ export function Dialog({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, onSubmit]);
+  }, [open, onClose, onSubmit, dialogId]);
 
   // autofocus the first input when the dialog opens
   useEffect(() => {
@@ -464,7 +532,7 @@ export function Dialog({
       aria-modal="true"
     >
       <div className="absolute inset-0 bg-background/70 backdrop-blur-[2px]" onClick={onClose} />
-      <div ref={panelRef} className={`relative w-full ${width} rounded-[var(--radius-card)] border border-border bg-popover shadow-2xl`}>
+      <div ref={panelRef} className={`vesper-rise relative w-full ${width} rounded-[var(--radius-card)] border border-border bg-popover shadow-2xl`}>
         <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
           <h3 className="text-sm font-semibold">{title}</h3>
           <button
@@ -601,12 +669,14 @@ export function ToastViewport() {
   const toasts = useUi((s) => s.toasts);
   const dismiss = useUi((s) => s.dismissToast);
   if (toasts.length === 0) return null;
+  // M2.10 ③: one viewport, bottom-right everywhere; mobile keeps it on-screen
+  // (w-80 capped by the viewport) and only the latest 5 stay visible.
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-80 flex-col gap-2">
-      {toasts.map((t) => (
+    <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+      {toasts.slice(-5).map((t) => (
         <div
           key={t.id}
-          className="pointer-events-auto flex items-start gap-2.5 rounded-[var(--radius-button)] border border-border bg-popover px-3.5 py-3 shadow-xl"
+          className="vesper-rise pointer-events-auto flex items-start gap-2.5 rounded-[var(--radius-button)] border border-border bg-popover px-3.5 py-3 shadow-xl"
         >
           <span className="mt-0.5">{TOAST_ICON[t.tone]}</span>
           <div className="min-w-0 flex-1">

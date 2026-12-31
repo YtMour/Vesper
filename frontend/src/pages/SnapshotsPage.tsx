@@ -143,7 +143,7 @@ export function SnapshotsPage() {
     <div className="space-y-4">
       <PageHeader
         title="快照"
-        description={`${snaps.data?.snapshots.length ?? 0} 个 · agent 状态目录 + root 备份根`}
+        description={`${(snaps.data?.snapshots ?? []).length} 个 · agent 状态目录 + root 备份根`}
         actions={
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => void snaps.refetch()}>

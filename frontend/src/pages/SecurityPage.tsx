@@ -301,10 +301,10 @@ export function SecurityPage() {
         {certs.data && !certs.data.installed && (
           <div className="p-4 text-sm text-muted-foreground">certbot 不在 PATH。</div>
         )}
-        {certs.data && certs.data.installed && certs.data.certs.length === 0 && (
+        {certs.data && certs.data.installed && (certs.data.certs ?? []).length === 0 && (
           <div className="p-4 text-sm text-muted-foreground">还没有证书。</div>
         )}
-        {certs.data && certs.data.certs.length > 0 && (
+        {certs.data && (certs.data.certs ?? []).length > 0 && (
           <Table>
             <thead>
               <tr>

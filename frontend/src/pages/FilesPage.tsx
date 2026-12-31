@@ -49,8 +49,10 @@ function fmtSize(size: string): string {
   return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
-function modeStr(m: number): string {
-  const s = m.toString(8).padStart(4, "0");
+function modeStr(m: number | undefined): string {
+  // protojson drops uint32 zeros — an entry with mode 0 arrives without the
+  // field, so undefined is a real shape here (M2.10 tour caught the throw).
+  const s = (m ?? 0).toString(8).padStart(4, "0");
   const digits = s.length >= 4 ? s.slice(-3) : s;
   const out: string[] = [];
   for (const ch of digits) {
