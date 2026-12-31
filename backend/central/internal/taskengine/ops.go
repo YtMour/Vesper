@@ -600,6 +600,11 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SiteDomainsRequest{},
 			ResultProto:  &vespercv1.SiteDomainsResponse{},
 		},
+		"site.certbot": {
+			Name: "site.certbot", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SiteCertbotRequest{},
+			ResultProto:  &vespercv1.SiteCertbotResponse{},
+		},
 		"nginx.logs": {
 			Name: "nginx.logs", Risk: "read", Privilege: "root",
 			RequestProto: &vespercv1.NginxLogsRequest{},

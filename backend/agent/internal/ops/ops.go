@@ -495,6 +495,7 @@ func registerSiteOps(r *opregistry.Registry) {
 	decl("site.recycle.purge", "write", "site", &vespercv1.SiteRecyclePurgeRequest{}, &vespercv1.SiteRecyclePurgeResponse{})
 	decl("site.proxy", "write", "site", &vespercv1.SiteProxyRequest{}, &vespercv1.SiteProxyResponse{})
 	decl("site.domains", "write", "site", &vespercv1.SiteDomainsRequest{}, &vespercv1.SiteDomainsResponse{})
+	decl("site.certbot", "write", "site", &vespercv1.SiteCertbotRequest{}, &vespercv1.SiteCertbotResponse{})
 }
 
 // registerNetworkOps mirrors the two M2.3 network ops into the agent op

@@ -58,6 +58,15 @@ func registerSiteOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "site.recycle.purge", map[string]any{"name": body.Name}, 90)
 	})
+	sgAdmin.POST("/certbot", func(c *gin.Context) {
+		var body struct {
+			Domain  string `json:"domain"`
+			Email   string `json:"email"`
+			Staging string `json:"staging"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "site.certbot", map[string]any{"domain": body.Domain, "email": body.Email, "staging": body.Staging}, 330)
+	})
 	sgAdmin.POST("/proxy", func(c *gin.Context) {
 		var body struct {
 			Domain   string `json:"domain"`

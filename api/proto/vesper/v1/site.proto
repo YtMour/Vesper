@@ -162,3 +162,24 @@ message SiteDomainsResponse {
   string domain = 1;
   repeated string names = 2;
 }
+
+// ---- site.certbot (M2.7 batch 3) ----------------------------------------------------
+//
+// The SSL automation loop closed: site.certbot issues a certificate for
+// a site through certbot --webroot (the vhost template already serves
+// /.well-known/acme-challenge/ from /var/www/certbot), then rewrites
+// the vhost into the SSL form pointing at the issued cert/key paths.
+// One op, one round trip — issue + wire up.
+
+message SiteCertbotRequest {
+  string domain = 1;
+  string email = 2;   // optional
+  string staging = 3; // "true" = --test-cert
+}
+
+message SiteCertbotResponse {
+  string domain = 1;
+  string cert_path = 2;
+  string key_path = 3;
+  string file = 4; // the vhost file rewritten
+}

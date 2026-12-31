@@ -86,6 +86,24 @@ func RegisterSiteOps(reg *RootRegistry, b siteops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "site.certbot",
+		Params: &vespercv1.SiteCertbotRequest{},
+		Result: &vespercv1.SiteCertbotResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SiteCertbotRequest)
+			certPath, keyPath, file, err := b.Certbot(ctx, r.GetDomain(), r.GetEmail(), r.GetStaging())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SiteCertbotResponse{
+				Domain: r.GetDomain(), CertPath: certPath, KeyPath: keyPath, File: file,
+			}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "site.proxy",
 		Params: &vespercv1.SiteProxyRequest{},
 		Result: &vespercv1.SiteProxyResponse{},

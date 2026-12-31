@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Eye, FileText, Globe, Lock, Network, Pencil, Plus, RefreshCw, RotateCw, Tags, Trash2 } from "lucide-react";
+import { CheckCircle2, Eye, FileText, Globe, Lock, Network, Pencil, Plus, RefreshCw, RotateCw, Tags, Trash2, BadgeCheck } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useLocalServer, useNginxPost, useNginxStatus, useNginxVhosts, useSiteRead } from "../lib/hooks";
 import { useQuery } from "@tanstack/react-query";
@@ -48,6 +48,8 @@ export function SitePage() {
   const [editContent, setEditContent] = useState("");
   const [proxying, setProxying] = useState<string>("");
   const [upstream, setUpstream] = useState("");
+  const [certbotDomain, setCertbotDomain] = useState<string>("");
+  const [certbotEmail, setCertbotEmail] = useState("");
   const [domainsDomain, setDomainsDomain] = useState<string>("");
   const [domainNames, setDomainNames] = useState("");
   const [logsDomain, setLogsDomain] = useState<string>("");
@@ -215,6 +217,20 @@ export function SitePage() {
     }
   };
 
+  const doCertbot = async () => {
+    try {
+      const r = (await post.mutateAsync({ url: "/sites/certbot", body: { domain: certbotDomain, email: certbotEmail } })) as {
+        cert_path?: string;
+      };
+      toast(`${certbotDomain} 证书已签发：${r.cert_path}`);
+      setCertbotDomain("");
+      setCertbotEmail("");
+      void vhosts.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
   const doRestart = async () => {
     try {
       await post.mutateAsync({ url: "/nginx/action", body: { action: "restart", force: true } });
@@ -375,6 +391,15 @@ export function SitePage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        title="certbot 签发"
+                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
+                        onClick={() => setCertbotDomain(v.serverName.split(" ")[0] || "")}
+                      >
+                        <BadgeCheck className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
                         onClick={() => setRemoving(v)}
                       >
@@ -511,6 +536,17 @@ export function SitePage() {
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setDomainsDomain("")}>取消</Button>
             <Button size="sm" disabled={!domainsDomain || !domainNames || post.isPending} onClick={() => void doDomains()}>应用</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={!!certbotDomain} onClose={() => setCertbotDomain("")} title={`certbot 签发（${certbotDomain}）`}>
+        <div className="space-y-3">
+          <Input placeholder="邮箱（可选）" value={certbotEmail} onChange={(e) => setCertbotEmail(e.target.value)} autoFocus />
+          <div className="text-xs text-muted-foreground">certbot --webroot 签发 + vhost 重写成 SSL 形态。域名要解析到本机。</div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setCertbotDomain("")}>取消</Button>
+            <Button size="sm" disabled={!certbotDomain || post.isPending} onClick={() => void doCertbot()}>签发</Button>
           </div>
         </div>
       </Dialog>

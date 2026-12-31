@@ -32,6 +32,7 @@ type Backend interface {
 	RecyclePurge(name string) (int64, error)
 	Proxy(ctx context.Context, domain, upstream string) (SiteInfo, error)
 	Domains(ctx context.Context, domain string, names []string) ([]string, error)
+	Certbot(ctx context.Context, domain, email, staging string) (string, string, string, error)
 }
 
 // RecycleEntry is one recycle-bin entry.
@@ -429,6 +430,64 @@ func (b *SiteBackend) Domains(ctx context.Context, domain string, names []string
 		return nil, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
 	}
 	return names, nil
+}
+
+// ---- certbot loop (M2.7) ------------------------------------------------------------------
+
+// Certbot issues a certificate for the site and rewrites the vhost into
+// the SSL form. The vhost template serves the ACME challenge from
+// /var/www/certbot, so --webroot works without the nginx plugin.
+func (b *SiteBackend) Certbot(ctx context.Context, domain, email, staging string) (string, string, string, error) {
+	if err := ValidDomain(domain); err != nil {
+		return "", "", "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	avail := b.available(domain)
+	if _, err := os.Stat(avail); err != nil {
+		return "", "", "", &CodeError{Code: CodeNotFound, Msg: "站点 " + domain + " 不存在"}
+	}
+	args := []string{"certonly", "--webroot", "-d", domain,
+		"--webroot-path", "/var/www/certbot",
+		"--config-dir", "/etc/letsencrypt", "--work-dir", "/var/lib/vesper/certbot/work",
+		"--logs-dir", "/var/log/letsencrypt"}
+	if email != "" {
+		args = append(args, "--non-interactive", "--agree-tos", "-m", email)
+	} else {
+		args = append(args, "--non-interactive", "--agree-tos", "--register-unsafely-without-email")
+	}
+	if staging != "" && staging != "false" && staging != "false" {
+		args = append(args, "--test-cert")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 300*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "certbot", args...)
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if len(text) > 4096 {
+		text = text[len(text)-4096:]
+	}
+	if err != nil {
+		return "", "", "", &CodeError{Code: CodeSite, Msg: "certbot: " + err.Error() + "\n" + text}
+	}
+	certPath := "/etc/letsencrypt/live/" + domain + "/fullchain.pem"
+	keyPath := "/etc/letsencrypt/live/" + domain + "/privkey.pem"
+	// rewrite the vhost into the SSL form
+	raw, err := os.ReadFile(avail)
+	if err != nil {
+		return certPath, keyPath, avail, &CodeError{Code: CodeSite, Msg: "读 vhost：" + err.Error()}
+	}
+	root := parseRoot(string(raw))
+	if root == "" {
+		root = DefaultRoot(domain)
+	}
+	content := RenderVhostSSL(domain, root, certPath, keyPath)
+	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
+		return certPath, keyPath, avail, &CodeError{Code: CodeSite, Msg: err.Error()}
+	}
+	if err := b.validateAndReload(); err != nil {
+		_ = os.WriteFile(avail, raw, 0o644)
+		return certPath, keyPath, avail, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
+	}
+	return certPath, keyPath, avail, nil
 }
 
 // ---- nginx test + reload -----------------------------------------------------------------
