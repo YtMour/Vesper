@@ -248,6 +248,21 @@ S3Provider（VESPER_S3_BUCKET / PREFIX / ENDPOINT / REGION 从环境读）把 st
 
 **全量回归 25 脚本**：traceback 零，guard/validation 断言全在。
 
+### M2.9 体验完善轮（2026-12-31）
+
+文件页四件套：
+
+- **批量操作**：checkbox 列 + 全选 + 批量工具栏（剪切/压缩/回收站/删除，顺序执行带 ok 计数 toast）
+- **右键菜单**：每行右键弹出 mini-panel 形状的菜单（查看/下载/重命名/权限/属主/压缩/解压/剪切/回收站/删除）
+- **拖拽上传**：文件拖到卡片上 → 上传对话框预载
+- **路径栏可编辑**：✎ 把面包屑变成输入框，Enter 跳转
+- **目录大小计算**：行内「计算」按钮（三层深 walk）
+- **剪切/粘贴**：剪切板条 + 粘贴到当前目录
+
+全站行 hover（sites/snapshots/databases/processes/units/cronjobs）、空目录两行 EmptyState、删除确认文案修（recursive 两轮前就 shipped 了，文案还停在 M2.4）。
+
+**全量回归 25 脚本**：traceback 零。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
