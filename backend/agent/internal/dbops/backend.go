@@ -434,8 +434,22 @@ func (b *DbBackend) UserDrop(ctx context.Context, engine, name string) error {
 	}
 	switch eng {
 	case EnginePostgres:
-		if err := b.pgExec(`DROP ROLE "` + name + `"`); err != nil {
-			return &CodeError{Code: CodeDb, Msg: err.Error()}
+		err := b.pgExec(`DROP ROLE "` + name + `"`)
+		if err != nil {
+			// dependency: database-level grants from a previous user.grant.
+			// Revoke CONNECT/TEMPORARY/CREATE on every non-template database
+			// and retry once.
+			dbs, _ := b.pgQuery("select datname from pg_database where not datistemplate")
+			for _, db := range strings.Split(dbs, "\n") {
+				db = strings.TrimSpace(db)
+				if db == "" {
+					continue
+				}
+				_ = b.pgExec(`REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE "` + db + `" FROM "` + name + `"`)
+			}
+			if err2 := b.pgExec(`DROP ROLE "` + name + `"`); err2 != nil {
+				return &CodeError{Code: CodeDb, Msg: err.Error() + " / " + err2.Error()}
+			}
 		}
 	case EngineMySQL:
 		if err := b.mysqlExec("DROP USER IF EXISTS '" + name + "'@'localhost'"); err != nil {
