@@ -355,6 +355,16 @@ sshd.set：一个指令写进 /etc/ssh/sshd_config.d/50-vesper.conf（面板自�
 
 **VPS E2E（2026-12-31，9 项）**：nginx.logs access（460B）→ error（480B）→ **`../../etc/passwd` → 日志文件名无效** → create e2e-recycle.local → remove（进回收站）→ recycle.list（e2e-recycle.local-20261231-064832）→ purge 单条（removed=1）→ list 空 → **`../etc/passwd` purge → validation_failed** → **不存在条目 → not_found**。
 
+### M2.4 数据库补全（2026-12-31，batch 3）
+
+两个面：SQL console 升级（多标签——每标签独立 db+sql、50 条历史点击回填、标签可关可加）+ db.user.grant（库级授权，白名单 ALL/SELECT/INSERT/UPDATE/DELETE/CREATE/DROP/REFERENCES/TRIGGER/TEMPORARY）。
+
+**postgres 授权语义坑**：DATABASE 级权限只有 CONNECT/TEMPORARY/CREATE——SELECT/INSERT 是表级的，`GRANT SELECT ON DATABASE` 直接 `invalid privilege type SELECT for database`。表级动词映射到库级（CONNECT + CREATE 兜底），库级动词原样。
+
+**drop 依赖坑**：grant 之后 DROP ROLE 报 `cannot be dropped because some objects depend on it`——库级授权就是依赖。UserDrop 现在先 REVOKE CONNECT/TEMPORARY/CREATE on 每个非模板库再重试一次。
+
+**VPS E2E（2026-12-31，6 项）**：user.create e2euser2 → grant SELECT,INSERT on vesper → **has_database_privilege 验证**（grant 成功）→ **坏权限 `SUPERUSER;DROP` → validation_failed** → **坏库名 NOPE → validation_failed** → user.drop（带依赖撤销）→ succeeded。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
