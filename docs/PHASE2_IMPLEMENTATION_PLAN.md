@@ -163,6 +163,16 @@ rootd 沙箱契约（十三项 ReadWritePaths + drop-in 纪律）、E2E 证据�
 
 **VPS E2E（2026-12-31，8 项）**：create → proxy → **proxy_pass + upgrade 都在文件里** → domains 三域名 → server_name 重写确认 → 坏 upstream → validation → 坏域名名 → validation → 空列表 → validation → remove。
 
+### M2.6 主机批（2026-12-31，batch 2）
+
+四个 op：host.info（hostname/machine-id/boot-id/virtualization/timezone/clock sync/uptime）/ host.set（hostnamectl + timedatectl set-timezone，形状校验先于 exec）/ apt.sources（deb822 .sources + classic sources.list 列举）/ apt.source.write（tmp+rename，名字 + 内容校验）。
+
+前端：系统页「主机」tab——信息网格 + 主机名/时区输入 + apt 源卡片内联编辑。
+
+**drop-in 第十四形态**：/etc/apt/sources.list.d 只读 → ReadWritePaths 补上。最终十四项。
+
+**VPS E2E（2026-12-31，9 项）**：host.info（srv-493420，Europe/London，kvm，sync=yes）→ set tz（幂等）→ 坏主机名 → validation → 坏时区 → validation → apt.sources（ubuntu.sources）→ write vesper.sources → 列表出现 → 坏名 `../etc/passwd` → validation → 空内容 → validation。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
