@@ -315,6 +315,11 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.FileMoveRequest{},
 			ResultProto:  &vespercv1.FileMoveResponse{},
 		},
+		"file.copy": {
+			Name: "file.copy", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileCopyRequest{},
+			ResultProto:  &vespercv1.FileCopyResponse{},
+		},
 		"file.chmod": {
 			Name: "file.chmod", Risk: "write", Privilege: "root",
 			RequestProto: &vespercv1.FileChmodRequest{},

@@ -271,10 +271,15 @@ export function FilesPage() {
 
   const downloadFile = async (e: FileEntry) => {
     try {
-      const r = await post.mutateAsync({ path: "/download", body: { path: path === "/" ? `/${e.name}` : `${path}/${e.name}` } }) as {
-        contentB64?: string;
-      };
-      await browserDownload(e.name, r.contentB64 ?? "");
+      // GET /files/download?path=… — the download route is query-param GET
+      // (useFilePost's POST shape 404s there; M2.10 fix).
+      const full = path === "/" ? `/${e.name}` : `${path}/${e.name}`;
+      const r = await api.get<{ result?: { result?: { content?: string; contentB64?: string } } }>(
+        `/api/v1/servers/${sid}/files/download?path=${encodeURIComponent(full)}`,
+      );
+      const inner = (r.result?.result ?? r.result) as { content?: string; contentB64?: string } | undefined;
+      const b64 = inner?.contentB64 ?? (inner?.content ? btoa(unescape(encodeURIComponent(inner.content))) : "");
+      await browserDownload(e.name, b64);
       toast(`已下载 ${e.name}`);
     } catch (err) {
       toast(errMessage(err), "error");
@@ -673,7 +678,7 @@ export function FilesPage() {
                       void (async () => {
                         try {
                           const target = path === "/" ? `/${newFileName}` : `${path}/${newFileName}`;
-                          await post.mutateAsync({ path: "/write", body: { path: target, content: "" } });
+                          await post.mutateAsync({ path: "", body: { path: target, content: "" } });
                           toast(`已创建 ${newFileName}`);
                           setNewFileOpen(false);
                           setNewFileName("");
@@ -692,7 +697,7 @@ export function FilesPage() {
                   void (async () => {
                     try {
                       const target = path === "/" ? `/${newFileName}` : `${path}/${newFileName}`;
-                      await post.mutateAsync({ path: "/write", body: { path: target, content: "" } });
+                      await post.mutateAsync({ path: "", body: { path: target, content: "" } });
                       toast(`已创建 ${newFileName}`);
                       setNewFileOpen(false);
                       setNewFileName("");

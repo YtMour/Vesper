@@ -30,6 +30,7 @@ type Backend interface {
 	Mkdir(p string) error
 	Remove(p string) error
 	Move(from, to string) error
+	Copy(from, to string) (int64, error)
 	Chmod(p string, mode uint32) (uint32, error)
 	Chown(p, user, group string) (string, string, error)
 	Compress(p, format string) (string, int64, error)
@@ -266,6 +267,72 @@ func (b *OSBackend) Move(from, to string) error {
 		return &CodeError{Code: CodeFS, Msg: "复制成功但删源失败：" + err.Error()}
 	}
 	return nil
+}
+
+// Copy duplicates a file or a whole directory tree from → to and returns the
+// total bytes copied. The destination must not exist. Files keep their mode
+// bits; directories are walked files-only (the recycle bin's copyTree
+// discipline — 0755 dirs / 0644 files, symlinks not preserved).
+func (b *OSBackend) Copy(from, to string) (int64, error) {
+	sfi, err := os.Stat(from)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, &CodeError{Code: CodeNotFound, Msg: "源不存在"}
+		}
+		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	if _, err := os.Lstat(to); err == nil {
+		return 0, &CodeError{Code: CodeExists, Msg: "目标已存在——复制不覆盖"}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	if !sfi.IsDir() {
+		return copyFile(from, to)
+	}
+	if err := copyTree(from, to); err != nil {
+		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	var total int64
+	_ = filepath.WalkDir(to, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && !info.IsDir() {
+			total += info.Size()
+		}
+		return nil
+	})
+	return total, nil
+}
+
+// copyFile streams one file across, preserving the mode bits and refusing to
+// clobber an existing destination (O_EXCL — the caller already checked, this
+// closes the race).
+func copyFile(from, to string) (int64, error) {
+	src, err := os.Open(from)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, &CodeError{Code: CodeNotFound, Msg: "源不存在"}
+		}
+		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	defer src.Close()
+	sfi, err := src.Stat()
+	if err != nil {
+		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, sfi.Mode().Perm())
+	if err != nil {
+		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	n, err := io.Copy(dst, src)
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return n, &CodeError{Code: CodeFS, Msg: err.Error()}
+	}
+	return n, nil
 }
 
 // Chmod implements Backend.

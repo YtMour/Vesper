@@ -20,6 +20,7 @@ option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
 //   file.mkdir  — create directory (parents allowed)
 //   file.remove — file or EMPTY directory (no recursive rm)
 //   file.move   — rename; cross-device falls back to copy+remove
+//   file.copy   — duplicate a file or directory tree (M2.10; source stays)
 //   file.chmod  — octal mode (0-07777)
 //
 // Upload/download, chown, compress/decompress and batch delete are M2.4+
@@ -121,6 +122,22 @@ message FileMoveRequest {
 message FileMoveResponse {
   string from = 1;
   string to = 2;
+}
+
+// ---- file.copy (M2.10) ----------------------------------------------------------
+
+// file.copy duplicates a file or a whole directory tree; the source stays
+// put. The destination must not exist. Directories are walked files-only —
+// the same discipline as the recycle bin's copyTree (no symlinks/sockets).
+message FileCopyRequest {
+  string from = 1;
+  string to = 2;
+}
+
+message FileCopyResponse {
+  string from = 1;
+  string to = 2;
+  int64 size = 3; // total bytes copied (sum over the tree)
 }
 
 // ---- file.chmod ---------------------------------------------------------------

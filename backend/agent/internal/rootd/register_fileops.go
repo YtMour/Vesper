@@ -176,6 +176,30 @@ func RegisterFileOps(reg *RootRegistry, b fileops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "file.copy",
+		Params: &vespercv1.FileCopyRequest{},
+		Result: &vespercv1.FileCopyResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileCopyRequest)
+			from, err := fileops.ValidatePath(r.GetFrom())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			to, err := fileops.ValidatePath(r.GetTo())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			size, err := b.Copy(from, to)
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileCopyResponse{From: from, To: to, Size: size}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "file.chown",
 		Params: &vespercv1.FileChownRequest{},
 		Result: &vespercv1.FileChownResponse{},

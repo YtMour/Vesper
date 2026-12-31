@@ -39,13 +39,13 @@ proto → scripts/gen-proto.sh → api/gen
 | host | 2 | system:read / system:admin（共享） | /servers/:id/host* | 系统（tab） | hostops |
 | apt | 2 | system:read / system:admin（共享） | /servers/:id/host/apt* | 系统（tab） | hostops |
 
-## 2. op 目录（110 个）
+## 2. op 目录（111 个）
 
 **docker（25）**：container.create/inspect/list/logs/remove/restart/start/stop/stats · image.inspect/list/pull/remove/tag/dangling/prune · info · network.create/inspect/list/remove · volume.create/inspect/list/remove
 
 **compose（9）**：file.validate · file.write · project.down/list/logs/pull/restart/status/up
 
-**file（16）**：list · stat · read · write · mkdir · remove（recursive 标志）· move · chmod · chown · compress · decompress · upload（≤16MB base64）· download（≤64MB，文本+base64）· recycle · recycle.list · recycle.purge
+**file（17）**：list · stat · read · write · mkdir · remove（recursive 标志）· move · copy（M2.10，文件/目录树，目标须不存在）· chmod · chown · compress · decompress · upload（≤16MB base64）· download（≤64MB，文本+base64）· recycle · recycle.list · recycle.purge
 
 **db（10+history）**：list · databases · users · create · drop · dump（pg/mysqldump/redis RDB）· query（SQL console，历史落库 central）· user.create · user.drop · user.grant
 
@@ -144,6 +144,7 @@ ufw 探测不放宽沙箱：文件信号（/etc/ufw/ufw.conf ENABLED + ruleset �
 | e2e-file3 | upload/download/recursive + 坏 base64 | 7 ok |
 | e2e-net2 | net.set/diff + 空名 guard | 4 ok |
 | e2e-cert2 | certbot 沙箱路径 + staging 全链 | 2+1 预期 |
+| e2e-file5 | file.copy 全链 + exists/validation/not_found 三守卫 | 10 ok |
 
 traceback 零。guard/validation 断言（status=failed 的）都是**预期失败**。
 

@@ -948,13 +948,16 @@ export function useFileRead(serverId: string | undefined, path: string | undefin
   });
 }
 
-/** 文件管理写侧 mutation（write/mkdir/remove/move/chmod 共用，带 method）。 */
+/** 文件管理写侧 mutation（write/mkdir/remove/move/copy/chmod 共用，带 method）。
+ *  path 相对 /files：空串 = 写文件（POST /files），"/move" = POST /files/move。
+ *  M2.10 修复：曾经拼成 /servers/:id/move（少 /files 段）——写侧全体 404，
+ *  REST 级 E2E 测不到这层，浏览器级才现形。 */
 export function useFilePost(serverId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (p: { path: string; body?: unknown; method?: "POST" | "DELETE" }): Promise<unknown> => {
       if (!serverId) throw new Error("no server");
-      const url = `/api/v1/servers/${serverId}${p.path}`;
+      const url = `/api/v1/servers/${serverId}/files${p.path}`;
       const r =
         p.method === "DELETE"
           ? await api.del<DockerOpResponse<unknown>>(url)

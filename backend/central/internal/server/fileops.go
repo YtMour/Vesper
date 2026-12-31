@@ -60,6 +60,14 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "file.move", map[string]any{"from": body.From, "to": body.To}, 60)
 	})
+	foAdmin.POST("/copy", func(c *gin.Context) {
+		var body struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.copy", map[string]any{"from": body.From, "to": body.To}, 300)
+	})
 	foAdmin.POST("/chmod", func(c *gin.Context) {
 		var body struct {
 			Path string `json:"path"`

@@ -329,6 +329,7 @@ func registerFileOps(r *opregistry.Registry) {
 	decl("file.mkdir", "write", "fileops", &vespercv1.FileMkdirRequest{}, &vespercv1.FileMkdirResponse{})
 	decl("file.remove", "write", "fileops", &vespercv1.FileRemoveRequest{}, &vespercv1.FileRemoveResponse{})
 	decl("file.move", "write", "fileops", &vespercv1.FileMoveRequest{}, &vespercv1.FileMoveResponse{})
+	decl("file.copy", "write", "fileops", &vespercv1.FileCopyRequest{}, &vespercv1.FileCopyResponse{})
 	decl("file.chmod", "write", "fileops", &vespercv1.FileChmodRequest{}, &vespercv1.FileChmodResponse{})
 	decl("file.chown", "write", "fileops", &vespercv1.FileChownRequest{}, &vespercv1.FileChownResponse{})
 	decl("file.compress", "write", "fileops", &vespercv1.FileCompressRequest{}, &vespercv1.FileCompressResponse{})
