@@ -325,6 +325,18 @@ vhost 模板两个（RenderVhost / RenderVhostSSL）都加了 `location /.well-k
 
 **真实签发路径**：有公网 DNS 的域名 → certbot webroot → /etc/letsencrypt/live/<域名>/ → site.ssl 填 cert/key 路径。单测盖了 certificates 解析（VALID + EXPIRED 两形状）和域名校验。
 
+### M2.3 sshd 指令编辑（2026-12-31，batch 11 收尾）
+
+sshd.set：一个指令写进 /etc/ssh/sshd_config.d/50-vesper.conf（面板自己的 drop-in，发行版文件不动）。key 小写化 + [a-z0-9_] 校验，值 ≤4096 无控制字符，空值 = 从 drop-in 移除该指令。同 key 旧声明先删再追加，tmp+rename 落盘。前端 sshd 表每行加改值按钮。
+
+**drop-in 第八形态 + shell $ 坑**：sshd_config.d 在 ProtectSystem=strict 下只读 → ReadWritePaths 补 /etc/ssh/sshd_config.d。改密码时踩的：**hash 里有 `$`，psql -c "UPDATE ... '$HASH'" 走 bash 双引号 → `$argon2id$v=19$m=65536...` 被 bash 当变量展开成空**，库里写进去的是残废 hash（80 字节，正确 97）。SFTP 写 .sql 文件再 `psql -f` 才躲开。验证工具 .ops/tmp/verify-hash（argon2 同参数复算）确认 MATCH。
+
+**最终 ReadWritePaths**（九项）：/var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-available /etc/nginx/sites-enabled /var/www /run /var/log/letsencrypt /etc/letsencrypt /etc/ssh/sshd_config.d。
+
+**admin 密码**：YMadmin159（DB hash + central.env 的 VESPER_ADMIN_PASSWORD 同步改，重启不翻车）。
+
+**VPS E2E（2026-12-31）**：sshd.set MaxAuthTries 3 → sshd.config 里 maxauthtries=3（drop-in 文件列）→ 注入 key `maxauthtries; rm -rf /` → validation_failed → 空值移除 → 新密码登录 200。**全量回归九脚本**：sysinfo 6、db 7、db2 6、site 5、net 2、cert 1+1 预期失败、sshset 3、sec/nginx 的 guard 断言全在，traceback 零。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
