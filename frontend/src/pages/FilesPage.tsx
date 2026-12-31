@@ -523,9 +523,10 @@ export function FilesPage() {
             </tbody>
           </table>
         ) : (
-          <div className="text-muted-foreground flex h-32 items-center justify-center gap-2 text-sm">
-            <FolderOpen className="size-4" />
-            空目录
+          <div className="text-muted-foreground flex h-32 flex-col items-center justify-center gap-2 text-sm">
+            <FolderOpen className="size-5" />
+            <div>空目录</div>
+            <div className="text-xs">用「新建」或拖一个文件进来</div>
           </div>
         )}
       </Card>
@@ -766,7 +767,7 @@ export function FilesPage() {
       <ConfirmDialog
         open={!!removing}
         title={`删除「${removing?.name ?? ""}」`}
-        description={removing?.isDir ? "只删空目录——非空会被拒绝（递归删除留 M2.4）。" : "文件直接删除，不可恢复。"}
+        description={removing?.isDir ? "目录连树删除（recursive）——不可恢复，要留就走回收站。" : "文件直接删除，不可恢复。"}
         confirmLabel="删除"
         tone="danger"
         busy={busy}
