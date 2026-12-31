@@ -31,6 +31,8 @@ Vesper（维斯珀）是一个自托管的多服务器 Linux 基础设施管理�
 | [docs/LINUX_DEPLOYMENT_GUIDE.md](docs/LINUX_DEPLOYMENT_GUIDE.md) | 单机部署指南：compose/systemd/用户组/权限契约/enrollment/升级卸载/已知坑 |
 | [docs/LINUX_SECURITY_TEST_REPORT.md](docs/LINUX_SECURITY_TEST_REPORT.md) | 安全测试：C1 隔离 + C2 SO_PEERCRED 三层防御 + C3 UDS 权限 + C4 证书（37 real-linux 格） |
 | [docs/LINUX_FAILURE_INJECTION_REPORT.md](docs/LINUX_FAILURE_INJECTION_REPORT.md) | 故障注入：E1–E4 恢复 + F1 物理预分配 + F2/F3 容量并发 |
+| [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md) | **主机工具参考**：110 op 目录、12 族、RBAC 矩阵、rootd 沙箱契约、E2E 证据、坑账 |
+| [docs/PHASE2_IMPLEMENTATION_PLAN.md](docs/PHASE2_IMPLEMENTATION_PLAN.md) | Phase 2 实施计划：里程碑、M2.3–M2.5 主机工具轮状态、依赖与风险 |
 | [.ops/evidence/](.ops/evidence/) | 原始证据：phaseB/C/D/E/F.md + raw captures |
 
 ## 仓库布局（速览）

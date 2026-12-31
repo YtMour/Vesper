@@ -14,6 +14,7 @@ Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQ
 | `backend/central/` `backend/agent/` | 两个独立 Go module，由根 `go.work` 聚合。共享类型只经 `api/gen`，禁止互相 import 内部包。 |
 | `frontend/` | pnpm 管理。状态：TanStack Query（服务器状态）+ Zustand（UI 状态），不许混用。 |
 | `docs/architecture/` | 8 份规划文档。结构性变更要同步更新对应文档。 |
+| `docs/HOST_TOOLS.md` | 主机工具权威参考：op 目录、RBAC、沙箱契约、坑账。新 op 落地后同步。 |
 | `docs/decisions/` | ADR。重大决策（改技术栈、改协议、改权限模型）落一份 `ADR-NNNN-*.md`。 |
 | `CHARTER.md` | 自主开发章程（根目录）。签署记录 §0；**改已签署 ADR 需 owner 批准**（章程 §5）。 |
 
@@ -32,6 +33,8 @@ Vesper = 自托管多服务器 Linux 运维面板。**Central**（Go + PostgreSQ
 ## 4. Agent 工作流
 
 1. 读相关架构文档 → 2. 小步提交 → 3. 更新受影响文档 → 4. 不确定的标 `> 待确认:` 块注，**不许虚构**。
+- 主机面（M2.3+）的 op/RBAC/沙箱/坑查 [docs/HOST_TOOLS.md](docs/HOST_TOOLS.md)；新 op 交付后同步那份文档。
+- 提交：Conventional Commits + `Co-Authored-By: 沐星 <92254553+YtMour@users.noreply.github.com>` trailer；作者用仓库 local config，**不带 `-c user.name`**。
 - 不许在 Phase 0/1 引入未经讨论的新依赖（引入前查 TECH_STACK.md 的替代方案表）。
 - 不许过早设计 Kubernetes / 微服务拆分。
 - 破坏性操作（删目录、覆盖文档）先确认。
