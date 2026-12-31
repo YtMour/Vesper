@@ -31,6 +31,7 @@ import {
   ConfirmDialog,
   ErrorState,
   Input,
+  Menu,
   Mono,
   PageHeader,
   Spinner,
@@ -89,6 +90,8 @@ export function FilesPage() {
   const [compressing, setCompressing] = useState<FileEntry | null>(null);
   const [decompressing, setDecompressing] = useState<FileEntry | null>(null);
   const [removing, setRemoving] = useState<FileEntry | null>(null);
+  const [newFileOpen, setNewFileOpen] = useState(false);
+  const [newFileName, setNewFileName] = useState("");
   const list = useFileList(sid, path);
   const post = useFilePost(sid);
   const toast = useUi((s) => s.toast);
@@ -161,14 +164,32 @@ export function FilesPage() {
               <RefreshCw className="size-3.5" />
               刷新
             </Button>
-            <Button size="sm" onClick={() => setMkdirOpen(true)}>
-              <FolderPlus className="size-3.5" />
-              新建目录
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setUploading(true)}>
-              <Upload className="size-3.5" />
-              上传
-            </Button>
+            <Menu
+              align="left"
+              trigger={
+                <Button size="sm">
+                  <FolderPlus className="size-3.5" />
+                  新建
+                </Button>
+              }
+              items={[
+                { label: "新建目录", icon: <Folder className="size-3.5" />, onClick: () => setMkdirOpen(true) },
+                { label: "新建文件", icon: <FileText className="size-3.5" />, onClick: () => setNewFileOpen(true) },
+              ]}
+            />
+            <Menu
+              align="left"
+              trigger={
+                <Button variant="outline" size="sm">
+                  <Upload className="size-3.5" />
+                  上传 / 下载
+                </Button>
+              }
+              items={[
+                { label: "上传文件", icon: <Upload className="size-3.5" />, onClick: () => setUploading(true) },
+                { label: "回收站", icon: <RecycleIcon className="size-3.5" />, onClick: () => setBinOpen((v) => !v) },
+              ]}
+            />
           </div>
         }
       />
@@ -243,53 +264,46 @@ export function FilesPage() {
                       <Mono>{modeStr(e.mode)}</Mono>
                     </td>
                     <td className="text-muted-foreground px-4 py-2 text-xs">{e.modTime}</td>
-                    <td className="px-4 py-2">
-                      <div className="flex justify-end gap-1">
-                        {!e.isDir && (
-                          <Button variant="ghost" size="sm" onClick={() => setViewing(e)} title="查看/编辑" aria-label="查看">
-                            <Pencil className="size-3.5" />
-                          </Button>
-                        )}
-                        <Button variant="ghost" size="sm" onClick={() => setRenaming(e)} title="重命名" aria-label="重命名">
-                          <Replace className="size-3.5" />
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setChmodding(e)} title="权限" aria-label="权限">
-                          <Wrench className="size-3.5" />
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setChownning(e)} title="属主/属组" aria-label="属主">
-                          <UserCog className="size-3.5" />
-                        </Button>
-                        {!e.isDir && (
-                          <Button variant="ghost" size="sm" onClick={() => setCompressing(e)} title="压缩" aria-label="压缩">
-                            <Archive className="size-3.5" />
-                          </Button>
-                        )}
-                        {!e.isDir && (
-                          <Button variant="ghost" size="sm" title="下载" aria-label="下载" onClick={() => void downloadFile(e)}>
-                            <Download className="size-3.5" />
-                          </Button>
-                        )}
-                        {!e.isDir && (/\.zip$|\.tar\.gz$|\.tgz$/.test(e.name)) && (
-                          <Button variant="ghost" size="sm" onClick={() => setDecompressing(e)} title="解压" aria-label="解压">
-                            <PackageOpen className="size-3.5" />
-                          </Button>
-                        )}
-                        <Button variant="ghost" size="sm" onClick={() => setRemoving(e)} title="删除" aria-label="删除">
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                        <Button variant="ghost" size="sm" title="回收站" aria-label="回收站" onClick={async () => {
-                          try {
-                            const full = path === "/" ? `/${e.name}` : `${path}/${e.name}`;
-                            await post.mutateAsync({ path: "/recycle", body: { path: full } });
-                            toast(`已移入回收站：${e.name}`);
-                            void list.refetch();
-                          } catch (err) {
-                            toast(errMessage(err), "error");
-                          }
-                        }}>
-                          <RecycleIcon className="size-3.5" />
-                        </Button>
-                      </div>
+                    <td className="px-4 py-2 text-right">
+                      <Menu
+                        trigger={
+                          <span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>
+                        }
+                        items={[
+                          ...(!e.isDir
+                            ? [
+                                { label: "查看 / 编辑", icon: <Pencil className="size-3.5" />, onClick: () => setViewing(e) },
+                                { label: "下载", icon: <Download className="size-3.5" />, onClick: () => void downloadFile(e) },
+                              ]
+                            : []),
+                          { label: "重命名", icon: <Replace className="size-3.5" />, onClick: () => setRenaming(e) },
+                          { label: "权限", icon: <Wrench className="size-3.5" />, onClick: () => setChmodding(e) },
+                          { label: "属主 / 属组", icon: <UserCog className="size-3.5" />, onClick: () => setChownning(e) },
+                          ...(!e.isDir
+                            ? [
+                                { label: "压缩", icon: <Archive className="size-3.5" />, onClick: () => setCompressing(e) },
+                                ...(/\.zip$|\.tar\.gz$|\.tgz$/.test(e.name)
+                                  ? [{ label: "解压", icon: <PackageOpen className="size-3.5" />, onClick: () => setDecompressing(e) }]
+                                  : []),
+                              ]
+                            : []),
+                          {
+                            label: "移入回收站",
+                            icon: <RecycleIcon className="size-3.5" />,
+                            onClick: async () => {
+                              try {
+                                const full = path === "/" ? `/${e.name}` : `${path}/${e.name}`;
+                                await post.mutateAsync({ path: "/recycle", body: { path: full } });
+                                toast(`已移入回收站：${e.name}`);
+                                void list.refetch();
+                              } catch (err) {
+                                toast(errMessage(err), "error");
+                              }
+                            },
+                          },
+                          { label: "删除", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setRemoving(e) },
+                        ]}
+                      />
                     </td>
                   </tr>
                 );
@@ -305,6 +319,57 @@ export function FilesPage() {
       </Card>
 
       {viewing && <ViewerDialog sid={sid} entry={viewing} path={path} onClose={() => setViewing(null)} busy={busy} />}
+      {newFileOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setNewFileOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+            <Card>
+              <CardHeader title="新建文件" />
+              <div className="space-y-3 p-4">
+                <Input
+                  placeholder="文件名"
+                  value={newFileName}
+                  onChange={(e) => setNewFileName(e.target.value)}
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newFileName) {
+                      void (async () => {
+                        try {
+                          const target = path === "/" ? `/${newFileName}` : `${path}/${newFileName}`;
+                          await post.mutateAsync({ path: "/write", body: { path: target, content: "" } });
+                          toast(`已创建 ${newFileName}`);
+                          setNewFileOpen(false);
+                          setNewFileName("");
+                          void list.refetch();
+                        } catch (err) {
+                          toast(errMessage(err), "error");
+                        }
+                      })();
+                    }
+                  }}
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t p-4">
+                <Button variant="outline" size="sm" onClick={() => setNewFileOpen(false)}>取消</Button>
+                <Button size="sm" disabled={!newFileName || busy} onClick={() => {
+                  void (async () => {
+                    try {
+                      const target = path === "/" ? `/${newFileName}` : `${path}/${newFileName}`;
+                      await post.mutateAsync({ path: "/write", body: { path: target, content: "" } });
+                      toast(`已创建 ${newFileName}`);
+                      setNewFileOpen(false);
+                      setNewFileName("");
+                      void list.refetch();
+                    } catch (err) {
+                      toast(errMessage(err), "error");
+                    }
+                  })();
+                }}>创建</Button>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
       {mkdirOpen && <MkdirDialog path={path} busy={busy} onClose={() => setMkdirOpen(false)} onDone={() => setMkdirOpen(false)} />}
       {renaming && <RenameDialog entry={renaming} path={path} busy={busy} onClose={() => setRenaming(null)} onDone={() => setRenaming(null)} />}
       {chmodding && <ChmodDialog entry={chmodding} path={path} busy={busy} onClose={() => setChmodding(null)} onDone={() => setChmodding(null)} />}

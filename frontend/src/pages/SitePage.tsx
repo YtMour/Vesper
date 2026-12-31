@@ -15,6 +15,7 @@ import {
   Dialog,
   ErrorState,
   Input,
+  Menu,
   Mono,
   PageHeader,
   Spinner,
@@ -339,73 +340,25 @@ export function SitePage() {
                   <Td>{v.ssl ? <Badge tone="success">ssl</Badge> : "—"}</Td>
                   <Td className="text-xs text-muted-foreground"><Mono>{v.file}</Mono></Td>
                   <Td className="text-right">
-                    <span className="flex justify-end gap-1">
-                      <Button variant="ghost" size="sm" title="配置" onClick={() => setViewing(v.serverName.split(" ")[0] || v.listen)}>
-                        <Eye className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title="编辑"
-                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
-                        onClick={() => void openEditor(v.serverName.split(" ")[0] || "")}
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title="日志"
-                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
-                        onClick={() => void openLogs(v.serverName.split(" ")[0] || "")}
-                      >
-                        <FileText className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title="反代"
-                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
-                        onClick={() => setProxying(v.serverName.split(" ")[0] || "")}
-                      >
-                        <Network className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title="域名"
-                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
-                        onClick={() => { setDomainsDomain(v.serverName.split(" ")[0] || ""); setDomainNames(v.serverName); }}
-                      >
-                        <Tags className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title="SSL"
-                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
-                        onClick={() => setSslDomain(v.serverName.split(" ")[0] || "")}
-                      >
-                        <Lock className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title="certbot 签发"
-                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
-                        onClick={() => setCertbotDomain(v.serverName.split(" ")[0] || "")}
-                      >
-                        <BadgeCheck className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={!v.file.includes("sites-available") || v.file.endsWith("/default")}
-                        onClick={() => setRemoving(v)}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </span>
+                    <Menu
+                      trigger={
+                        <span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>
+                      }
+                      items={[
+                        { label: "查看配置", icon: <Eye className="size-3.5" />, onClick: () => setViewing(v.serverName.split(" ")[0] || v.listen) },
+                        ...(!v.file.includes("sites-available") || v.file.endsWith("/default")
+                          ? []
+                          : [
+                              { label: "编辑配置", icon: <Pencil className="size-3.5" />, onClick: () => void openEditor(v.serverName.split(" ")[0] || "") },
+                              { label: "访问日志", icon: <FileText className="size-3.5" />, onClick: () => void openLogs(v.serverName.split(" ")[0] || "") },
+                              { label: "反向代理", icon: <Network className="size-3.5" />, onClick: () => setProxying(v.serverName.split(" ")[0] || "") },
+                              { label: "域名管理", icon: <Tags className="size-3.5" />, onClick: () => { setDomainsDomain(v.serverName.split(" ")[0] || ""); setDomainNames(v.serverName); } },
+                              { label: "SSL 证书", icon: <Lock className="size-3.5" />, onClick: () => setSslDomain(v.serverName.split(" ")[0] || "") },
+                              { label: "certbot 签发", icon: <BadgeCheck className="size-3.5" />, onClick: () => setCertbotDomain(v.serverName.split(" ")[0] || "") },
+                            ]),
+                        { label: "删除站点", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setRemoving(v) },
+                      ]}
+                    />
                   </Td>
                 </Tr>
               ))}

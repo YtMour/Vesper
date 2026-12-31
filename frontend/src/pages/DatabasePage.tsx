@@ -16,6 +16,7 @@ import {
   ErrorState,
   Input,
   Mono,
+  Menu,
   PageHeader,
   Select,
   Spinner,
@@ -299,19 +300,20 @@ export function DatabasePage() {
                         <Td><Mono>{u.name}</Mono></Td>
                         {selected === "mysql" && <Td><Mono>{u.host}</Mono></Td>}
                         <Td className="text-right">
-                          <span className="flex justify-end gap-1">
-                            <Button variant="ghost" size="sm" title="授权" onClick={() => { setGrantingUser(u); setGrantDb(consoleTabs.find((t) => t.id === activeTab)?.db ?? ""); }}>
-                              <KeyRound className="size-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={["postgres", "root", "mysql.sys", "debian-sys-maint", "mysql.session"].includes(u.name) || u.name.startsWith("pg_")}
-                              onClick={() => setDroppingUser(u)}
-                            >
-                              <Trash2 className="size-3.5" />
-                            </Button>
-                          </span>
+                          <Menu
+                            trigger={
+                              <span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>
+                            }
+                            items={[
+                              { label: "授权", icon: <KeyRound className="size-3.5" />, onClick: () => { setGrantingUser(u); setGrantDb(consoleTabs.find((t) => t.id === activeTab)?.db ?? ""); } },
+                              {
+                                label: "删除用户",
+                                icon: <Trash2 className="size-3.5" />,
+                                danger: true,
+                                onClick: () => setDroppingUser(u),
+                              },
+                            ]}
+                          />
                         </Td>
                       </Tr>
                     ))}

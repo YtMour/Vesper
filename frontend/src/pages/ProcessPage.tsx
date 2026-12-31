@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   Card,
+  Menu,
   CardHeader,
   ConfirmDialog,
   ErrorState,
@@ -132,9 +133,12 @@ export function ProcessPage() {
                           {p.cmd}
                         </td>
                         <td className="px-4 py-1.5 text-right">
-                          <Button variant="ghost" size="sm" onClick={() => { setKilling(p); setForceKill(false); }} title="杀进程">
-                            <Skull className="size-3.5 text-red-400" />
-                          </Button>
+                          <Menu
+                            trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
+                            items={[
+                              { label: "杀进程", icon: <Skull className="size-3.5 text-red-400" />, danger: true, onClick: () => { setKilling(p); setForceKill(false); } },
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))}
@@ -224,15 +228,14 @@ export function ProcessPage() {
                           </Badge>
                         </td>
                         <td className="text-muted-foreground max-w-[400px] truncate px-4 py-1.5 text-xs">{u.description}</td>
-                        <td className="px-4 py-1.5">
-                          <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => void doUnit(u, "restart", false)} title="重启">
-                              <RotateCw className="size-3.5" />
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => { setUnitActioning(u); setForceUnit(false); }} title="操作">
-                              <Power className="size-3.5" />
-                            </Button>
-                          </div>
+                        <td className="px-4 py-1.5 text-right">
+                          <Menu
+                            trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
+                            items={[
+                              { label: "重启", icon: <RotateCw className="size-3.5" />, onClick: () => void doUnit(u, "restart", false) },
+                              { label: "更多操作", icon: <Power className="size-3.5" />, onClick: () => { setUnitActioning(u); setForceUnit(false); } },
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))}

@@ -21,6 +21,7 @@ import {
   Badge,
   Button,
   Card,
+  Menu,
   CardHeader,
   ConfirmDialog,
   ErrorState,
@@ -156,21 +157,16 @@ export function CronjobPage() {
                       </Badge>
                     </button>
                   </td>
-                  <td className="px-4 py-2">
-                    <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="sm" disabled={busy} onClick={() => void runNow(j)} title="立即运行" aria-label="立即运行">
-                        <Play className="size-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setLogJob(j)} title="日志" aria-label="日志">
-                        <FileText className="size-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setEditing(j)} title="编辑" aria-label="编辑">
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRemoving(j)} title="删除" aria-label="删除">
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
+                  <td className="px-4 py-2 text-right">
+                    <Menu
+                      trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
+                      items={[
+                        { label: "立即运行", icon: <Play className="size-3.5" />, onClick: () => void runNow(j) },
+                        { label: "日志", icon: <FileText className="size-3.5" />, onClick: () => setLogJob(j) },
+                        { label: "编辑", icon: <Pencil className="size-3.5" />, onClick: () => setEditing(j) },
+                        { label: "删除", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setRemoving(j) },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}

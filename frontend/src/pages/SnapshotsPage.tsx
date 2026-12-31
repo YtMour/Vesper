@@ -14,6 +14,7 @@ import {
   ConfirmDialog,
   Dialog,
   ErrorState,
+  Menu,
   Input,
   Mono,
   PageHeader,
@@ -183,21 +184,16 @@ export function SnapshotsPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-2">
-                    <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => void viewManifest(s)} title="MANIFEST">
-                        <FileText className="size-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setRecovering(s)} title="恢复">
-                        <RotateCcw className="size-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setUploading(s)} title="上传">
-                        <Upload className="size-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setDeleting(s)} title="删除">
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
+                  <td className="px-4 py-2 text-right">
+                    <Menu
+                      trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
+                      items={[
+                        { label: "MANIFEST", icon: <FileText className="size-3.5" />, onClick: () => void viewManifest(s) },
+                        { label: "恢复", icon: <RotateCcw className="size-3.5" />, onClick: () => setRecovering(s) },
+                        { label: "上传", icon: <Upload className="size-3.5" />, onClick: () => setUploading(s) },
+                        { label: "删除", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setDeleting(s) },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
