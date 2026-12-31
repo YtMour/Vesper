@@ -76,6 +76,21 @@ func RegisterNginxOps(reg *RootRegistry, b nginxops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "nginx.logrotate",
+		Params: &vespercv1.NginxLogrotateRequest{},
+		Result: &vespercv1.NginxLogrotateResponse{},
+		Handler: func(ctx context.Context, _ proto.Message, _ string) (proto.Message, error) {
+			path, content, sites, err := b.Logrotate()
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.NginxLogrotateResponse{Path: path, Content: content, Sites: sites}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "nginx.action",
 		Params: &vespercv1.NginxActionRequest{},
 		Result: &vespercv1.NginxActionResponse{},

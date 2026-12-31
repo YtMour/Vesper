@@ -468,6 +468,7 @@ func registerNginxOps(r *opregistry.Registry) {
 	decl("nginx.vhosts", "read", "", &vespercv1.NginxVhostsRequest{}, &vespercv1.NginxVhostsResponse{})
 	decl("nginx.action", "write", "nginx", &vespercv1.NginxActionRequest{}, &vespercv1.NginxActionResponse{})
 	decl("nginx.logs", "read", "", &vespercv1.NginxLogsRequest{}, &vespercv1.NginxLogsResponse{})
+	decl("nginx.logrotate", "write", "nginx", &vespercv1.NginxLogrotateRequest{}, &vespercv1.NginxLogrotateResponse{})
 }
 
 // registerSiteOps mirrors the three M2.3 site ops into the agent op

@@ -29,6 +29,9 @@ func registerNginxOpsRoutes(s *Server, api *gin.RouterGroup) {
 	})
 
 	ngAdmin := ng.Group("", authsvc.Require(authsvc.PermSiteAdmin))
+	ngAdmin.POST("/logrotate", func(c *gin.Context) {
+		runScopedOp(s, c, "nginx.logrotate", map[string]any{}, 90)
+	})
 	ngAdmin.POST("/action", func(c *gin.Context) {
 		var body struct {
 			Action string `json:"action"`

@@ -68,3 +68,19 @@ message NginxLogsResponse {
   string path = 1;
   string content = 2; // tail, ≤256KB
 }
+
+// ---- nginx.logrotate (M2.7 batch 2) --------------------------------------------------
+//
+// nginx.logrotate writes /etc/logrotate.d/vesper-sites: one block per
+// enabled vhost's access/error logs (daily, rotate 14, compress,
+// delaycompress, create 0640 www-data adm, sharedscripts + postrotate
+// nginx signal). The panel generates it from the vhost table so a new
+// site's logs get rotated without hand-editing logrotate.
+
+message NginxLogrotateRequest {}
+
+message NginxLogrotateResponse {
+  string path = 1;
+  string content = 2;
+  int64 sites = 3; // vhosts covered
+}
