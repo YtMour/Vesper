@@ -232,6 +232,22 @@ S3Provider（VESPER_S3_BUCKET / PREFIX / ENDPOINT / REGION 从环境读）把 st
 
 **VPS E2E（2026-12-31）**：s3.check → `{}`（未配置——VESPER_S3_BUCKET 没设，configured=false 被 protojson 省略——第七次零值省略）。配置路径就绪，真上传要一个 bucket。
 
+### M2.8 体验轮（2026-12-31）
+
+对照两个参考项目的界面体验，行内操作收进溢出菜单。1Panel 的文件表格 20+ 个行操作收进一个 fu-table-operations 溢出菜单，mini-panel 用右键菜单——Vesper 之前每行排 8-9 个 ghost 图标按钮。现在所有列表页的行操作收进一个 ⋯ 菜单：
+
+- **文件**：查看/下载/重命名/权限/属主/压缩/解压/移入回收站/删除
+- **站点**：查看配置/编辑/日志/反代/域名/SSL/certbot/删除
+- **数据库**：授权/删除
+- **快照**：MANIFEST/恢复/上传/删除
+- **进程**：杀进程
+- **单元**：重启/更多操作
+- **计划任务**：立即运行/日志/编辑/删除
+
+文件页工具栏对齐 1Panel 的形状：**新建**下拉（目录/文件）+ **上传/下载**下拉（上传/回收站）。新建文件对话框补上。
+
+**全量回归 25 脚本**：traceback 零，guard/validation 断言全在。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
