@@ -155,6 +155,14 @@ rootd 沙箱契约（十三项 ReadWritePaths + drop-in 纪律）、E2E 证据�
 里程碑级的三个数字：**97 → 110 op**（M2.5 净增）、**drop-in 十一次扩展**、
 **protojson 零值/camelCase 各栽四五次**——都在坑账里。
 
+### M2.6 站点反代 + 多域名（2026-12-31，batch 1）
+
+两个 op：site.proxy（vhost 重写成 proxy_pass 块——标准转发头 Host/X-Real-IP/X-Forwarded-For/Proto + websocket upgrade，upstream 校验 http(s) + host[:port]）+ site.domains（server_name 行重写，无则插在 listen 块后，第一个是主域名）。都走 validateAndReload + 失败恢复。
+
+**websocket map 坑**：`proxy_set_header Connection $connection_upgrade` 引用一个需要 http 级 map 块定义的变量——裸 vhost 被 nginx -t 拒（`unknown "connection_upgrade" variable`）。RenderProxyVhost 现在在 server 块上面发 map（default upgrade / '' close）。
+
+**VPS E2E（2026-12-31，8 项）**：create → proxy → **proxy_pass + upgrade 都在文件里** → domains 三域名 → server_name 重写确认 → 坏 upstream → validation → 坏域名名 → validation → 空列表 → validation → remove。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
