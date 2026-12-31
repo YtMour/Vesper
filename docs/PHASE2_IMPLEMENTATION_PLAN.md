@@ -196,6 +196,14 @@ ReadWritePaths=/var/lib/vesper /run/vesper /etc/cron.d /etc/nginx/sites-availabl
 
 **VPS E2E（2026-12-31）**：status before（absent）→ install → **installed=true，running=true，Fail2Ban v1.0.2，sshd jail failed=4 banned=0**（jail 真在数 SSH 失败）。
 
+### M2.6 文件回收站（2026-12-31，batch 5）
+
+三个 op：file.recycle（文件/目录移进 /var/lib/vesper/rootd/recycle/——站点回收站的故事套到文件管理器，目录整体 rename）/ file.recycle.list / file.recycle.purge（单条或全清）。
+
+**EXDEV 坑**：/opt 和 /var/lib/vesper 是不同挂载点——os.Rename 报 `invalid cross-device link`。回退 copy+remove（file.move 同款纪律），目录走 copyTree。
+
+**VPS E2E（2026-12-31，8 项）**：mkdir + 2 文件 → recycle 目录（entry 出来）→ /opt 里消失 → recycle.list（isDir=true）→ purge 单条 → list 空 → 坏名 `../etc/passwd` → file_error → 不存在 → not_found → recycle 单文件 → purge all。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
