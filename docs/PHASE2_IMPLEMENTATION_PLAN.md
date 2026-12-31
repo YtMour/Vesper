@@ -226,6 +226,12 @@ site.certbot：certbot --webroot 签发 + vhost 重写成 SSL 形态——一个
 
 **真实签发路径**：有公网 DNS 的域名 → certbot 签发 → /etc/letsencrypt/live/<域名>/ → vhost 自动重写成 SSL。闭环。
 
+### M2.7 S3 storage provider（2026-12-31，batch 4）
+
+S3Provider（VESPER_S3_BUCKET / PREFIX / ENDPOINT / REGION 从环境读）把 stamp 的 tarball + manifest 通过 aws-cli 或 s3cmd 传到 s3://bucket/prefix/stamp/。snapshot.s3.check 报配置：configured / bucket / prefix / endpoint / region / 工具在不在 PATH。前端快照页加 S3 远端卡。
+
+**VPS E2E（2026-12-31）**：s3.check → `{}`（未配置——VESPER_S3_BUCKET 没设，configured=false 被 protojson 省略——第七次零值省略）。配置路径就绪，真上传要一个 bucket。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
