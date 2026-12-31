@@ -212,6 +212,12 @@ SqlQueryHistory 落 central（AutoMigrate）：每次 db.query 一行——user/
 
 **VPS E2E（2026-12-31）**：select 1（ok=true）→ select * from no_such_table（**ok=false 带错误摘录**）→ history 10 条两形状都在。
 
+### M2.7 日志切割（2026-12-31，batch 2）
+
+nginx.logrotate：写 /etc/logrotate.d/vesper-sites——daily、rotate 14、compress + delaycompress、create 0640 www-data adm、sharedscripts + httpd-prerotate run-parts + postrotate USR1。从 vhost 表生成，新站点的日志自动进切割。
+
+**VPS E2E（2026-12-31）**：logrotate → path + sites=1 → content 有 daily/rotate 14/postrotate → 主机 `logrotate -d` 读配置无错 → 文件头核对。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
