@@ -57,6 +57,7 @@ export function DatabasePage() {
   const [dumping, setDumping] = useState<DbDatabaseInfo | null>(null);
   const [consoleSql, setConsoleSql] = useState("select version();");
   const [consoleOut, setConsoleOut] = useState<string | null>(null);
+  const [consoleRunning, setConsoleRunning] = useState(false);
   const history = useDbHistory(sid);
   const [consoleTabs, setConsoleTabs] = useState<{ id: number; db: string; sql: string }[]>([{ id: 1, db: "", sql: "select version();" }]);
   const [activeTab, setActiveTab] = useState(1);
@@ -115,7 +116,8 @@ export function DatabasePage() {
 
   const doRunQuery = async () => {
     const tab = consoleTabs.find((t) => t.id === activeTab);
-    if (!tab) return;
+    if (!tab || consoleRunning) return;
+    setConsoleRunning(true);
     try {
       const r = await api.get<{ status: string; result?: { result?: { output?: string } } }>(
         `/api/v1/servers/${sid}/databases/query?engine=${selected}&database=${encodeURIComponent(tab.db)}&sql=${encodeURIComponent(tab.sql)}`,
@@ -125,6 +127,8 @@ export function DatabasePage() {
       void history.refetch();
     } catch (e) {
       setConsoleOut("错误：" + errMessage(e));
+    } finally {
+      setConsoleRunning(false);
     }
   };
 
@@ -375,8 +379,8 @@ export function DatabasePage() {
                   <option key={d.name} value={d.name}>{d.name}</option>
                 ))}
               </Select>
-              <Button size="sm" disabled={post.isPending} onClick={() => void doRunQuery()}>
-                <SquareTerminal className="size-3.5" /> 执行
+              <Button size="sm" disabled={consoleRunning} onClick={() => void doRunQuery()}>
+                <SquareTerminal className="size-3.5" /> {consoleRunning ? "执行中…" : "执行"}
               </Button>
             </div>
             <textarea
@@ -386,7 +390,13 @@ export function DatabasePage() {
                 const sql = e.target.value;
                 setConsoleTabs((tabs) => tabs.map((t) => (t.id === activeTab ? { ...t, sql } : t)));
               }}
-              placeholder="SQL…"
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void doRunQuery();
+                }
+              }}
+              placeholder="SQL…（Ctrl+Enter 执行）"
             />
             {consoleOut !== null && (
               <pre className="max-h-64 overflow-auto bg-muted/40 p-2 text-xs leading-5">{consoleOut}</pre>

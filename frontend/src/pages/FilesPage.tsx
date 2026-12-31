@@ -403,6 +403,7 @@ export function FilesPage() {
         </div>
         <CardHeader title={path} />
         {list.data && list.data.entries.length > 0 ? (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
@@ -522,6 +523,7 @@ export function FilesPage() {
               })}
             </tbody>
           </table>
+          </div>
         ) : (
           <div className="text-muted-foreground flex h-32 flex-col items-center justify-center gap-2 text-sm">
             <FolderOpen className="size-5" />

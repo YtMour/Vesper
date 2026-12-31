@@ -166,6 +166,7 @@ export function SnapshotsPage() {
         ) : snaps.error ? (
           <ErrorState error={snaps.error} onRetry={() => void snaps.refetch()} />
         ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
@@ -249,6 +250,7 @@ export function SnapshotsPage() {
               )}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
 

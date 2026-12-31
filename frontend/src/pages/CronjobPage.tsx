@@ -152,6 +152,7 @@ export function CronjobPage() {
             暂无任务。新建后写入 /etc/cron.d/vesper，系统 cron 按分钟粒度执行；命令输出重定向进日志文件。
           </div>
         ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
@@ -225,6 +226,7 @@ export function CronjobPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
 

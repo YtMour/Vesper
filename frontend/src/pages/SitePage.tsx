@@ -41,6 +41,9 @@ export function SitePage() {
   const [domain, setDomain] = useState("");
   const [root, setRoot] = useState("");
   const [port, setPort] = useState("80");
+  const [wizardStep, setWizardStep] = useState(0);
+  const [wizardKind, setWizardKind] = useState<"static" | "proxy">("static");
+  const [wizardUpstream, setWizardUpstream] = useState("");
   const [removing, setRemoving] = useState<NginxVhost | null>(null);
   const [sslDomain, setSslDomain] = useState<string>("");
   const [certFile, setCertFile] = useState("");
@@ -85,8 +88,16 @@ export function SitePage() {
       const r = (await post.mutateAsync({ url: "/sites/create", body: { domain, root: root || undefined, port: port || undefined } })) as {
         file?: string;
       };
-      toast(`站点 ${domain} 已创建：${r.file}`);
+      if (wizardKind === "proxy" && wizardUpstream) {
+        await post.mutateAsync({ url: "/sites/proxy", body: { domain, upstream: wizardUpstream } });
+        toast(`站点 ${domain} 已创建并反代到 ${wizardUpstream}`);
+      } else {
+        toast(`站点 ${domain} 已创建：${r.file}`);
+      }
       setCreating(false);
+      setWizardStep(0);
+      setWizardKind("static");
+      setWizardUpstream("");
       setDomain("");
       setRoot("");
       setPort("80");
@@ -461,14 +472,75 @@ export function SitePage() {
         )}
       </Card>
 
-      <Dialog open={creating} onClose={() => setCreating(false)} title="新建站点">
+      <Dialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        title={`新建站点（${wizardStep + 1}/3）`}
+        onSubmit={
+          wizardStep === 0
+            ? () => domain.trim() && setWizardStep(1)
+            : wizardStep === 1
+              ? () => setWizardStep(2)
+              : () => void doCreate()
+        }
+      >
         <div className="space-y-3">
-          <Input placeholder="域名（如 example.com）" value={domain} onChange={(e) => setDomain(e.target.value)} autoFocus />
-          <Input placeholder="root（默认 /var/www/<域名>）" value={root} onChange={(e) => setRoot(e.target.value)} />
-          <Input placeholder="端口（默认 80）" value={port} onChange={(e) => setPort(e.target.value)} />
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setCreating(false)}>取消</Button>
-            <Button size="sm" disabled={!domain || post.isPending} onClick={() => void doCreate()}>创建</Button>
+          {wizardStep === 0 && (
+            <>
+              <div className="text-xs text-muted-foreground">第 1 步 · 域名</div>
+              <Input placeholder="域名（如 example.com）" value={domain} onChange={(e) => setDomain(e.target.value)} />
+              <div className="flex gap-2">
+                <button
+                  className={`flex-1 rounded border px-3 py-2 text-sm ${wizardKind === "static" ? "border-primary bg-primary/5" : "border-border"}`}
+                  onClick={() => setWizardKind("static")}
+                >
+                  静态站点
+                </button>
+                <button
+                  className={`flex-1 rounded border px-3 py-2 text-sm ${wizardKind === "proxy" ? "border-primary bg-primary/5" : "border-border"}`}
+                  onClick={() => setWizardKind("proxy")}
+                >
+                  反向代理
+                </button>
+              </div>
+            </>
+          )}
+          {wizardStep === 1 && wizardKind === "static" && (
+            <>
+              <div className="text-xs text-muted-foreground">第 2 步 · 文档根与端口</div>
+              <Input placeholder="root（默认 /var/www/<域名>）" value={root} onChange={(e) => setRoot(e.target.value)} />
+              <Input placeholder="端口（默认 80）" value={port} onChange={(e) => setPort(e.target.value)} />
+            </>
+          )}
+          {wizardStep === 1 && wizardKind === "proxy" && (
+            <>
+              <div className="text-xs text-muted-foreground">第 2 步 · 上游</div>
+              <Input placeholder="upstream（http://host:port）" value={wizardUpstream} onChange={(e) => setWizardUpstream(e.target.value)} />
+              <Input placeholder="端口（默认 80）" value={port} onChange={(e) => setPort(e.target.value)} />
+            </>
+          )}
+          {wizardStep === 2 && (
+            <>
+              <div className="text-xs text-muted-foreground">第 3 步 · 确认</div>
+              <div className="space-y-1 rounded border border-border bg-muted/30 p-3 text-sm">
+                <div>域名 <Mono>{domain}</Mono></div>
+                <div>类型 <Mono>{wizardKind === "static" ? "静态" : "反代"}</Mono></div>
+                {wizardKind === "static" && <div>root <Mono>{root || `/var/www/${domain}`}</Mono></div>}
+                {wizardKind === "proxy" && <div>upstream <Mono>{wizardUpstream}</Mono></div>}
+                <div>端口 <Mono>{port || "80"}</Mono></div>
+              </div>
+            </>
+          )}
+          <div className="flex justify-between">
+            <Button variant="outline" size="sm" disabled={wizardStep === 0} onClick={() => setWizardStep((s) => s - 1)}>上一步</Button>
+            <span className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setCreating(false)}>取消</Button>
+              {wizardStep < 2 ? (
+                <Button size="sm" disabled={wizardStep === 0 && !domain.trim()} onClick={() => setWizardStep((s) => s + 1)}>下一步</Button>
+              ) : (
+                <Button size="sm" disabled={!domain || post.isPending} onClick={() => void doCreate()}>创建</Button>
+              )}
+            </span>
           </div>
         </div>
       </Dialog>
