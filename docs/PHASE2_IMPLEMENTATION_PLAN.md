@@ -393,6 +393,14 @@ sshd.set：一个指令写进 /etc/ssh/sshd_config.d/50-vesper.conf（面板自�
 
 **VPS E2E（2026-12-31，5 项）**：diff（14 行渲染，地址/网关都在）→ set（50-vesper.yaml 写入）→ net.read（两个文件都在）→ **diff current==rendered True**（写进去的和渲染的一致）→ 空接口名 → validation_failed。
 
+### M2.5 证书路径验证（2026-12-31，batch 4 收尾）
+
+certbot 在 rootd 沙箱里的完整路径验证：`--config-dir /etc/letsencrypt --work-dir /var/lib/vesper/certbot/work --logs-dir /var/log/letsencrypt`——certbot 默认的 /var/lib/letsencrypt 在 ProtectSystem=strict 下只读（锁文件 + work dir），三个目录显式指到可写路径。
+
+**VPS E2E（2026-12-31）**：cert.list（installed=true，0 证书——"No certificates found" 形状）→ cert.issue staging e2e-cert-probe.com → **certbot 真跑完整路径**：账号注册 → ACME order → webroot 挑战 → **CA 报 NXDOMAIN**（e2e-cert-probe.com 没有 DNS 记录——没有公网域名的 E2E 环境能验证的全部内容）→ cert.list 仍 0 证书。**签发路径全通，只差一个真实域名。**
+
+**storage provider 骨架**：Provider 接口 + LocalProvider（目录路径），FileBackend.Upload 委托给它。S3 等后续落同一接口（ADR-0015）。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
