@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ban, CheckCircle2, RefreshCw, RotateCw, ShieldAlert, XCircle } from "lucide-react";
+import { Ban, CheckCircle2, Pencil, RefreshCw, RotateCw, ShieldAlert, XCircle } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useCertList, useFail2banStatus, useLocalServer, useSecPost, useSshdConfig } from "../lib/hooks";
 import type { CertInfo } from "../lib/types";
@@ -41,6 +41,7 @@ export function SecurityPage() {
   const [restarting, setRestarting] = useState(false);
   const [banDialog, setBanDialog] = useState<F2BJail | null>(null);
   const [banIp, setBanIp] = useState("");
+  const [settingDirective, setSettingDirective] = useState<{ key: string; value: string } | null>(null);
 
   const doValidate = async () => {
     try {
@@ -66,6 +67,18 @@ export function SecurityPage() {
       await post.mutateAsync({ url: "/security/sshd/action", body: { action: "restart", force: true } });
       toast("sshd 已 restart");
       setRestarting(false);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doSshdSet = async () => {
+    if (!settingDirective) return;
+    try {
+      const r = (await post.mutateAsync({ url: "/security/sshd/set", body: { key: settingDirective.key, value: settingDirective.value } })) as { file?: string };
+      toast(`已写入 ${r.file}：${settingDirective.key} ${settingDirective.value}`.trim());
+      setSettingDirective(null);
+      void sshd.refetch();
     } catch (e) {
       toast(errMessage(e), "error");
     }
@@ -152,6 +165,7 @@ export function SecurityPage() {
                 <Th>指令</Th>
                 <Th>值</Th>
                 <Th>来源文件</Th>
+                <Th className="text-right">操作</Th>
               </tr>
             </thead>
             <tbody>
@@ -160,6 +174,11 @@ export function SecurityPage() {
                   <Td><Mono>{d.key}</Mono></Td>
                   <Td><Mono>{d.value}</Mono></Td>
                   <Td className="text-xs text-muted-foreground"><Mono>{d.file}</Mono></Td>
+                  <Td className="text-right">
+                    <Button variant="ghost" size="sm" title="改值" onClick={() => setSettingDirective({ key: d.key, value: d.value })}>
+                      <Pencil className="size-3.5" />
+                    </Button>
+                  </Td>
                 </Tr>
               ))}
             </tbody>
@@ -336,6 +355,22 @@ export function SecurityPage() {
         onConfirm={() => void doRestart()}
         onClose={() => setRestarting(false)}
       />
+
+      <Dialog open={!!settingDirective} onClose={() => setSettingDirective(null)} title={`改指令 ${settingDirective?.key ?? ""}`}>
+        <div className="space-y-3">
+          <Input
+            placeholder="值（留空 = 从 drop-in 移除）"
+            value={settingDirective?.value ?? ""}
+            onChange={(e) => setSettingDirective((prev) => prev ? { ...prev, value: e.target.value } : prev)}
+            autoFocus
+          />
+          <div className="text-xs text-muted-foreground">写入 /etc/ssh/sshd_config.d/50-vesper.conf，之后用校验 + reload 生效。</div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setSettingDirective(null)}>取消</Button>
+            <Button size="sm" disabled={post.isPending} onClick={() => void doSshdSet()}>写入</Button>
+          </div>
+        </div>
+      </Dialog>
 
       <Dialog open={!!banDialog} onClose={() => setBanDialog(null)} title={`封禁 IP（${banDialog?.name ?? ""}）`}>
         <div className="space-y-3">

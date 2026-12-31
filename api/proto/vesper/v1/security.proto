@@ -47,6 +47,19 @@ message SshdValidateResponse {
   string output = 2; // sshd -t stderr (empty when ok)
 }
 
+// ---- sshd.set (directive editor) ------------------------------------------------------
+
+message SshdSetRequest {
+  string key = 1;   // directive name, e.g. "MaxAuthTries"
+  string value = 2; // directive value; "" removes the directive
+}
+
+message SshdSetResponse {
+  string key = 1;
+  string value = 2;
+  string file = 3; // the drop-in written
+}
+
 // ---- sshd.action ---------------------------------------------------------------------
 
 message SshdActionRequest {

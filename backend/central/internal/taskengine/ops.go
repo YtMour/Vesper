@@ -462,6 +462,11 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SshdActionRequest{},
 			ResultProto:  &vespercv1.SshdActionResponse{},
 		},
+		"sshd.set": {
+			Name: "sshd.set", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.SshdSetRequest{},
+			ResultProto:  &vespercv1.SshdSetResponse{},
+		},
 		"fail2ban.status": {
 			Name: "fail2ban.status", Risk: "read", Privilege: "root",
 			RequestProto: &vespercv1.Fail2BanStatusRequest{},

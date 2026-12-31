@@ -102,6 +102,22 @@ func RegisterSecurityOps(reg *RootRegistry, b secops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "sshd.set",
+		Params: &vespercv1.SshdSetRequest{},
+		Result: &vespercv1.SshdSetResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SshdSetRequest)
+			file, err := b.SshdSet(ctx, r.GetKey(), r.GetValue())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SshdSetResponse{Key: r.GetKey(), Value: r.GetValue(), File: file}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "cert.list",
 		Params: &vespercv1.CertListRequest{},
 		Result: &vespercv1.CertListResponse{},

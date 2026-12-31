@@ -7,8 +7,11 @@
 package secops
 
 import (
+	"context"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -147,6 +150,72 @@ func ValidAction(s string) error {
 		return nil
 	}
 	return fmt.Errorf("动作 %q 不是 ban/unban 之一", s)
+}
+
+// SshdSet writes one directive into /etc/ssh/sshd_config.d/50-vesper.conf
+// (the panel's own drop-in — the distro file stays untouched). Value
+// "" removes the directive from the drop-in.
+func (b *SysBackend) SshdSet(ctx context.Context, key, value string) (string, error) {
+	key = strings.ToLower(strings.TrimSpace(key))
+	if key == "" || len(key) > 64 {
+		return "", &CodeError{Code: CodeValidation, Msg: "指令名无效"}
+	}
+	for _, r := range key {
+		ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_'
+		if !ok {
+			return "", &CodeError{Code: CodeValidation, Msg: "指令名 " + key + " 含非法字符"}
+		}
+	}
+	value = strings.TrimSpace(value)
+	if len(value) > 4096 {
+		return "", &CodeError{Code: CodeValidation, Msg: "值过长"}
+	}
+	for _, r := range value {
+		if r < 0x20 {
+			return "", &CodeError{Code: CodeValidation, Msg: "值含控制字符"}
+		}
+	}
+	// read current drop-in, replace or append the line
+	path := "/etc/ssh/sshd_config.d/50-vesper.conf"
+	var lines []string
+	if raw, err := os.ReadFile(path); err == nil {
+		for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				lines = append(lines, line)
+				continue
+			}
+			f := strings.Fields(trimmed)
+			if len(f) > 0 && strings.ToLower(f[0]) == key {
+				continue // drop the old declaration
+			}
+			lines = append(lines, line)
+		}
+	}
+	if value != "" {
+		lines = append(lines, key+" "+value)
+	}
+	// strip trailing empties, write back
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	content := strings.Join(lines, "\n") + "\n"
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", &CodeError{Code: CodeSec, Msg: err.Error()}
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
+		return "", &CodeError{Code: CodeSec, Msg: err.Error()}
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return "", &CodeError{Code: CodeSec, Msg: err.Error()}
+	}
+	return path, nil
+}
+
+// SshdSetRemove drops every declaration of key from the drop-in.
+func (b *SysBackend) SshdSetRemove(ctx context.Context, key string) (string, error) {
+	return b.SshdSet(ctx, key, "")
 }
 
 // ValidSshdAction: reload / restart.

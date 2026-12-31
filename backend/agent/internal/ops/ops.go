@@ -430,6 +430,7 @@ func registerSecurityOps(r *opregistry.Registry) {
 	decl("sshd.config", "read", "", &vespercv1.SshdConfigRequest{}, &vespercv1.SshdConfigResponse{})
 	decl("sshd.validate", "write", "sshd", &vespercv1.SshdValidateRequest{}, &vespercv1.SshdValidateResponse{})
 	decl("sshd.action", "write", "sshd", &vespercv1.SshdActionRequest{}, &vespercv1.SshdActionResponse{})
+	decl("sshd.set", "write", "sshd", &vespercv1.SshdSetRequest{}, &vespercv1.SshdSetResponse{})
 	decl("fail2ban.status", "read", "", &vespercv1.Fail2BanStatusRequest{}, &vespercv1.Fail2BanStatusResponse{})
 	decl("fail2ban.action", "write", "fail2ban", &vespercv1.Fail2BanActionRequest{}, &vespercv1.Fail2BanActionResponse{})
 	decl("cert.list", "read", "", &vespercv1.CertListRequest{}, &vespercv1.CertListResponse{})

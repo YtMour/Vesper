@@ -24,6 +24,7 @@ type Backend interface {
 	F2BAction(ctx context.Context, jail, action, ip string) (string, error)
 	Certs() (bool, []CertInfo, error)
 	CertIssue(ctx context.Context, domain, email, staging string) (string, string, string, error)
+	SshdSet(ctx context.Context, key, value string) (string, error)
 }
 
 // SshdConfigResult is sshd.config's payload.

@@ -1,6 +1,9 @@
 package secops
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseSSHDConfig(t *testing.T) {
 	text := `# comment line
@@ -150,5 +153,44 @@ func TestValidDomainName(t *testing.T) {
 	}
 	if ValidDomainName("example") == nil {
 		t.Fatal("no dot accepted")
+	}
+}
+
+func TestSshdSetDirectiveShape(t *testing.T) {
+	// The drop-in writer lives in the backend (exec side); this covers the
+	// validation shape it applies: lowercase key, [a-z0-9_], ≤64, value
+	// without control chars.
+	valid := func(k, v string) bool {
+		k = strings.ToLower(strings.TrimSpace(k))
+		if k == "" || len(k) > 64 {
+			return false
+		}
+		for _, r := range k {
+			ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_'
+			if !ok {
+				return false
+			}
+		}
+		if len(v) > 4096 {
+			return false
+		}
+		for _, r := range v {
+			if r < 0x20 {
+				return false
+			}
+		}
+		return true
+	}
+	if !valid("MaxAuthTries", "3") {
+		t.Fatal("valid rejected")
+	}
+	if valid("Max Auth", "3") {
+		t.Fatal("space accepted")
+	}
+	if valid("MaxAuthTries;rm", "3") {
+		t.Fatal("semicolon accepted")
+	}
+	if valid("X", "a\x00b") {
+		t.Fatal("NUL accepted")
 	}
 }

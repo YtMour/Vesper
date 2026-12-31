@@ -23,6 +23,14 @@ func registerSecurityOpsRoutes(s *Server, api *gin.RouterGroup) {
 	})
 
 	sgAdmin := sg.Group("", authsvc.Require(authsvc.PermSecAdmin))
+	sgAdmin.POST("/sshd/set", func(c *gin.Context) {
+		var body struct {
+			Key   string `json:"key"`
+			Value string `json:"value"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "sshd.set", map[string]any{"key": body.Key, "value": body.Value}, 90)
+	})
 	sgAdmin.POST("/sshd/validate", func(c *gin.Context) {
 		runScopedOp(s, c, "sshd.validate", map[string]any{}, 60)
 	})
