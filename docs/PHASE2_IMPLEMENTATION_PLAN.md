@@ -347,6 +347,14 @@ sshd.set：一个指令写进 /etc/ssh/sshd_config.d/50-vesper.conf（面板自�
 
 **VPS E2E（2026-12-31，9 项）**：mkdir + write 100 行 → compress gz（116B）→ decompress 到 /opt/e2e-unpack（hello.txt 出来）→ chown root:root → **chown 坏用户 → unknown user** → compress 目录（300B）→ decompress 目录树 → list 确认 e2e-file → cleanup。
 
+### M2.4 站点补全（2026-12-31，batch 2）
+
+两个面：nginx.logs（/var/log/nginx 下单文件 tail——文件名校验无斜杠无 dotdot，200 默认 / 2000 上限，256KB 截断）+ 站点回收站（site.remove 不再直接删，vhost 文件挪进 /var/lib/vesper/rootd/recycle/<域名>-<stamp>；site.recycle.list 枚举；site.recycle.purge 单条或全清，条目名校验）。
+
+前端：站点页日志对话框加 access/error 文件切换；回收站卡片（展开/单条清除/全清）。
+
+**VPS E2E（2026-12-31，9 项）**：nginx.logs access（460B）→ error（480B）→ **`../../etc/passwd` → 日志文件名无效** → create e2e-recycle.local → remove（进回收站）→ recycle.list（e2e-recycle.local-20261231-064832）→ purge 单条（removed=1）→ list 空 → **`../etc/passwd` purge → validation_failed** → **不存在条目 → not_found**。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
