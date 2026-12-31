@@ -36,6 +36,16 @@ func registerDatabaseOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "db.user.create", map[string]any{"engine": body.Engine, "name": body.Name, "password": body.Password}, 90)
 	})
+	dgAdmin.POST("/user/grant", func(c *gin.Context) {
+		var body struct {
+			Engine     string `json:"engine"`
+			Name       string `json:"name"`
+			Database   string `json:"database"`
+			Privileges string `json:"privileges"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "db.user.grant", map[string]any{"engine": body.Engine, "name": body.Name, "database": body.Database, "privileges": body.Privileges}, 90)
+	})
 	dgAdmin.POST("/user/drop", func(c *gin.Context) {
 		var body struct {
 			Engine string `json:"engine"`

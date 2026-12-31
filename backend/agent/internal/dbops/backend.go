@@ -53,6 +53,7 @@ type Backend interface {
 	Query(ctx context.Context, engine, database, sql string) (string, error)
 	UserCreate(ctx context.Context, engine, name, password string) error
 	UserDrop(ctx context.Context, engine, name string) error
+	UserGrant(ctx context.Context, engine, name, database, privileges string) error
 }
 
 // DbBackend is the production Backend. Dir is the dump directory.
@@ -438,6 +439,52 @@ func (b *DbBackend) UserDrop(ctx context.Context, engine, name string) error {
 		}
 	case EngineMySQL:
 		if err := b.mysqlExec("DROP USER IF EXISTS '" + name + "'@'localhost'"); err != nil {
+			return &CodeError{Code: CodeDb, Msg: err.Error()}
+		}
+	}
+	return nil
+}
+
+// ---- user grant -------------------------------------------------------------------------
+
+func (b *DbBackend) UserGrant(ctx context.Context, engine, name, database, privileges string) error {
+	eng, err := NormalizeEngine(engine)
+	if err != nil {
+		return &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if err := ValidDbUserName(eng, name); err != nil {
+		return &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if err := ValidDbName(eng, database); err != nil {
+		return &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	// privileges: comma-separated list of known verbs
+	var privs []string
+	for _, p := range strings.Split(privileges, ",") {
+		p = strings.ToUpper(strings.TrimSpace(p))
+		if p == "" {
+			continue
+		}
+		switch p {
+		case "ALL", "ALL PRIVILEGES", "SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "REFERENCES", "TRIGGER", "TEMPORARY":
+			privs = append(privs, p)
+		default:
+			return &CodeError{Code: CodeValidation, Msg: "未知权限：" + p}
+		}
+	}
+	if len(privs) == 0 {
+		return &CodeError{Code: CodeValidation, Msg: "权限列表为空"}
+	}
+	joined := strings.Join(privs, ", ")
+	switch eng {
+	case EnginePostgres:
+		stmt := "GRANT " + joined + " ON DATABASE \"" + database + "\" TO \"" + name + "\""
+		if err := b.pgExec(stmt); err != nil {
+			return &CodeError{Code: CodeDb, Msg: err.Error()}
+		}
+	case EngineMySQL:
+		stmt := "GRANT " + joined + " ON `" + database + "`.* TO '" + name + "'@'localhost'"
+		if err := b.mysqlExec(stmt); err != nil {
 			return &CodeError{Code: CodeDb, Msg: err.Error()}
 		}
 	}

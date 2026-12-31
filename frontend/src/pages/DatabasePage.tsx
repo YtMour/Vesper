@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Database as DbIcon, Play, RefreshCw, SquareTerminal, Trash2, UserPlus } from "lucide-react";
+import { Database as DbIcon, KeyRound, Play, RefreshCw, SquareTerminal, Trash2, UserPlus } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useDbDatabases, useDbList, useDbPost, useDbUsers, useLocalServer } from "../lib/hooks";
 import { useQuery } from "@tanstack/react-query";
@@ -56,10 +56,17 @@ export function DatabasePage() {
   const [dumping, setDumping] = useState<DbDatabaseInfo | null>(null);
   const [consoleSql, setConsoleSql] = useState("select version();");
   const [consoleOut, setConsoleOut] = useState<string | null>(null);
+  const [consoleHistory, setConsoleHistory] = useState<{ sql: string; db: string; at: string }[]>([]);
+  const [consoleTabs, setConsoleTabs] = useState<{ id: number; db: string; sql: string }[]>([{ id: 1, db: "", sql: "select version();" }]);
+  const [activeTab, setActiveTab] = useState(1);
+  const [nextTabId, setNextTabId] = useState(2);
   const [addingUser, setAddingUser] = useState(false);
   const [newUser, setNewUser] = useState("");
   const [newPass, setNewPass] = useState("");
   const [droppingUser, setDroppingUser] = useState<DbUserInfo | null>(null);
+  const [grantingUser, setGrantingUser] = useState<DbUserInfo | null>(null);
+  const [grantDb, setGrantDb] = useState("");
+  const [grantPrivs, setGrantPrivs] = useState("SELECT,INSERT,UPDATE,DELETE");
 
   const dbs = useDbDatabases(sid, selected);
   const users = useDbUsers(sid, selected);
@@ -106,12 +113,15 @@ export function DatabasePage() {
   };
 
   const doRunQuery = async () => {
+    const tab = consoleTabs.find((t) => t.id === activeTab);
+    if (!tab) return;
     try {
       const r = await api.get<{ status: string; result?: { result?: { output?: string } } }>(
-        `/api/v1/servers/${sid}/databases/query?engine=${selected}&database=${encodeURIComponent(consoleDb)}&sql=${encodeURIComponent(consoleSql)}`,
+        `/api/v1/servers/${sid}/databases/query?engine=${selected}&database=${encodeURIComponent(tab.db)}&sql=${encodeURIComponent(tab.sql)}`,
       );
       const inner = (r.result?.result ?? r.result) as { output?: string } | undefined;
       setConsoleOut(inner?.output ?? "(无输出)");
+      setConsoleHistory((h) => [{ sql: tab.sql, db: tab.db, at: new Date().toLocaleTimeString() }, ...h].slice(0, 50));
     } catch (e) {
       setConsoleOut("错误：" + errMessage(e));
     }
@@ -124,6 +134,17 @@ export function DatabasePage() {
       setAddingUser(false);
       setNewUser("");
       setNewPass("");
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doGrant = async () => {
+    if (!grantingUser) return;
+    try {
+      await post.mutateAsync({ url: "/databases/user/grant", body: { engine: selected, name: grantingUser.name, database: grantDb, privileges: grantPrivs } });
+      toast(`${grantingUser.name} → ${grantDb} 已授权`);
+      setGrantingUser(null);
     } catch (e) {
       toast(errMessage(e), "error");
     }
@@ -278,14 +299,19 @@ export function DatabasePage() {
                         <Td><Mono>{u.name}</Mono></Td>
                         {selected === "mysql" && <Td><Mono>{u.host}</Mono></Td>}
                         <Td className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={["postgres", "root", "mysql.sys", "debian-sys-maint", "mysql.session"].includes(u.name) || u.name.startsWith("pg_")}
-                            onClick={() => setDroppingUser(u)}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
+                          <span className="flex justify-end gap-1">
+                            <Button variant="ghost" size="sm" title="授权" onClick={() => { setGrantingUser(u); setGrantDb(consoleTabs.find((t) => t.id === activeTab)?.db ?? ""); }}>
+                              <KeyRound className="size-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={["postgres", "root", "mysql.sys", "debian-sys-maint", "mysql.session"].includes(u.name) || u.name.startsWith("pg_")}
+                              onClick={() => setDroppingUser(u)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </span>
                         </Td>
                       </Tr>
                     ))}
@@ -302,27 +328,81 @@ export function DatabasePage() {
         <Card>
           <CardHeader title={`SQL console（${selected}）`} />
           <div className="space-y-2 px-4 pb-4">
+            <div className="flex items-center gap-1 border-b border-border">
+              {consoleTabs.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`flex items-center gap-1 px-3 py-1.5 text-xs ${activeTab === t.id ? "border-b-2 border-primary font-medium text-primary" : "text-muted-foreground"}`}
+                >
+                  {t.db || "未选库"}
+                  {consoleTabs.length > 1 && (
+                    <span
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConsoleTabs((tabs) => tabs.filter((x) => x.id !== t.id));
+                      }}
+                      className="ml-1 text-muted-foreground hover:text-foreground"
+                    >
+                      ×
+                    </span>
+                  )}
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  const id = nextTabId;
+                  setNextTabId(id + 1);
+                  setConsoleTabs((tabs) => [...tabs, { id, db: "", sql: "" }]);
+                  setActiveTab(id);
+                }}
+                className="px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                +
+              </button>
+            </div>
             <div className="flex gap-2">
               <Select
-                value={consoleDb}
-                onChange={(e) => setConsoleDb(e.target.value)}
+                value={consoleTabs.find((t) => t.id === activeTab)?.db ?? ""}
+                onChange={(e) => {
+                  const db = e.target.value;
+                  setConsoleTabs((tabs) => tabs.map((t) => (t.id === activeTab ? { ...t, db } : t)));
+                }}
               >
                 {(dbs.data ?? []).map((d) => (
                   <option key={d.name} value={d.name}>{d.name}</option>
                 ))}
               </Select>
-              <Button size="sm" disabled={!consoleDb || post.isPending} onClick={() => void doRunQuery()}>
+              <Button size="sm" disabled={post.isPending} onClick={() => void doRunQuery()}>
                 <SquareTerminal className="size-3.5" /> 执行
               </Button>
             </div>
             <textarea
               className="h-32 w-full rounded border border-border bg-muted/30 p-2 font-mono text-xs"
-              value={consoleSql}
-              onChange={(e) => setConsoleSql(e.target.value)}
+              value={consoleTabs.find((t) => t.id === activeTab)?.sql ?? ""}
+              onChange={(e) => {
+                const sql = e.target.value;
+                setConsoleTabs((tabs) => tabs.map((t) => (t.id === activeTab ? { ...t, sql } : t)));
+              }}
               placeholder="SQL…"
             />
             {consoleOut !== null && (
               <pre className="max-h-64 overflow-auto bg-muted/40 p-2 text-xs leading-5">{consoleOut}</pre>
+            )}
+            {consoleHistory.length > 0 && (
+              <div className="max-h-32 overflow-auto rounded border border-border">
+                <div className="border-b border-border px-2 py-1 text-xs text-muted-foreground">历史</div>
+                {consoleHistory.map((h, i) => (
+                  <button
+                    key={i}
+                    onClick={() => setConsoleTabs((tabs) => tabs.map((t) => (t.id === activeTab ? { ...t, sql: h.sql, db: h.db } : t)))}
+                    className="block w-full truncate px-2 py-1 text-left font-mono text-xs hover:bg-muted/40"
+                    title={`${h.db} · ${h.at}`}
+                  >
+                    {h.sql}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         </Card>
@@ -364,6 +444,22 @@ export function DatabasePage() {
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setAddingUser(false)}>取消</Button>
             <Button size="sm" disabled={!newUser || newPass.length < 8 || post.isPending} onClick={() => void doAddUser()}>创建</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={!!grantingUser} onClose={() => setGrantingUser(null)} title={`授权 ${grantingUser?.name ?? ""}`}>
+        <div className="space-y-3">
+          <Select value={grantDb} onChange={(e) => setGrantDb(e.target.value)}>
+            {(dbs.data ?? []).map((d) => (
+              <option key={d.name} value={d.name}>{d.name}</option>
+            ))}
+          </Select>
+          <Input value={grantPrivs} onChange={(e) => setGrantPrivs(e.target.value)} placeholder="SELECT,INSERT,UPDATE,DELETE" />
+          <div className="text-xs text-muted-foreground">逗号分隔。白名单：ALL / SELECT / INSERT / UPDATE / DELETE / CREATE / DROP / REFERENCES / TRIGGER / TEMPORARY。</div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setGrantingUser(null)}>取消</Button>
+            <Button size="sm" disabled={!grantDb || !grantPrivs || post.isPending} onClick={() => void doGrant()}>授权</Button>
           </div>
         </div>
       </Dialog>

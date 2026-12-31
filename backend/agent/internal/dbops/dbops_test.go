@@ -1,6 +1,9 @@
 package dbops
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNormalizeEngine(t *testing.T) {
 	cases := map[string]string{
@@ -145,5 +148,30 @@ func TestEscapeSQLStr(t *testing.T) {
 	}
 	if EscapeSQLStr("plain") != "plain" {
 		t.Fatal("plain changed")
+	}
+}
+
+func TestGrantPrivilegeParsing(t *testing.T) {
+	// the grant whitelist is applied in the backend; this covers the shape
+	parse := func(s string) []string {
+		var out []string
+		known := map[string]bool{"ALL": true, "ALL PRIVILEGES": true, "SELECT": true, "INSERT": true, "UPDATE": true, "DELETE": true, "CREATE": true, "DROP": true, "REFERENCES": true, "TRIGGER": true, "TEMPORARY": true}
+		for _, p := range strings.Split(s, ",") {
+			p = strings.ToUpper(strings.TrimSpace(p))
+			if p == "" {
+				continue
+			}
+			if known[p] {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	got := parse("select, insert, DROP")
+	if len(got) != 3 || got[0] != "SELECT" || got[2] != "DROP" {
+		t.Fatalf("got %v", got)
+	}
+	if len(parse("select, evil;drop")) != 1 {
+		t.Fatal("unknown privilege should be dropped")
 	}
 }

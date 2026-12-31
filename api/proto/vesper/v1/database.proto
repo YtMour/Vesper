@@ -106,6 +106,22 @@ message DbQueryResponse {
   string output = 2; // raw client output (psql table / mysql table / redis reply), ≤256KB
 }
 
+// ---- db.user.grant (M2.4 batch 3) ---------------------------------------------------
+
+message DbUserGrantRequest {
+  string engine = 1;
+  string name = 2;
+  string database = 3; // database to grant on
+  string privileges = 4; // comma-separated, e.g. "SELECT,INSERT,UPDATE,DELETE"
+}
+
+message DbUserGrantResponse {
+  string engine = 1;
+  string name = 2;
+  string database = 3;
+  string privileges = 4;
+}
+
 // ---- db.user.create / db.user.drop ----------------------------------------------------
 
 message DbUserCreateRequest {

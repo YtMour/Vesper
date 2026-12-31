@@ -460,6 +460,11 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.DbUserDropRequest{},
 			ResultProto:  &vespercv1.DbUserDropResponse{},
 		},
+		"db.user.grant": {
+			Name: "db.user.grant", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.DbUserGrantRequest{},
+			ResultProto:  &vespercv1.DbUserGrantResponse{},
+		},
 		// M2.3 batch 3 — security family (sshd config/validate/action +
 		// fail2ban status/action).
 		"sshd.config": {

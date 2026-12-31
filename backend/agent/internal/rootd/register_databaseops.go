@@ -160,6 +160,24 @@ func RegisterDatabaseOps(reg *RootRegistry, b dbops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "db.user.grant",
+		Params: &vespercv1.DbUserGrantRequest{},
+		Result: &vespercv1.DbUserGrantResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.DbUserGrantRequest)
+			if err := b.UserGrant(ctx, r.GetEngine(), r.GetName(), r.GetDatabase(), r.GetPrivileges()); err != nil {
+				return nil, err
+			}
+			return &vespercv1.DbUserGrantResponse{
+				Engine: r.GetEngine(), Name: r.GetName(),
+				Database: r.GetDatabase(), Privileges: r.GetPrivileges(),
+			}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "db.dump",
 		Params: &vespercv1.DbDumpRequest{},
 		Result: &vespercv1.DbDumpResponse{},
