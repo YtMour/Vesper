@@ -914,7 +914,10 @@ export function useCronjobPost(serverId: string | undefined) {
     },
     onSuccess: () => {
       if (serverId) {
-        void qc.invalidateQueries({ queryKey: ["cronjob", serverId] });
+        // 键是 ["cronjob","list",sid] / ["cronjob","logs",...]——第二元不是
+        // serverId，旧写法 ["cronjob", serverId] 前缀永远不中，建完任务
+        // 列表纹丝不动（M2.3 起就死着，M2.10 pages-smoke 抓住）。
+        void qc.invalidateQueries({ queryKey: ["cronjob"] });
       }
     },
   });

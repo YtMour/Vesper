@@ -24,11 +24,16 @@ import {
   Menu,
   CardHeader,
   ConfirmDialog,
+  Dialog,
+  EmptyState,
   ErrorState,
   Input,
   Mono,
   PageHeader,
-  Spinner,
+  SkeletonBlock,
+  SkeletonRows,
+  STICKY_TD,
+  STICKY_TH,
 } from "../components/ui";
 
 // 计划任务（M2.3）：任务存 rootd 状态文件，每次变更整表重渲染
@@ -105,13 +110,6 @@ export function CronjobPage() {
     }
   };
 
-  if (jobs.isLoading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Spinner />
-      </div>
-    );
-  }
   if (jobs.error) {
     return <ErrorState error={jobs.error} onRetry={() => void jobs.refetch()} />;
   }
@@ -127,7 +125,7 @@ export function CronjobPage() {
               <RefreshCw className="size-3.5" />
               刷新
             </Button>
-            <Button size="sm" onClick={() => setCreating(true)}>
+            <Button size="sm" disabled={!local} title={local ? undefined : "等本机服务器解析完成"} onClick={() => setCreating(true)}>
               <Plus className="size-3.5" />
               新建任务
             </Button>
@@ -147,19 +145,18 @@ export function CronjobPage() {
 
       <Card>
         <CardHeader title="任务" />
-        {list.length === 0 ? (
-          <div className="text-muted-foreground p-4 text-sm">
-            暂无任务。新建后写入 /etc/cron.d/vesper，系统 cron 按分钟粒度执行；命令输出重定向进日志文件。
-          </div>
+        {list.length === 0 && !jobs.isLoading ? (
+          <EmptyState title="暂无任务" hint="新建后写入 /etc/cron.d/vesper，系统 cron 按分钟粒度执行；命令输出重定向进日志文件" />
         ) : (
           <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[720px] text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
                 <th className="w-8 px-2 py-2">
                   <input
                     type="checkbox"
                     className="accent-primary"
+                    aria-label="全选"
                     checked={list.length > 0 && list.every((j) => selected.has(j.id))}
                     onChange={(e) => {
                       if (e.target.checked) setSelected(new Set(list.map((j) => j.id)));
@@ -171,12 +168,15 @@ export function CronjobPage() {
                 <th className="px-4 py-2">调度</th>
                 <th className="px-4 py-2">命令</th>
                 <th className="px-4 py-2">状态</th>
-                <th className="px-4 py-2" />
+                <th className={`${STICKY_TH} px-4 py-2`} />
               </tr>
             </thead>
             <tbody>
-              {list.map((j) => (
-                <tr key={j.id} className={`border-b last:border-0 hover:bg-muted/40 ${selected.has(j.id) ? "bg-primary/5" : ""}`}>
+              {jobs.isLoading ? (
+                <SkeletonRows cols={6} rows={5} />
+              ) : (
+                list.map((j) => (
+                  <tr key={j.id} className={`group border-b last:border-0 hover:bg-muted/40 ${selected.has(j.id) ? "bg-primary/5" : ""}`}>
                   <td className="w-8 px-2 py-2">
                     <input
                       type="checkbox"
@@ -211,8 +211,9 @@ export function CronjobPage() {
                       </Badge>
                     </button>
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className={`${STICKY_TD} px-4 py-2 text-right`}>
                     <Menu
+                      align="right"
                       trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
                       items={[
                         { label: "立即运行", icon: <Play className="size-3.5" />, onClick: () => void runNow(j) },
@@ -223,7 +224,8 @@ export function CronjobPage() {
                     />
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
           </div>
@@ -281,83 +283,76 @@ function JobDialog(props: {
   const [name, setName] = useState(props.job?.name ?? "");
   const [spec, setSpec] = useState(props.job?.spec ?? "0 2 * * *");
   const [command, setCommand] = useState(props.job?.command ?? "");
-
+  const ready = name.trim() && spec.trim() && command.trim() && !props.busy;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={props.onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg">
-        <Card>
-          <CardHeader title={props.job ? `编辑任务 #${props.job.id}` : "新建任务"} />
-          <div className="space-y-3 p-4">
-            <div>
-              <label className="text-muted-foreground mb-1 block text-xs">名称</label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：每日备份" />
-            </div>
-            <div>
-              <label className="text-muted-foreground mb-1 block text-xs">调度（{SPEC_HINT}）</label>
-              <Input value={spec} onChange={(e) => setSpec(e.target.value)} placeholder="0 2 * * *" />
-            </div>
-            <div>
-              <label className="text-muted-foreground mb-1 block text-xs">命令（一行，≤1000 字符，% 自动转义）</label>
-              <Input
-                value={command}
-                onChange={(e) => setCommand(e.target.value)}
-                placeholder="/usr/local/bin/backup.sh"
-                className="font-mono"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 border-t p-4">
-            <Button variant="outline" size="sm" onClick={props.onClose}>
-              取消
-            </Button>
-            <Button
-              size="sm"
-              disabled={props.busy || !name.trim() || !spec.trim() || !command.trim()}
-              onClick={() => void props.onSubmit({ name: name.trim(), spec: spec.trim(), command: command.trim() })}
-            >
-              {props.job ? "保存" : "创建"}
-            </Button>
-          </div>
-        </Card>
+    <Dialog
+      open
+      onClose={props.onClose}
+      title={props.job ? `编辑任务 #${props.job.id}` : "新建任务"}
+      width="max-w-lg"
+      onSubmit={ready ? () => void props.onSubmit({ name: name.trim(), spec: spec.trim(), command: command.trim() }) : undefined}
+      footer={
+        <>
+          <Button variant="ghost" onClick={props.onClose} disabled={props.busy}>取消</Button>
+          <Button disabled={!ready} onClick={() => void props.onSubmit({ name: name.trim(), spec: spec.trim(), command: command.trim() })}>
+            {props.job ? "保存" : "创建"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div>
+          <label className="text-muted-foreground mb-1 block text-xs">名称</label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：每日备份" />
+        </div>
+        <div>
+          <label className="text-muted-foreground mb-1 block text-xs">调度（{SPEC_HINT}）</label>
+          <Input value={spec} onChange={(e) => setSpec(e.target.value)} placeholder="0 2 * * *" />
+        </div>
+        <div>
+          <label className="text-muted-foreground mb-1 block text-xs">命令（一行，≤1000 字符，% 自动转义）</label>
+          <Input
+            value={command}
+            onChange={(e) => setCommand(e.target.value)}
+            placeholder="/usr/local/bin/backup.sh"
+            className="font-mono"
+          />
+        </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 
 function LogDialog(props: { job: Cronjob; sid: string | undefined; onClose: () => void }) {
   const logs = useCronjobLogs(props.sid, props.job.id, 200);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={props.onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-3xl">
-        <Card>
-          <CardHeader
-            title={`日志 · ${props.job.name}`}
-            action={
-              <span className="text-muted-foreground text-xs">
-                {logs.data ? `${logs.data.sizeBytes} 字节 · ${logs.data.modifiedAt || "无输出"}` : ""}
-              </span>
-            }
-          />
-          <div className="p-4">
-            {logs.isLoading ? (
-              <div className="flex h-40 items-center justify-center">
-                <Spinner />
-              </div>
-            ) : logs.data && logs.data.lines.length > 0 ? (
-              <pre className="bg-muted/30 max-h-96 overflow-auto rounded p-3 text-xs">
-                {logs.data.lines.join("\n")}
-              </pre>
-            ) : (
-              <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">
-                <span className="inline-flex items-center gap-2">
-                  <CalendarClock className="size-4" />
-                  暂无输出——任务跑过一次后这里会有内容
-                </span>
-              </div>
-            )}
-          </div>
-        </Card>
-      </div>
-    </div>
+    <Dialog
+      open
+      onClose={props.onClose}
+      title={`日志 · ${props.job.name}`}
+      width="max-w-3xl"
+      footer={
+        logs.data ? (
+          <span className="text-muted-foreground text-xs">
+            {logs.data.sizeBytes} 字节 · {logs.data.modifiedAt || "无输出"}
+          </span>
+        ) : undefined
+      }
+    >
+      {logs.isLoading ? (
+        <SkeletonBlock rows={6} />
+      ) : logs.data && logs.data.lines.length > 0 ? (
+        <pre className="bg-muted/30 max-h-96 overflow-auto rounded p-3 text-xs">
+          {logs.data.lines.join("\n")}
+        </pre>
+      ) : (
+        <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">
+          <span className="inline-flex items-center gap-2">
+            <CalendarClock className="size-4" />
+            暂无输出——任务跑过一次后这里会有内容
+          </span>
+        </div>
+      )}
+    </Dialog>
   );
 }

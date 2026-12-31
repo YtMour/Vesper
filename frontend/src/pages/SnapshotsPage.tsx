@@ -13,12 +13,15 @@ import {
   CardHeader,
   ConfirmDialog,
   Dialog,
+  EmptyState,
   ErrorState,
   Menu,
   Input,
   Mono,
   PageHeader,
-  Spinner,
+  SkeletonRows,
+  STICKY_TD,
+  STICKY_TH,
 } from "../components/ui";
 
 // 快照（M2.3）：stamp 目录 + MANIFEST last + HMAC 签名。远端上传和
@@ -45,6 +48,7 @@ export function SnapshotsPage() {
   const [uploading, setUploading] = useState<SnapshotItem | null>(null);
   const [remoteDir, setRemoteDir] = useState("/var/lib/vesper/rootd/remote");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchDeleting, setBatchDeleting] = useState(false);
   const s3 = useQuery({
     queryKey: ["snapshot-s3", sid],
     queryFn: async () => {
@@ -159,98 +163,109 @@ export function SnapshotsPage() {
 
       <Card>
         <CardHeader title="快照列表" />
-        {snaps.isLoading ? (
-          <div className="flex h-48 items-center justify-center">
-            <Spinner />
-          </div>
-        ) : snaps.error ? (
-          <ErrorState error={snaps.error} onRetry={() => void snaps.refetch()} />
+        {snaps.error ? (
+          <div className="p-4"><ErrorState error={snaps.error} onRetry={() => void snaps.refetch()} /></div>
         ) : (
-          <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-muted-foreground border-b text-left text-xs">
-              <tr>
-                <th className="w-8 px-2 py-2">
-                  <input
-                    type="checkbox"
-                    className="accent-primary"
-                    checked={(snaps.data?.snapshots ?? []).length > 0 && (snaps.data?.snapshots ?? []).every((s) => selected.has(s.stamp))}
-                    onChange={(e) => {
-                      if (e.target.checked) setSelected(new Set((snaps.data?.snapshots ?? []).map((s) => s.stamp)));
-                      else setSelected(new Set());
-                    }}
-                  />
-                </th>
-                <th className="px-4 py-2">Stamp</th>
-                <th className="px-4 py-2">名称</th>
-                <th className="px-4 py-2">文件</th>
-                <th className="px-4 py-2">大小</th>
-                <th className="px-4 py-2">签名</th>
-                <th className="px-4 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {(snaps.data?.snapshots ?? []).map((s) => (
-                <tr key={s.stamp} className={`border-b last:border-0 hover:bg-muted/40 ${selected.has(s.stamp) ? "bg-primary/5" : ""}`}>
-                  <td className="w-8 px-2 py-2">
+          <>
+            {selected.size > 0 && (
+              <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-4 py-2 text-sm">
+                <span className="text-muted-foreground">已选 {selected.size} 个快照</span>
+                <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => setBatchDeleting(true)}>
+                  <Trash2 className="size-3.5" /> 删除
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>取消</Button>
+              </div>
+            )}
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead className="text-muted-foreground border-b text-left text-xs">
+                <tr>
+                  <th className="w-8 px-2 py-2">
                     <input
                       type="checkbox"
                       className="accent-primary"
-                      checked={selected.has(s.stamp)}
-                      onChange={() => {
-                        setSelected((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(s.stamp)) next.delete(s.stamp);
-                          else next.add(s.stamp);
-                          return next;
-                        });
+                      aria-label="全选"
+                      checked={(snaps.data?.snapshots ?? []).length > 0 && (snaps.data?.snapshots ?? []).every((s) => selected.has(s.stamp))}
+                      onChange={(e) => {
+                        if (e.target.checked) setSelected(new Set((snaps.data?.snapshots ?? []).map((s) => s.stamp)));
+                        else setSelected(new Set());
                       }}
                     />
-                  </td>
-                  <td className="px-4 py-2">
-                    <Mono>{s.stamp}</Mono>
-                  </td>
-                  <td className="px-4 py-2">{s.name || <span className="text-muted-foreground">—</span>}</td>
-                  <td className="text-muted-foreground px-4 py-2 text-xs">{s.files}</td>
-                  <td className="text-muted-foreground px-4 py-2 text-xs">{fmtSize(s.size)}</td>
-                  <td className="px-4 py-2">
-                    {!s.hasManifest ? (
-                      <Badge tone="destructive">未完成</Badge>
-                    ) : s.macValid ? (
-                      <span className="inline-flex items-center gap-1 text-xs">
-                        <ShieldCheck className="size-3.5 text-green-500" />
-                        已签名
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs">
-                        <ShieldAlert className="size-3.5 text-amber-500" />
-                        未签名
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <Menu
-                      trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
-                      items={[
-                        { label: "MANIFEST", icon: <FileText className="size-3.5" />, onClick: () => void viewManifest(s) },
-                        { label: "恢复", icon: <RotateCcw className="size-3.5" />, onClick: () => setRecovering(s) },
-                        { label: "上传", icon: <Upload className="size-3.5" />, onClick: () => setUploading(s) },
-                        { label: "删除", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setDeleting(s) },
-                      ]}
-                    />
-                  </td>
+                  </th>
+                  <th className="px-4 py-2">Stamp</th>
+                  <th className="px-4 py-2">名称</th>
+                  <th className="px-4 py-2">文件</th>
+                  <th className="px-4 py-2">大小</th>
+                  <th className="px-4 py-2">签名</th>
+                  <th className={`${STICKY_TH} px-4 py-2`} />
                 </tr>
-              ))}
-              {(snaps.data?.snapshots ?? []).length === 0 && (
-                <tr>
-                  <td colSpan={6} className="text-muted-foreground py-8 text-center text-sm">
-                    还没有快照——点「创建快照」打第一个
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-          </div>
+              </thead>
+              <tbody>
+                {snaps.isLoading ? (
+                  <SkeletonRows cols={7} rows={4} />
+                ) : (
+                  <>
+                    {(snaps.data?.snapshots ?? []).map((s) => (
+                      <tr key={s.stamp} className={`group border-b last:border-0 hover:bg-muted/40 ${selected.has(s.stamp) ? "bg-primary/5" : ""}`}>
+                        <td className="w-8 px-2 py-2">
+                          <input
+                            type="checkbox"
+                            className="accent-primary"
+                            checked={selected.has(s.stamp)}
+                            onChange={() => {
+                              setSelected((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(s.stamp)) next.delete(s.stamp);
+                                else next.add(s.stamp);
+                                return next;
+                              });
+                            }}
+                          />
+                        </td>
+                        <td className="px-4 py-2">
+                          <Mono>{s.stamp}</Mono>
+                        </td>
+                        <td className="px-4 py-2">{s.name || <span className="text-muted-foreground">—</span>}</td>
+                        <td className="text-muted-foreground px-4 py-2 text-xs">{s.files}</td>
+                        <td className="text-muted-foreground px-4 py-2 text-xs">{fmtSize(s.size)}</td>
+                        <td className="px-4 py-2">
+                          {!s.hasManifest ? (
+                            <Badge tone="destructive">未完成</Badge>
+                          ) : s.macValid ? (
+                            <span className="inline-flex items-center gap-1 text-xs">
+                              <ShieldCheck className="size-3.5 text-green-500" />
+                              已签名
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-xs">
+                              <ShieldAlert className="size-3.5 text-amber-500" />
+                              未签名
+                            </span>
+                          )}
+                        </td>
+                        <td className={`${STICKY_TD} px-4 py-2 text-right`}>
+                          <Menu
+                            align="right"
+                            trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
+                            items={[
+                              { label: "MANIFEST", icon: <FileText className="size-3.5" />, onClick: () => void viewManifest(s) },
+                              { label: "恢复", icon: <RotateCcw className="size-3.5" />, onClick: () => setRecovering(s) },
+                              { label: "上传", icon: <Upload className="size-3.5" />, onClick: () => setUploading(s) },
+                              { label: "删除", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setDeleting(s) },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </>
+                )}
+              </tbody>
+            </table>
+            </div>
+            {!snaps.isLoading && (snaps.data?.snapshots ?? []).length === 0 && (
+              <EmptyState title="还没有快照" hint="点「创建快照」打第一个——tarball + MANIFEST + HMAC 签名" />
+            )}
+          </>
         )}
       </Card>
 
@@ -279,7 +294,12 @@ export function SnapshotsPage() {
         onClose={() => setRecovering(null)}
       />
 
-      <Dialog open={!!uploading} onClose={() => setUploading(null)} title={`上传快照 ${uploading?.stamp ?? ""}`}>
+      <Dialog
+        open={!!uploading}
+        onClose={() => setUploading(null)}
+        title={`上传快照 ${uploading?.stamp ?? ""}`}
+        onSubmit={remoteDir && !post.isPending ? () => void doUpload() : undefined}
+      >
         <div className="space-y-3">
           <Input value={remoteDir} onChange={(e) => setRemoteDir(e.target.value)} placeholder="/var/lib/vesper/rootd/remote" />
           <div className="text-muted-foreground text-xs">tarball + MANIFEST 拷进远端目录（storage provider 骨架，S3 等留 ADR-0015）。</div>
@@ -305,19 +325,26 @@ export function SnapshotsPage() {
         onConfirm={() => void doDelete()}
       />
 
+      <ConfirmDialog
+        open={batchDeleting}
+        title={`删除 ${selected.size} 个快照`}
+        description="逐个执行 snapshot.delete：整个 stamp 目录（tarball + MANIFEST）。没有 MANIFEST 的目录会被拒绝，单个失败不拦其余。"
+        confirmLabel="全部删除"
+        tone="danger"
+        busy={post.isPending}
+        onClose={() => setBatchDeleting(false)}
+        onConfirm={async () => {
+          await batchDeleteSnaps();
+          setBatchDeleting(false);
+        }}
+      />
+
       {viewing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setViewing(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-3xl">
-            <Card>
-              <CardHeader title={`MANIFEST — ${viewing.stamp}`} />
-              <div className="p-4">
-                <pre className="bg-muted/30 max-h-[480px] overflow-auto rounded p-3 text-xs">
-                  {manifest ?? "读取中…"}
-                </pre>
-              </div>
-            </Card>
-          </div>
-        </div>
+        <Dialog open onClose={() => setViewing(null)} title={`MANIFEST — ${viewing.stamp}`} width="max-w-3xl">
+          <pre className="bg-muted/30 max-h-[480px] overflow-auto rounded p-3 text-xs">
+            {manifest ?? "读取中…"}
+          </pre>
+        </Dialog>
       )}
     </div>
   );

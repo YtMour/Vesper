@@ -13,12 +13,16 @@ import {
   CardHeader,
   ConfirmDialog,
   Dialog,
+  EmptyState,
   ErrorState,
   Input,
   Menu,
   Mono,
   PageHeader,
-  Spinner,
+  SkeletonBlock,
+  SkeletonRows,
+  STICKY_TD,
+  STICKY_TH,
   Table,
   Td,
   Th,
@@ -55,6 +59,7 @@ export function SitePage() {
   const [certbotDomain, setCertbotDomain] = useState<string>("");
   const [certbotEmail, setCertbotEmail] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchRemoving, setBatchRemoving] = useState(false);
   const [domainsDomain, setDomainsDomain] = useState<string>("");
   const [domainNames, setDomainNames] = useState("");
   const [logsDomain, setLogsDomain] = useState<string>("");
@@ -315,7 +320,7 @@ export function SitePage() {
             </span>
           }
         />
-        {status.isLoading && <div className="p-4"><Spinner /></div>}
+        {status.isLoading && <SkeletonBlock rows={2} />}
         {status.isError && <div className="p-4"><ErrorState error={status.error} onRetry={() => void status.refetch()} /></div>}
         {status.data && (
           <div className="space-y-1 px-4 pb-4 text-sm text-muted-foreground">
@@ -337,15 +342,33 @@ export function SitePage() {
         <CardHeader
           title="虚拟主机"
           action={
-            <Button size="sm" onClick={() => setCreating(true)}>
+            <Button size="sm" disabled={!local} title={local ? undefined : "等本机服务器解析完成"} onClick={() => setCreating(true)}>
               <Plus className="size-3.5" /> 新建站点
             </Button>
           }
         />
-        {vhosts.isLoading && <div className="p-4"><Spinner /></div>}
+        {vhosts.isLoading && (
+          <Table>
+            <thead>
+              <tr>
+                <Th className="w-8"> </Th><Th>listen</Th><Th>server_name</Th><Th>root</Th><Th>SSL</Th><Th>来源</Th><Th className="text-right">操作</Th>
+              </tr>
+            </thead>
+            <tbody><SkeletonRows cols={7} rows={4} /></tbody>
+          </Table>
+        )}
         {vhosts.isError && <div className="p-4"><ErrorState error={vhosts.error} onRetry={() => void vhosts.refetch()} /></div>}
         {vhosts.data && vhosts.data.length === 0 && (
-          <div className="p-4 text-sm text-muted-foreground">没有解析到 server 块。</div>
+          <EmptyState title="没有解析到 server 块" hint="nginx 配置里一个 server { } 都没有——建一个站点试试" />
+        )}
+        {selected.size > 0 && (
+          <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-4 py-2 text-sm">
+            <span className="text-muted-foreground">已选 {selected.size} 个站点</span>
+            <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => setBatchRemoving(true)}>
+              <Trash2 className="size-3.5" /> 删除
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>取消</Button>
+          </div>
         )}
         {vhosts.data && vhosts.data.length > 0 && (
           <Table>
@@ -355,6 +378,7 @@ export function SitePage() {
                   <input
                     type="checkbox"
                     className="accent-primary"
+                    aria-label="全选"
                     checked={vhosts.data.length > 0 && vhosts.data.every((v) => selected.has(v.serverName || v.file))}
                     onChange={(e) => {
                       if (e.target.checked) setSelected(new Set(vhosts.data.map((v) => v.serverName || v.file)));
@@ -367,12 +391,12 @@ export function SitePage() {
                 <Th>root</Th>
                 <Th>SSL</Th>
                 <Th>来源</Th>
-                <Th className="text-right">操作</Th>
+                <Th className={`${STICKY_TH} text-right`}>操作</Th>
               </tr>
             </thead>
             <tbody>
               {vhosts.data.map((v, i) => (
-                <Tr key={v.file + i} className={`hover:bg-muted/40 ${selected.has(v.serverName || v.file) ? "bg-primary/5" : ""}`}>
+                <Tr key={v.file + i} className={`group hover:bg-muted/40 ${selected.has(v.serverName || v.file) ? "bg-primary/5" : ""}`}>
                   <Td>
                     <input
                       type="checkbox"
@@ -394,7 +418,7 @@ export function SitePage() {
                   <Td><Mono>{v.root || "—"}</Mono></Td>
                   <Td>{v.ssl ? <Badge tone="success">ssl</Badge> : "—"}</Td>
                   <Td className="text-xs text-muted-foreground"><Mono>{v.file}</Mono></Td>
-                  <Td className="text-right">
+                  <Td className={`${STICKY_TD} text-right`}>
                     <Menu
                       trigger={
                         <span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>
@@ -438,9 +462,9 @@ export function SitePage() {
         />
         {recycleOpen && (
           <>
-            {recycle.isLoading && <div className="p-4"><Spinner /></div>}
+            {recycle.isLoading && <SkeletonBlock rows={2} />}
             {recycle.data && recycle.data.length === 0 && (
-              <div className="p-4 text-sm text-muted-foreground">回收站是空的。</div>
+              <EmptyState title="回收站是空的" hint="删除的站点 vhost 会在这里留一份副本" />
             )}
             {recycle.data && recycle.data.length > 0 && (
               <Table>
@@ -449,16 +473,16 @@ export function SitePage() {
                     <Th>条目</Th>
                     <Th>域名</Th>
                     <Th>时间</Th>
-                    <Th className="text-right">操作</Th>
+                    <Th className={`${STICKY_TH} text-right`}>操作</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {recycle.data.map((e) => (
-                    <Tr key={e.name} className="hover:bg-muted/40">
+                    <Tr key={e.name} className="group hover:bg-muted/40">
                       <Td><Mono className="text-xs">{e.name}</Mono></Td>
                       <Td><Mono>{e.domain}</Mono></Td>
                       <Td className="text-xs text-muted-foreground">{e.created}</Td>
-                      <Td className="text-right">
+                      <Td className={`${STICKY_TD} text-right`}>
                         <Button variant="ghost" size="sm" onClick={() => setPurging(e.name)}>
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -547,7 +571,7 @@ export function SitePage() {
 
       <Dialog open={!!viewing} onClose={() => setViewing("")} title={`配置 ${viewing}`}>
         <div className="space-y-2">
-          {siteRead.isLoading && <Spinner />}
+          {siteRead.isLoading && <SkeletonBlock rows={5} />}
           {siteRead.isError && <ErrorState error={siteRead.error} onRetry={() => void siteRead.refetch()} />}
           {siteRead.data && (
             <pre className="max-h-[50vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{siteRead.data.content}</pre>
@@ -555,7 +579,8 @@ export function SitePage() {
         </div>
       </Dialog>
 
-      <Dialog open={!!editing} onClose={() => setEditing("")} title={`编辑配置（${editing}）`}>
+      <Dialog open={!!editing} onClose={() => setEditing("")} title={`编辑配置（${editing}）`}
+        onSubmit={editing && editContent && !post.isPending ? () => void doUpdate() : undefined}>
         <div className="space-y-2">
           <textarea
             className="h-[50vh] w-full rounded border border-border bg-muted/30 p-2 font-mono text-xs"
@@ -588,7 +613,8 @@ export function SitePage() {
         </div>
       </Dialog>
 
-      <Dialog open={!!proxying} onClose={() => setProxying("")} title={`反向代理（${proxying}）`}>
+      <Dialog open={!!proxying} onClose={() => setProxying("")} title={`反向代理（${proxying}）`}
+        onSubmit={proxying && upstream && !post.isPending ? () => void doProxy() : undefined}>
         <div className="space-y-3">
           <Input placeholder="upstream（http://host:port）" value={upstream} onChange={(e) => setUpstream(e.target.value)} autoFocus />
           <div className="text-xs text-muted-foreground">vhost 重写成 proxy_pass 块，标准转发头 + websocket upgrade。</div>
@@ -599,7 +625,8 @@ export function SitePage() {
         </div>
       </Dialog>
 
-      <Dialog open={!!domainsDomain} onClose={() => setDomainsDomain("")} title={`域名（${domainsDomain}）`}>
+      <Dialog open={!!domainsDomain} onClose={() => setDomainsDomain("")} title={`域名（${domainsDomain}）`}
+        onSubmit={domainsDomain && domainNames && !post.isPending ? () => void doDomains() : undefined}>
         <div className="space-y-3">
           <Input placeholder="域名列表（空格或逗号分隔，第一个是主域名）" value={domainNames} onChange={(e) => setDomainNames(e.target.value)} autoFocus />
           <div className="flex justify-end gap-2">
@@ -609,7 +636,8 @@ export function SitePage() {
         </div>
       </Dialog>
 
-      <Dialog open={!!certbotDomain} onClose={() => setCertbotDomain("")} title={`certbot 签发（${certbotDomain}）`}>
+      <Dialog open={!!certbotDomain} onClose={() => setCertbotDomain("")} title={`certbot 签发（${certbotDomain}）`}
+        onSubmit={certbotDomain && !post.isPending ? () => void doCertbot() : undefined}>
         <div className="space-y-3">
           <Input placeholder="邮箱（可选）" value={certbotEmail} onChange={(e) => setCertbotEmail(e.target.value)} autoFocus />
           <div className="text-xs text-muted-foreground">certbot --webroot 签发 + vhost 重写成 SSL 形态。域名要解析到本机。</div>
@@ -620,7 +648,8 @@ export function SitePage() {
         </div>
       </Dialog>
 
-      <Dialog open={!!sslDomain} onClose={() => setSslDomain("")} title={`启用 SSL（${sslDomain}）`}>
+      <Dialog open={!!sslDomain} onClose={() => setSslDomain("")} title={`启用 SSL（${sslDomain}）`}
+        onSubmit={sslDomain && certFile && keyFile && !post.isPending ? () => void doSSL() : undefined}>
         <div className="space-y-3">
           <Input placeholder="证书路径（绝对）" value={certFile} onChange={(e) => setCertFile(e.target.value)} autoFocus />
           <Input placeholder="私钥路径（绝对）" value={keyFile} onChange={(e) => setKeyFile(e.target.value)} />
@@ -677,6 +706,20 @@ export function SitePage() {
         busy={post.isPending}
         onConfirm={() => void doRestart()}
         onClose={() => setRestarting(false)}
+      />
+
+      <ConfirmDialog
+        open={batchRemoving}
+        title={`删除 ${selected.size} 个站点`}
+        description="逐个执行 site.remove：sites-enabled 符号链接 + sites-available 文件进回收站，每个都 nginx -t + reload。单个失败不拦其余。"
+        confirmLabel="全部删除"
+        tone="danger"
+        busy={post.isPending}
+        onConfirm={async () => {
+          await batchDeleteSites();
+          setBatchRemoving(false);
+        }}
+        onClose={() => setBatchRemoving(false)}
       />
     </div>
   );
