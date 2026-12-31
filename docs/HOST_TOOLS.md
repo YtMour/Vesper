@@ -1,6 +1,6 @@
 # Vesper 主机工具参考（Host Tools）
 
-M2.3–M2.6 四轮迭代的主机面权威参考：**122 个 typed op、15 个族、11 对 RBAC、10 个中文页面**。
+M2.3–M2.7 五轮迭代的主机面权威参考：**126 个 typed op、15 个族、11 对 RBAC、10 个中文页面**。
 每批的交付叙事在 [PHASE2_IMPLEMENTATION_PLAN.md](PHASE2_IMPLEMENTATION_PLAN.md) 的状态块里；
 这份文档是**查得到东西**的那份——op 目录、权限矩阵、沙箱契约、E2E 证据、坑账。
 
@@ -47,13 +47,13 @@ proto → scripts/gen-proto.sh → api/gen
 
 **file（16）**：list · stat · read · write · mkdir · remove（recursive 标志）· move · chmod · chown · compress · decompress · upload（≤16MB base64）· download（≤64MB，文本+base64）· recycle · recycle.list · recycle.purge
 
-**db（10）**：list · databases · users · create · drop · dump（pg/mysqldump/redis RDB）· query（SQL console）· user.create · user.drop · user.grant
+**db（10+history）**：list · databases · users · create · drop · dump（pg/mysqldump/redis RDB）· query（SQL console，历史落库 central）· user.create · user.drop · user.grant
 
-**site（11）**：create · read · update · remove（进回收站）· recycle.list · recycle.purge · ssl · ssl.off · logs · proxy · domains
+**site（12）**：create · read · update · remove（进回收站）· recycle.list · recycle.purge · ssl · ssl.off · logs · proxy · domains · certbot
 
 **cronjob（7）**：list · create · update · toggle · remove · run · logs
 
-**snapshot（6）**：create · list · delete · manifest · recover · upload（storage provider）
+**snapshot（8）**：create · list · delete · manifest · recover · upload（storage provider）· s3.check
 
 **firewall（6）**：status · rules.list · rules.add · rules.remove · apply · reset
 
@@ -63,7 +63,7 @@ proto → scripts/gen-proto.sh → api/gen
 
 **net（4）**：read · set · diff · apply
 
-**nginx（4）**：status · vhosts · action · logs
+**nginx（5）**：status · vhosts · action · logs · logrotate
 
 **sshd（4）**：config · validate · action · set
 
