@@ -118,3 +118,20 @@ message SnapshotUploadResponse {
   string stamp = 1;
   string remote_path = 2;
 }
+
+// ---- snapshot.s3.check (M2.7) ---------------------------------------------------------
+//
+// Reports the S3Compatible provider config: configured (VESPER_S3_BUCKET
+// set), bucket, prefix, endpoint, region, and whether the upload tool
+// (aws or s3cmd) is on PATH.
+
+message SnapshotS3CheckRequest {}
+
+message SnapshotS3CheckResponse {
+  bool configured = 1;
+  string bucket = 2;
+  string prefix = 3;
+  string endpoint = 4;
+  string region = 5;
+  string tool = 6; // aws / s3cmd / ""
+}

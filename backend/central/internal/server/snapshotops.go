@@ -18,6 +18,10 @@ func registerSnapshotOpsRoutes(s *Server, api *gin.RouterGroup) {
 		runScopedOp(s, c, "snapshot.manifest", map[string]any{"stamp": c.Query("stamp")}, 60)
 	})
 
+	so.GET("/s3", func(c *gin.Context) {
+		runScopedOp(s, c, "snapshot.s3.check", map[string]any{}, 60)
+	})
+
 	soAdmin := so.Group("", authsvc.Require(authsvc.PermSnapshotAdmin))
 	soAdmin.POST("/recover", func(c *gin.Context) {
 		var body struct {

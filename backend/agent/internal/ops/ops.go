@@ -380,6 +380,7 @@ func registerSnapshotOps(r *opregistry.Registry) {
 	decl("snapshot.manifest", "read", "", &vespercv1.SnapshotManifestRequest{}, &vespercv1.SnapshotManifestResponse{})
 	decl("snapshot.recover", "write", "snapshot", &vespercv1.SnapshotRecoverRequest{}, &vespercv1.SnapshotRecoverResponse{})
 	decl("snapshot.upload", "write", "snapshot", &vespercv1.SnapshotUploadRequest{}, &vespercv1.SnapshotUploadResponse{})
+	decl("snapshot.s3.check", "read", "", &vespercv1.SnapshotS3CheckRequest{}, &vespercv1.SnapshotS3CheckResponse{})
 }
 
 // registerSysinfoOps mirrors the five M2.3 host-tools ops into the agent op

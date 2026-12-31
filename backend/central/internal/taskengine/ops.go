@@ -422,6 +422,11 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.SnapshotUploadRequest{},
 			ResultProto:  &vespercv1.SnapshotUploadResponse{},
 		},
+		"snapshot.s3.check": {
+			Name: "snapshot.s3.check", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SnapshotS3CheckRequest{},
+			ResultProto:  &vespercv1.SnapshotS3CheckResponse{},
+		},
 		// M2.3 — host-tools family (overview/disks/network/journal/clean).
 		"sysinfo.overview": {
 			Name: "sysinfo.overview", Risk: "read", Privilege: "root",

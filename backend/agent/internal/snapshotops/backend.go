@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os/exec"
 	"os"
 	"path/filepath"
 	"sort"
@@ -27,6 +28,17 @@ type Backend interface {
 	Manifest(stamp string) (string, error)
 	Recover(stamp string, force bool) (int64, error)
 	Upload(stamp, remoteDir string) (string, error)
+	S3Check() (S3Status, error)
+}
+
+// S3Status is the provider config report.
+type S3Status struct {
+	Configured bool
+	Bucket     string
+	Prefix     string
+	Endpoint   string
+	Region     string
+	Tool       string
 }
 
 // FileBackend is the production Backend. Dir is the backup root;
@@ -320,6 +332,25 @@ type CodeError struct {
 func (e *CodeError) Error() string           { return e.Msg }
 func (e *CodeError) Unwrap() error           { return nil }
 func (e *CodeError) VesperErrorCode() string { return e.Code }
+
+// ---- s3 provider (M2.7) ---------------------------------------------------------------
+
+func (b *FileBackend) S3Check() (S3Status, error) {
+	p, ok := NewS3Provider()
+	if !ok {
+		return S3Status{}, nil
+	}
+	tool := ""
+	if _, err := exec.LookPath("aws"); err == nil {
+		tool = "aws"
+	} else if _, err := exec.LookPath("s3cmd"); err == nil {
+		tool = "s3cmd"
+	}
+	return S3Status{
+		Configured: true, Bucket: p.Bucket, Prefix: p.Prefix,
+		Endpoint: p.Endpoint, Region: p.Region, Tool: tool,
+	}, nil
+}
 
 // ---- recover (M2.4 batch 4) ------------------------------------------------------
 

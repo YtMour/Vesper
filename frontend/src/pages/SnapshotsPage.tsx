@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Camera, FileText, RefreshCw, RotateCcw, ShieldCheck, ShieldAlert, Trash2, Upload } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useSnapshotPost, useSnapshots, useLocalServer } from "../lib/hooks";
+import { api } from "../lib/api";
+import { useQuery } from "@tanstack/react-query";
 import type { SnapshotItem } from "../lib/types";
 import { useUi } from "../stores/ui";
 import {
@@ -41,6 +43,16 @@ export function SnapshotsPage() {
   const [recovering, setRecovering] = useState<SnapshotItem | null>(null);
   const [uploading, setUploading] = useState<SnapshotItem | null>(null);
   const [remoteDir, setRemoteDir] = useState("/var/lib/vesper/rootd/remote");
+  const s3 = useQuery({
+    queryKey: ["snapshot-s3", sid],
+    queryFn: async () => {
+      const r = await api.get<{ result?: { result?: { configured?: boolean; bucket?: string; prefix?: string; endpoint?: string; region?: string; tool?: string } } }>(
+        `/api/v1/servers/${sid}/snapshots/s3`,
+      );
+      return (r.result?.result ?? r.result) as { configured?: boolean; bucket?: string; prefix?: string; endpoint?: string; region?: string; tool?: string } | undefined;
+    },
+    enabled: !!sid,
+  });
   const [viewing, setViewing] = useState<SnapshotItem | null>(null);
   const [manifest, setManifest] = useState<string | null>(null);
 

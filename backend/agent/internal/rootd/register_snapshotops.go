@@ -79,6 +79,24 @@ func RegisterSnapshotOps(reg *RootRegistry, b snapshotops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "snapshot.s3.check",
+		Params: &vespercv1.SnapshotS3CheckRequest{},
+		Result: &vespercv1.SnapshotS3CheckResponse{},
+		Handler: func(ctx context.Context, _ proto.Message, _ string) (proto.Message, error) {
+			st, err := b.S3Check()
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SnapshotS3CheckResponse{
+				Configured: st.Configured, Bucket: st.Bucket, Prefix: st.Prefix,
+				Endpoint: st.Endpoint, Region: st.Region, Tool: st.Tool,
+			}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "snapshot.recover",
 		Params: &vespercv1.SnapshotRecoverRequest{},
 		Result: &vespercv1.SnapshotRecoverResponse{},
