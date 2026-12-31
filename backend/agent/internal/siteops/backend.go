@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -27,6 +28,15 @@ type Backend interface {
 	SSLOff(ctx context.Context, domain string) (SiteInfo, error)
 	Update(ctx context.Context, domain, content string) (SiteInfo, error)
 	Logs(ctx context.Context, domain string, lines int32) (string, string, error)
+	RecycleList() ([]RecycleEntry, error)
+	RecyclePurge(name string) (int64, error)
+}
+
+// RecycleEntry is one recycle-bin entry.
+type RecycleEntry struct {
+	Name    string
+	Domain  string
+	Created string // RFC3339
 }
 
 // SiteInfo is create/remove's payload.
@@ -125,7 +135,80 @@ func (b *SiteBackend) Remove(ctx context.Context, domain string) (SiteInfo, erro
 		_ = os.Symlink(filepath.Join("..", "sites-available", domain), b.enabled(domain))
 		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "已恢复：" + err.Error()}
 	}
+	// recycle: move the vhost file into the bin
+	b.recycle(domain, raw)
 	return SiteInfo{Domain: domain, File: avail}, nil
+}
+
+// recycleDir is the bin root.
+func (b *SiteBackend) recycleDir() string {
+	return "/var/lib/vesper/rootd/recycle"
+}
+
+// recycle moves a vhost file into the bin (best-effort; the delete already
+// succeeded, a failed move just loses the copy).
+func (b *SiteBackend) recycle(domain string, raw []byte) {
+	dir := b.recycleDir()
+	_ = os.MkdirAll(dir, 0o755)
+	stamp := time.Now().UTC().Format("20060102-150405")
+	name := domain + "-" + stamp
+	_ = os.WriteFile(filepath.Join(dir, name), raw, 0o644)
+}
+
+// RecycleList enumerates the bin.
+func (b *SiteBackend) RecycleList() ([]RecycleEntry, error) {
+	dir := b.recycleDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, nil // no bin yet
+	}
+	var out []RecycleEntry
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		domain := e.Name()
+		if idx := strings.LastIndex(domain, "-2"); idx > 0 {
+			domain = domain[:idx]
+		}
+		out = append(out, RecycleEntry{
+			Name: e.Name(), Domain: domain,
+			Created: fi.ModTime().UTC().Format(time.RFC3339),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
+	return out, nil
+}
+
+// RecyclePurge removes one entry or the whole bin; returns the file count.
+func (b *SiteBackend) RecyclePurge(name string) (int64, error) {
+	dir := b.recycleDir()
+	if name == "" {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return 0, nil
+		}
+		var n int64
+		for _, e := range entries {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+			n++
+		}
+		return n, nil
+	}
+	// one entry: validate the name shape (no slashes)
+	if strings.ContainsAny(name, "/\\") || strings.Contains(name, "..") {
+		return 0, &CodeError{Code: CodeValidation, Msg: "回收站条目名无效"}
+	}
+	target := filepath.Join(dir, name)
+	if _, err := os.Stat(target); err != nil {
+		return 0, &CodeError{Code: CodeNotFound, Msg: "回收站条目不存在：" + name}
+	}
+	_ = os.Remove(target)
+	return 1, nil
 }
 
 // ---- read ------------------------------------------------------------------------------

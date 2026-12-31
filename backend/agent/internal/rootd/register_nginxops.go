@@ -60,6 +60,22 @@ func RegisterNginxOps(reg *RootRegistry, b nginxops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "nginx.logs",
+		Params: &vespercv1.NginxLogsRequest{},
+		Result: &vespercv1.NginxLogsResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.NginxLogsRequest)
+			content, path, err := b.Logs(ctx, r.GetFile(), r.GetLines())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.NginxLogsResponse{Path: path, Content: content}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "nginx.action",
 		Params: &vespercv1.NginxActionRequest{},
 		Result: &vespercv1.NginxActionResponse{},

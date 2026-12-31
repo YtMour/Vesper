@@ -789,6 +789,242 @@ func (x *SiteReadResponse) GetContent() string {
 	return ""
 }
 
+type SiteRecycleEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"` // <domain>-<stamp>
+	Domain        string                 `protobuf:"bytes,2,opt,name=domain,proto3" json:"domain,omitempty"`
+	Created       string                 `protobuf:"bytes,3,opt,name=created,proto3" json:"created,omitempty"` // RFC3339 mtime
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SiteRecycleEntry) Reset() {
+	*x = SiteRecycleEntry{}
+	mi := &file_vesper_v1_site_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteRecycleEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteRecycleEntry) ProtoMessage() {}
+
+func (x *SiteRecycleEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_site_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteRecycleEntry.ProtoReflect.Descriptor instead.
+func (*SiteRecycleEntry) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_site_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SiteRecycleEntry) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SiteRecycleEntry) GetDomain() string {
+	if x != nil {
+		return x.Domain
+	}
+	return ""
+}
+
+func (x *SiteRecycleEntry) GetCreated() string {
+	if x != nil {
+		return x.Created
+	}
+	return ""
+}
+
+type SiteRecycleListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SiteRecycleListRequest) Reset() {
+	*x = SiteRecycleListRequest{}
+	mi := &file_vesper_v1_site_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteRecycleListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteRecycleListRequest) ProtoMessage() {}
+
+func (x *SiteRecycleListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_site_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteRecycleListRequest.ProtoReflect.Descriptor instead.
+func (*SiteRecycleListRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_site_proto_rawDescGZIP(), []int{15}
+}
+
+type SiteRecycleListResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*SiteRecycleEntry    `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SiteRecycleListResponse) Reset() {
+	*x = SiteRecycleListResponse{}
+	mi := &file_vesper_v1_site_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteRecycleListResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteRecycleListResponse) ProtoMessage() {}
+
+func (x *SiteRecycleListResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_site_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteRecycleListResponse.ProtoReflect.Descriptor instead.
+func (*SiteRecycleListResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_site_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SiteRecycleListResponse) GetEntries() []*SiteRecycleEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+type SiteRecyclePurgeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"` // empty = purge the whole bin
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SiteRecyclePurgeRequest) Reset() {
+	*x = SiteRecyclePurgeRequest{}
+	mi := &file_vesper_v1_site_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteRecyclePurgeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteRecyclePurgeRequest) ProtoMessage() {}
+
+func (x *SiteRecyclePurgeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_site_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteRecyclePurgeRequest.ProtoReflect.Descriptor instead.
+func (*SiteRecyclePurgeRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_site_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SiteRecyclePurgeRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type SiteRecyclePurgeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Removed       int64                  `protobuf:"varint,2,opt,name=removed,proto3" json:"removed,omitempty"` // files removed
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SiteRecyclePurgeResponse) Reset() {
+	*x = SiteRecyclePurgeResponse{}
+	mi := &file_vesper_v1_site_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteRecyclePurgeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteRecyclePurgeResponse) ProtoMessage() {}
+
+func (x *SiteRecyclePurgeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_site_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteRecyclePurgeResponse.ProtoReflect.Descriptor instead.
+func (*SiteRecyclePurgeResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_site_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SiteRecyclePurgeResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SiteRecyclePurgeResponse) GetRemoved() int64 {
+	if x != nil {
+		return x.Removed
+	}
+	return 0
+}
+
 var File_vesper_v1_site_proto protoreflect.FileDescriptor
 
 var file_vesper_v1_site_proto_rawDesc = string([]byte{
@@ -860,17 +1096,37 @@ var file_vesper_v1_site_proto_rawDesc = string([]byte{
 	0x64, 0x6f, 0x6d, 0x61, 0x69, 0x6e, 0x12, 0x12, 0x0a, 0x04, 0x66, 0x69, 0x6c, 0x65, 0x18, 0x02,
 	0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x66, 0x69, 0x6c, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x63, 0x6f,
 	0x6e, 0x74, 0x65, 0x6e, 0x74, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x63, 0x6f, 0x6e,
-	0x74, 0x65, 0x6e, 0x74, 0x42, 0x94, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x76, 0x65, 0x73,
-	0x70, 0x65, 0x72, 0x2e, 0x76, 0x31, 0x42, 0x09, 0x53, 0x69, 0x74, 0x65, 0x50, 0x72, 0x6f, 0x74,
-	0x6f, 0x50, 0x01, 0x5a, 0x33, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f,
-	0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x61, 0x70,
-	0x69, 0x2f, 0x67, 0x65, 0x6e, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x31, 0x3b,
-	0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x76, 0x31, 0xa2, 0x02, 0x03, 0x56, 0x58, 0x58, 0xaa, 0x02,
-	0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x56, 0x31, 0xca, 0x02, 0x09, 0x56, 0x65, 0x73,
-	0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0xe2, 0x02, 0x15, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c,
-	0x56, 0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02,
-	0x0a, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f,
-	0x74, 0x6f, 0x33,
+	0x74, 0x65, 0x6e, 0x74, 0x22, 0x58, 0x0a, 0x10, 0x53, 0x69, 0x74, 0x65, 0x52, 0x65, 0x63, 0x79,
+	0x63, 0x6c, 0x65, 0x45, 0x6e, 0x74, 0x72, 0x79, 0x12, 0x12, 0x0a, 0x04, 0x6e, 0x61, 0x6d, 0x65,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x16, 0x0a, 0x06,
+	0x64, 0x6f, 0x6d, 0x61, 0x69, 0x6e, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x64, 0x6f,
+	0x6d, 0x61, 0x69, 0x6e, 0x12, 0x18, 0x0a, 0x07, 0x63, 0x72, 0x65, 0x61, 0x74, 0x65, 0x64, 0x18,
+	0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x63, 0x72, 0x65, 0x61, 0x74, 0x65, 0x64, 0x22, 0x18,
+	0x0a, 0x16, 0x53, 0x69, 0x74, 0x65, 0x52, 0x65, 0x63, 0x79, 0x63, 0x6c, 0x65, 0x4c, 0x69, 0x73,
+	0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x22, 0x50, 0x0a, 0x17, 0x53, 0x69, 0x74, 0x65,
+	0x52, 0x65, 0x63, 0x79, 0x63, 0x6c, 0x65, 0x4c, 0x69, 0x73, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f,
+	0x6e, 0x73, 0x65, 0x12, 0x35, 0x0a, 0x07, 0x65, 0x6e, 0x74, 0x72, 0x69, 0x65, 0x73, 0x18, 0x01,
+	0x20, 0x03, 0x28, 0x0b, 0x32, 0x1b, 0x2e, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x76, 0x31,
+	0x2e, 0x53, 0x69, 0x74, 0x65, 0x52, 0x65, 0x63, 0x79, 0x63, 0x6c, 0x65, 0x45, 0x6e, 0x74, 0x72,
+	0x79, 0x52, 0x07, 0x65, 0x6e, 0x74, 0x72, 0x69, 0x65, 0x73, 0x22, 0x2d, 0x0a, 0x17, 0x53, 0x69,
+	0x74, 0x65, 0x52, 0x65, 0x63, 0x79, 0x63, 0x6c, 0x65, 0x50, 0x75, 0x72, 0x67, 0x65, 0x52, 0x65,
+	0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x12, 0x0a, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x22, 0x48, 0x0a, 0x18, 0x53, 0x69, 0x74,
+	0x65, 0x52, 0x65, 0x63, 0x79, 0x63, 0x6c, 0x65, 0x50, 0x75, 0x72, 0x67, 0x65, 0x52, 0x65, 0x73,
+	0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x12, 0x0a, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x04, 0x6e, 0x61, 0x6d, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x72, 0x65, 0x6d,
+	0x6f, 0x76, 0x65, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x03, 0x52, 0x07, 0x72, 0x65, 0x6d, 0x6f,
+	0x76, 0x65, 0x64, 0x42, 0x94, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x76, 0x65, 0x73, 0x70,
+	0x65, 0x72, 0x2e, 0x76, 0x31, 0x42, 0x09, 0x53, 0x69, 0x74, 0x65, 0x50, 0x72, 0x6f, 0x74, 0x6f,
+	0x50, 0x01, 0x5a, 0x33, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x76,
+	0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x61, 0x70, 0x69,
+	0x2f, 0x67, 0x65, 0x6e, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x31, 0x3b, 0x76,
+	0x65, 0x73, 0x70, 0x65, 0x72, 0x76, 0x31, 0xa2, 0x02, 0x03, 0x56, 0x58, 0x58, 0xaa, 0x02, 0x09,
+	0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x56, 0x31, 0xca, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70,
+	0x65, 0x72, 0x5c, 0x56, 0x31, 0xe2, 0x02, 0x15, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56,
+	0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a,
+	0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74,
+	0x6f, 0x33,
 })
 
 var (
@@ -885,29 +1141,35 @@ func file_vesper_v1_site_proto_rawDescGZIP() []byte {
 	return file_vesper_v1_site_proto_rawDescData
 }
 
-var file_vesper_v1_site_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_vesper_v1_site_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_vesper_v1_site_proto_goTypes = []any{
-	(*SiteCreateRequest)(nil),  // 0: vesper.v1.SiteCreateRequest
-	(*SiteCreateResponse)(nil), // 1: vesper.v1.SiteCreateResponse
-	(*SiteRemoveRequest)(nil),  // 2: vesper.v1.SiteRemoveRequest
-	(*SiteRemoveResponse)(nil), // 3: vesper.v1.SiteRemoveResponse
-	(*SiteUpdateRequest)(nil),  // 4: vesper.v1.SiteUpdateRequest
-	(*SiteUpdateResponse)(nil), // 5: vesper.v1.SiteUpdateResponse
-	(*SiteLogsRequest)(nil),    // 6: vesper.v1.SiteLogsRequest
-	(*SiteLogsResponse)(nil),   // 7: vesper.v1.SiteLogsResponse
-	(*SiteSSLRequest)(nil),     // 8: vesper.v1.SiteSSLRequest
-	(*SiteSSLResponse)(nil),    // 9: vesper.v1.SiteSSLResponse
-	(*SiteSSLOffRequest)(nil),  // 10: vesper.v1.SiteSSLOffRequest
-	(*SiteSSLOffResponse)(nil), // 11: vesper.v1.SiteSSLOffResponse
-	(*SiteReadRequest)(nil),    // 12: vesper.v1.SiteReadRequest
-	(*SiteReadResponse)(nil),   // 13: vesper.v1.SiteReadResponse
+	(*SiteCreateRequest)(nil),        // 0: vesper.v1.SiteCreateRequest
+	(*SiteCreateResponse)(nil),       // 1: vesper.v1.SiteCreateResponse
+	(*SiteRemoveRequest)(nil),        // 2: vesper.v1.SiteRemoveRequest
+	(*SiteRemoveResponse)(nil),       // 3: vesper.v1.SiteRemoveResponse
+	(*SiteUpdateRequest)(nil),        // 4: vesper.v1.SiteUpdateRequest
+	(*SiteUpdateResponse)(nil),       // 5: vesper.v1.SiteUpdateResponse
+	(*SiteLogsRequest)(nil),          // 6: vesper.v1.SiteLogsRequest
+	(*SiteLogsResponse)(nil),         // 7: vesper.v1.SiteLogsResponse
+	(*SiteSSLRequest)(nil),           // 8: vesper.v1.SiteSSLRequest
+	(*SiteSSLResponse)(nil),          // 9: vesper.v1.SiteSSLResponse
+	(*SiteSSLOffRequest)(nil),        // 10: vesper.v1.SiteSSLOffRequest
+	(*SiteSSLOffResponse)(nil),       // 11: vesper.v1.SiteSSLOffResponse
+	(*SiteReadRequest)(nil),          // 12: vesper.v1.SiteReadRequest
+	(*SiteReadResponse)(nil),         // 13: vesper.v1.SiteReadResponse
+	(*SiteRecycleEntry)(nil),         // 14: vesper.v1.SiteRecycleEntry
+	(*SiteRecycleListRequest)(nil),   // 15: vesper.v1.SiteRecycleListRequest
+	(*SiteRecycleListResponse)(nil),  // 16: vesper.v1.SiteRecycleListResponse
+	(*SiteRecyclePurgeRequest)(nil),  // 17: vesper.v1.SiteRecyclePurgeRequest
+	(*SiteRecyclePurgeResponse)(nil), // 18: vesper.v1.SiteRecyclePurgeResponse
 }
 var file_vesper_v1_site_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	14, // 0: vesper.v1.SiteRecycleListResponse.entries:type_name -> vesper.v1.SiteRecycleEntry
+	1,  // [1:1] is the sub-list for method output_type
+	1,  // [1:1] is the sub-list for method input_type
+	1,  // [1:1] is the sub-list for extension type_name
+	1,  // [1:1] is the sub-list for extension extendee
+	0,  // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_vesper_v1_site_proto_init() }
@@ -921,7 +1183,7 @@ func file_vesper_v1_site_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vesper_v1_site_proto_rawDesc), len(file_vesper_v1_site_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

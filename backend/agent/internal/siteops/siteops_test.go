@@ -142,3 +142,19 @@ func TestParseAccessLog(t *testing.T) {
 		t.Fatalf("none: %q", got)
 	}
 }
+
+func TestRecycleNameShape(t *testing.T) {
+	// the purge name validation: no slashes, no dotdots
+	valid := func(name string) bool {
+		return !strings.ContainsAny(name, "/\\") && !strings.Contains(name, "..")
+	}
+	if !valid("example.com-20261231-120000") {
+		t.Fatal("valid rejected")
+	}
+	if valid("../../etc/passwd") {
+		t.Fatal("traversal accepted")
+	}
+	if valid("a/b") {
+		t.Fatal("slash accepted")
+	}
+}

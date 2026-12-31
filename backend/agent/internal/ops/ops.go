@@ -456,6 +456,7 @@ func registerNginxOps(r *opregistry.Registry) {
 	decl("nginx.status", "read", "", &vespercv1.NginxStatusRequest{}, &vespercv1.NginxStatusResponse{})
 	decl("nginx.vhosts", "read", "", &vespercv1.NginxVhostsRequest{}, &vespercv1.NginxVhostsResponse{})
 	decl("nginx.action", "write", "nginx", &vespercv1.NginxActionRequest{}, &vespercv1.NginxActionResponse{})
+	decl("nginx.logs", "read", "", &vespercv1.NginxLogsRequest{}, &vespercv1.NginxLogsResponse{})
 }
 
 // registerSiteOps mirrors the three M2.3 site ops into the agent op
@@ -478,6 +479,8 @@ func registerSiteOps(r *opregistry.Registry) {
 	decl("site.update", "write", "site", &vespercv1.SiteUpdateRequest{}, &vespercv1.SiteUpdateResponse{})
 	decl("site.logs", "read", "", &vespercv1.SiteLogsRequest{}, &vespercv1.SiteLogsResponse{})
 	decl("site.read", "read", "", &vespercv1.SiteReadRequest{}, &vespercv1.SiteReadResponse{})
+	decl("site.recycle.list", "read", "", &vespercv1.SiteRecycleListRequest{}, &vespercv1.SiteRecycleListResponse{})
+	decl("site.recycle.purge", "write", "site", &vespercv1.SiteRecyclePurgeRequest{}, &vespercv1.SiteRecyclePurgeResponse{})
 }
 
 // registerNetworkOps mirrors the two M2.3 network ops into the agent op

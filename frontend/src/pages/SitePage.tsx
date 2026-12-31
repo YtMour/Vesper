@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, Eye, FileText, Globe, Lock, Pencil, Plus, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useLocalServer, useNginxPost, useNginxStatus, useNginxVhosts, useSiteRead } from "../lib/hooks";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { NginxVhost } from "../lib/types";
 import { useUi } from "../stores/ui";
@@ -47,6 +48,9 @@ export function SitePage() {
   const [editContent, setEditContent] = useState("");
   const [logsDomain, setLogsDomain] = useState<string>("");
   const [logsOut, setLogsOut] = useState<string | null>(null);
+  const [logFile, setLogFile] = useState("access.log");
+  const [recycleOpen, setRecycleOpen] = useState(false);
+  const [purging, setPurging] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string>("");
   const siteRead = useSiteRead(sid, viewing);
 
@@ -155,6 +159,30 @@ export function SitePage() {
       setLogsOut((inner?.content || "(无日志)") + (inner?.path ? `\n--- ${inner.path}` : ""));
     } catch (e) {
       setLogsOut("错误：" + errMessage(e));
+    }
+  };
+
+  const recycle = useQuery({
+    queryKey: ["site-recycle", sid],
+    queryFn: async () => {
+      const r = await api.get<{ status: string; result?: { result?: { entries?: { name: string; domain: string; created: string }[] } } }>(
+        `/api/v1/servers/${sid}/sites/recycle`,
+      );
+      const inner = (r.result?.result ?? r.result) as { entries?: { name: string; domain: string; created: string }[] } | undefined;
+      return inner?.entries ?? [];
+    },
+    enabled: !!sid && recycleOpen,
+  });
+
+  const doPurge = async (name?: string) => {
+    try {
+      await post.mutateAsync({ url: "/sites/recycle/purge", body: { name: name ?? "" } });
+      toast(name ? "已清除" : "回收站已清空");
+      setPurging(null);
+      void recycle.refetch();
+      void vhosts.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
     }
   };
 
@@ -314,6 +342,56 @@ export function SitePage() {
         )}
       </Card>
 
+      <Card>
+        <CardHeader
+          title="回收站"
+          action={
+            <span className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setRecycleOpen((v) => !v)}>
+                {recycleOpen ? "收起" : "展开"}
+              </Button>
+              <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => void doPurge()}>
+                清空
+              </Button>
+            </span>
+          }
+        />
+        {recycleOpen && (
+          <>
+            {recycle.isLoading && <div className="p-4"><Spinner /></div>}
+            {recycle.data && recycle.data.length === 0 && (
+              <div className="p-4 text-sm text-muted-foreground">回收站是空的。</div>
+            )}
+            {recycle.data && recycle.data.length > 0 && (
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>条目</Th>
+                    <Th>域名</Th>
+                    <Th>时间</Th>
+                    <Th className="text-right">操作</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recycle.data.map((e) => (
+                    <Tr key={e.name}>
+                      <Td><Mono className="text-xs">{e.name}</Mono></Td>
+                      <Td><Mono>{e.domain}</Mono></Td>
+                      <Td className="text-xs text-muted-foreground">{e.created}</Td>
+                      <Td className="text-right">
+                        <Button variant="ghost" size="sm" onClick={() => setPurging(e.name)}>
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </>
+        )}
+      </Card>
+
       <Dialog open={creating} onClose={() => setCreating(false)} title="新建站点">
         <div className="space-y-3">
           <Input placeholder="域名（如 example.com）" value={domain} onChange={(e) => setDomain(e.target.value)} autoFocus />
@@ -351,7 +429,22 @@ export function SitePage() {
       </Dialog>
 
       <Dialog open={!!logsDomain} onClose={() => setLogsDomain("")} title={`访问日志（${logsDomain}）`}>
-        <pre className="max-h-[60vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{logsOut ?? "读取中…"}</pre>
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <select
+              className="rounded border border-border bg-background px-2 py-1 text-xs"
+              value={logFile}
+              onChange={(e) => {
+                setLogFile(e.target.value);
+                void openLogs(logsDomain);
+              }}
+            >
+              <option value="access.log">access.log</option>
+              <option value="error.log">error.log</option>
+            </select>
+          </div>
+          <pre className="max-h-[60vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{logsOut ?? "读取中…"}</pre>
+        </div>
       </Dialog>
 
       <Dialog open={!!sslDomain} onClose={() => setSslDomain("")} title={`启用 SSL（${sslDomain}）`}>
@@ -379,6 +472,17 @@ export function SitePage() {
           </div>
         </div>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!purging}
+        title={purging ? `清除 ${purging}` : "清空回收站"}
+        description="删除回收站里的 vhost 文件副本。"
+        confirmLabel="清除"
+        tone="danger"
+        busy={post.isPending}
+        onConfirm={() => void doPurge(purging ?? undefined)}
+        onClose={() => setPurging(null)}
+      />
 
       <ConfirmDialog
         open={!!removing}

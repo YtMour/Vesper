@@ -22,6 +22,7 @@ type Backend interface {
 	Status() (StatusResult, error)
 	Vhosts() ([]Vhost, error)
 	Action(ctx context.Context, action string, force bool) (string, error)
+	Logs(ctx context.Context, file string, lines int32) (string, string, error)
 }
 
 // StatusResult is nginx.status's payload.
@@ -250,6 +251,40 @@ func (b *SysBackend) Action(ctx context.Context, action string, force bool) (str
 		return "", &CodeError{Code: CodeNginx, Msg: fmt.Sprintf("systemctl %s: %v %s", action, err, text)}
 	}
 	return text, nil
+}
+
+// ---- logs --------------------------------------------------------------------------------
+
+// Logs tails one file under /var/log/nginx.
+func (b *SysBackend) Logs(ctx context.Context, file string, lines int32) (string, string, error) {
+	if file == "" {
+		file = "access.log"
+	}
+	// name validation: no slashes, no dotdots
+	if strings.ContainsAny(file, "/\\") || strings.Contains(file, "..") {
+		return "", "", &CodeError{Code: CodeNginx, Msg: "日志文件名无效"}
+	}
+	if lines <= 0 {
+		lines = 200
+	}
+	if lines > 2000 {
+		lines = 2000
+	}
+	path := "/var/log/nginx/" + file
+	if _, err := os.Stat(path); err != nil {
+		return "", path, &CodeError{Code: CodeNginx, Msg: "日志不存在：" + path}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "tail", "-n", fmt.Sprint(lines), path).CombinedOutput()
+	if err != nil && len(out) == 0 {
+		return "", path, &CodeError{Code: CodeNginx, Msg: "tail: " + err.Error()}
+	}
+	text := string(out)
+	if len(text) > 256*1024 {
+		text = text[len(text)-256*1024:]
+	}
+	return text, path, nil
 }
 
 // ---- typed errors -----------------------------------------------------------------------

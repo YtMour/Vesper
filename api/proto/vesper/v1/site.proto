@@ -107,3 +107,29 @@ message SiteReadResponse {
   string file = 2;
   string content = 3;
 }
+// ---- site.recycle (M2.4 batch 2) ----------------------------------------------------
+//
+// site.remove moves the vhost pair into the recycle bin instead of
+// deleting: /var/lib/vesper/rootd/recycle/<domain>-<stamp>/. site.recycle.list
+// enumerates the bin; site.recycle.purge empties it (or one entry).
+
+message SiteRecycleEntry {
+  string name = 1;     // <domain>-<stamp>
+  string domain = 2;
+  string created = 3;  // RFC3339 mtime
+}
+
+message SiteRecycleListRequest {}
+
+message SiteRecycleListResponse {
+  repeated SiteRecycleEntry entries = 1;
+}
+
+message SiteRecyclePurgeRequest {
+  string name = 1; // empty = purge the whole bin
+}
+
+message SiteRecyclePurgeResponse {
+  string name = 1;
+  int64 removed = 2; // files removed
+}

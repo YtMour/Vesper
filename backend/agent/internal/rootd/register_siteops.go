@@ -86,6 +86,43 @@ func RegisterSiteOps(reg *RootRegistry, b siteops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "site.recycle.list",
+		Params: &vespercv1.SiteRecycleListRequest{},
+		Result: &vespercv1.SiteRecycleListResponse{},
+		Handler: func(ctx context.Context, _ proto.Message, _ string) (proto.Message, error) {
+			entries, err := b.RecycleList()
+			if err != nil {
+				return nil, err
+			}
+			out := &vespercv1.SiteRecycleListResponse{}
+			for _, e := range entries {
+				out.Entries = append(out.Entries, &vespercv1.SiteRecycleEntry{
+					Name: e.Name, Domain: e.Domain, Created: e.Created,
+				})
+			}
+			return out, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "site.recycle.purge",
+		Params: &vespercv1.SiteRecyclePurgeRequest{},
+		Result: &vespercv1.SiteRecyclePurgeResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SiteRecyclePurgeRequest)
+			n, err := b.RecyclePurge(r.GetName())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SiteRecyclePurgeResponse{Name: r.GetName(), Removed: n}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "site.ssl",
 		Params: &vespercv1.SiteSSLRequest{},
 		Result: &vespercv1.SiteSSLResponse{},

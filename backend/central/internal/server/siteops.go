@@ -14,6 +14,9 @@ func registerSiteOpsRoutes(s *Server, api *gin.RouterGroup) {
 	sg.GET("/read", func(c *gin.Context) {
 		runScopedOp(s, c, "site.read", map[string]any{"domain": c.Query("domain")}, 60)
 	})
+	sg.GET("/recycle", func(c *gin.Context) {
+		runScopedOp(s, c, "site.recycle.list", map[string]any{}, 60)
+	})
 	sg.GET("/logs", func(c *gin.Context) {
 		params := map[string]any{"domain": c.Query("domain")}
 		if q := c.Query("lines"); q != "" {
@@ -47,6 +50,13 @@ func registerSiteOpsRoutes(s *Server, api *gin.RouterGroup) {
 		}
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "site.ssl.off", map[string]any{"domain": body.Domain}, 120)
+	})
+	sgAdmin.POST("/recycle/purge", func(c *gin.Context) {
+		var body struct {
+			Name string `json:"name"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "site.recycle.purge", map[string]any{"name": body.Name}, 90)
 	})
 	sgAdmin.POST("/update", func(c *gin.Context) {
 		var body struct {

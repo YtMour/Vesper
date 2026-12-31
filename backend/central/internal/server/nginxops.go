@@ -17,6 +17,16 @@ func registerNginxOpsRoutes(s *Server, api *gin.RouterGroup) {
 	ng.GET("/vhosts", func(c *gin.Context) {
 		runScopedOp(s, c, "nginx.vhosts", map[string]any{}, 90)
 	})
+	ng.GET("/logs", func(c *gin.Context) {
+		params := map[string]any{}
+		if q := c.Query("file"); q != "" {
+			params["file"] = q
+		}
+		if q := c.Query("lines"); q != "" {
+			params["lines"] = q
+		}
+		runScopedOp(s, c, "nginx.logs", params, 90)
+	})
 
 	ngAdmin := ng.Group("", authsvc.Require(authsvc.PermSiteAdmin))
 	ngAdmin.POST("/action", func(c *gin.Context) {

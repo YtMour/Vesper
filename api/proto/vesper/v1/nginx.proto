@@ -57,3 +57,14 @@ message NginxActionResponse {
   string action = 1;
   string output = 2; // nginx -t output / systemctl output
 }
+// ---- nginx.logs (M2.4 batch 2) ----------------------------------------------------
+
+message NginxLogsRequest {
+  string file = 1;    // log file name under /var/log/nginx (default access.log)
+  int32 lines = 2;    // default 200, max 2000
+}
+
+message NginxLogsResponse {
+  string path = 1;
+  string content = 2; // tail, ≤256KB
+}
