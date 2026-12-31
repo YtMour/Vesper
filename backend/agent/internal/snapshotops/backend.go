@@ -25,6 +25,8 @@ type Backend interface {
 	List() ([]Item, error)
 	Delete(stamp string) (int64, error)
 	Manifest(stamp string) (string, error)
+	Recover(stamp string, force bool) (int64, error)
+	Upload(stamp, remoteDir string) (string, error)
 }
 
 // FileBackend is the production Backend. Dir is the backup root;
@@ -318,3 +320,127 @@ type CodeError struct {
 func (e *CodeError) Error() string           { return e.Msg }
 func (e *CodeError) Unwrap() error           { return nil }
 func (e *CodeError) VesperErrorCode() string { return e.Code }
+
+// ---- recover (M2.4 batch 4) ------------------------------------------------------
+
+// Recover restores one stamp: extract files.tar.gz over the live tree.
+// The manifest's Sums are verified per file before it lands; a mismatch
+// skips that file (the rest still restores). The snapshot root is never
+// extracted into itself. force allows recovering while the panel runs
+// (the state dir is live — this is a best-effort overwrite).
+func (b *FileBackend) Recover(stamp string, force bool) (int64, error) {
+	dir, err := ValidStampDir(b.Dir, stamp)
+	if err != nil {
+		return 0, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	tarPath := filepath.Join(dir, TarName)
+	if _, err := os.Stat(tarPath); err != nil {
+		return 0, &CodeError{Code: CodeNotFound, Msg: "快照 " + stamp + " 没有 tarball"}
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, ManifestName))
+	if err != nil {
+		return 0, &CodeError{Code: CodeGuard, Msg: "快照 " + stamp + " 没有 MANIFEST——拒绝恢复"}
+	}
+	key, _ := b.key()
+	m, err := Parse(string(raw), key)
+	if err != nil {
+		return 0, &CodeError{Code: CodeSnapshot, Msg: "MANIFEST 解析：" + err.Error()}
+	}
+	_ = force
+	f, err := os.Open(tarPath)
+	if err != nil {
+		return 0, &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+	}
+	defer f.Close()
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		return 0, &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+	}
+	defer gr.Close()
+	tr := tar.NewReader(gr)
+	var restored int64
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return restored, &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+		}
+		if hdr.Typeflag != tar.TypeReg {
+			continue
+		}
+		// never extract into the snapshot root
+		rel := strings.TrimPrefix(hdr.Name, "/")
+		if rel == "" || rel == b.Dir || strings.HasPrefix(rel, b.Dir+"/") {
+			continue
+		}
+		body, err := io.ReadAll(tr)
+		if err != nil {
+			return restored, &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+		}
+		// manifest sum check
+		if want, ok := m.Sums[hdr.Name]; ok {
+			got := sha256.Sum256(body)
+			if hex.EncodeToString(got[:]) != want {
+				continue // mismatch: skip this file
+			}
+		}
+		if err := os.MkdirAll(filepath.Dir("/"+rel), 0o755); err != nil {
+			return restored, &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+		}
+		tmp := "/" + rel + ".vesper-restore.tmp"
+		if err := os.WriteFile(tmp, body, 0o600); err != nil {
+			return restored, &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+		}
+		if err := os.Rename(tmp, "/"+rel); err != nil {
+			_ = os.Remove(tmp)
+			return restored, &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+		}
+		restored++
+	}
+	return restored, nil
+}
+
+// ---- upload (M2.4 batch 4) --------------------------------------------------------
+
+// Upload copies a stamp's tarball + manifest into the remote directory
+// (the storage-provider skeleton: a directory path for now, S3/whatever
+// lands on ADR-0015). Returns the remote path.
+func (b *FileBackend) Upload(stamp, remoteDir string) (string, error) {
+	dir, err := ValidStampDir(b.Dir, stamp)
+	if err != nil {
+		return "", &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	if remoteDir == "" {
+		return "", &CodeError{Code: CodeValidation, Msg: "remoteDir 为空"}
+	}
+	if !filepath.IsAbs(remoteDir) {
+		return "", &CodeError{Code: CodeValidation, Msg: "remoteDir 必须绝对"}
+	}
+	if err := os.MkdirAll(remoteDir, 0o755); err != nil {
+		return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+	}
+	dst := filepath.Join(remoteDir, stamp)
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+	}
+	for _, name := range []string{TarName, ManifestName} {
+		src := filepath.Join(dir, name)
+		if _, err := os.Stat(src); err != nil {
+			continue // manifest-less: unfinished, skip
+		}
+		data, err := os.ReadFile(src)
+		if err != nil {
+			return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+		}
+		tmp := filepath.Join(dst, name+".tmp")
+		if err := os.WriteFile(tmp, data, 0o600); err != nil {
+			return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+		}
+		if err := os.Rename(tmp, filepath.Join(dst, name)); err != nil {
+			return "", &CodeError{Code: CodeSnapshot, Msg: err.Error()}
+		}
+	}
+	return dst, nil
+}

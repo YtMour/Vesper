@@ -79,6 +79,38 @@ func RegisterSnapshotOps(reg *RootRegistry, b snapshotops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "snapshot.recover",
+		Params: &vespercv1.SnapshotRecoverRequest{},
+		Result: &vespercv1.SnapshotRecoverResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SnapshotRecoverRequest)
+			n, err := b.Recover(r.GetStamp(), r.GetForce())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SnapshotRecoverResponse{Stamp: r.GetStamp(), Restored: n}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "snapshot.upload",
+		Params: &vespercv1.SnapshotUploadRequest{},
+		Result: &vespercv1.SnapshotUploadResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.SnapshotUploadRequest)
+			remote, err := b.Upload(r.GetStamp(), r.GetRemoteDir())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.SnapshotUploadResponse{Stamp: r.GetStamp(), RemotePath: remote}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "snapshot.manifest",
 		Params: &vespercv1.SnapshotManifestRequest{},
 		Result: &vespercv1.SnapshotManifestResponse{},

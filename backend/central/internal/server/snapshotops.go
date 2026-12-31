@@ -19,6 +19,22 @@ func registerSnapshotOpsRoutes(s *Server, api *gin.RouterGroup) {
 	})
 
 	soAdmin := so.Group("", authsvc.Require(authsvc.PermSnapshotAdmin))
+	soAdmin.POST("/recover", func(c *gin.Context) {
+		var body struct {
+			Stamp string `json:"stamp"`
+			Force bool   `json:"force"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "snapshot.recover", map[string]any{"stamp": body.Stamp, "force": body.Force}, 300)
+	})
+	soAdmin.POST("/upload", func(c *gin.Context) {
+		var body struct {
+			Stamp     string `json:"stamp"`
+			RemoteDir string `json:"remote_dir"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "snapshot.upload", map[string]any{"stamp": body.Stamp, "remote_dir": body.RemoteDir}, 300)
+	})
 	soAdmin.POST("", func(c *gin.Context) {
 		var body struct {
 			Name string   `json:"name"`

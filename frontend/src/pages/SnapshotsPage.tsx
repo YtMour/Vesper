@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Camera, FileText, RefreshCw, ShieldCheck, ShieldAlert, Trash2 } from "lucide-react";
+import { Camera, FileText, RefreshCw, RotateCcw, ShieldCheck, ShieldAlert, Trash2, Upload } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useSnapshotPost, useSnapshots, useLocalServer } from "../lib/hooks";
 import type { SnapshotItem } from "../lib/types";
@@ -10,6 +10,7 @@ import {
   Card,
   CardHeader,
   ConfirmDialog,
+  Dialog,
   ErrorState,
   Input,
   Mono,
@@ -37,6 +38,9 @@ export function SnapshotsPage() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState<SnapshotItem | null>(null);
+  const [recovering, setRecovering] = useState<SnapshotItem | null>(null);
+  const [uploading, setUploading] = useState<SnapshotItem | null>(null);
+  const [remoteDir, setRemoteDir] = useState("/var/lib/vesper/rootd/remote");
   const [viewing, setViewing] = useState<SnapshotItem | null>(null);
   const [manifest, setManifest] = useState<string | null>(null);
 
@@ -50,6 +54,32 @@ export function SnapshotsPage() {
       setCreating(false);
       setName("");
       toast(`快照 ${r.stamp} 已创建（${r.files} 个文件）`);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doRecover = async () => {
+    if (!recovering) return;
+    try {
+      const r = (await post.mutateAsync({ url: "/snapshots/recover", body: { stamp: recovering.stamp, force: true } })) as {
+        restored?: string;
+      };
+      toast(`快照 ${recovering.stamp} 已恢复（${r.restored} 个文件）`);
+      setRecovering(null);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  const doUpload = async () => {
+    if (!uploading) return;
+    try {
+      const r = (await post.mutateAsync({ url: "/snapshots/upload", body: { stamp: uploading.stamp, remote_dir: remoteDir } })) as {
+        remote_path?: string;
+      };
+      toast(`已上传：${r.remote_path}`);
+      setUploading(null);
     } catch (e) {
       toast(errMessage(e), "error");
     }
@@ -146,6 +176,12 @@ export function SnapshotsPage() {
                       <Button variant="ghost" size="sm" onClick={() => void viewManifest(s)} title="MANIFEST">
                         <FileText className="size-3.5" />
                       </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setRecovering(s)} title="恢复">
+                        <RotateCcw className="size-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setUploading(s)} title="上传">
+                        <Upload className="size-3.5" />
+                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => setDeleting(s)} title="删除">
                         <Trash2 className="size-3.5" />
                       </Button>
@@ -178,6 +214,28 @@ export function SnapshotsPage() {
           <Input placeholder="备注（可选）" value={name} onChange={(e) => setName(e.target.value)} />
         }
       />
+
+      <ConfirmDialog
+        open={!!recovering}
+        title={`恢复快照 ${recovering?.stamp ?? ""}`}
+        description="files.tar.gz 解回活动树，逐文件 SHA-256 对照 MANIFEST。快照根不.extract 进自己。force = 面板在跑也恢复（best-effort 覆盖）。"
+        confirmLabel="恢复"
+        tone="danger"
+        busy={post.isPending}
+        onConfirm={() => void doRecover()}
+        onClose={() => setRecovering(null)}
+      />
+
+      <Dialog open={!!uploading} onClose={() => setUploading(null)} title={`上传快照 ${uploading?.stamp ?? ""}`}>
+        <div className="space-y-3">
+          <Input value={remoteDir} onChange={(e) => setRemoteDir(e.target.value)} placeholder="/var/lib/vesper/rootd/remote" />
+          <div className="text-muted-foreground text-xs">tarball + MANIFEST 拷进远端目录（storage provider 骨架，S3 等留 ADR-0015）。</div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setUploading(null)}>取消</Button>
+            <Button size="sm" disabled={!remoteDir || post.isPending} onClick={() => void doUpload()}>上传</Button>
+          </div>
+        </div>
+      </Dialog>
 
       <ConfirmDialog
         open={!!deleting}

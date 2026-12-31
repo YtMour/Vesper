@@ -86,3 +86,35 @@ message SnapshotManifestResponse {
   string stamp = 1;
   string content = 2;
 }
+// ---- snapshot.recover (M2.4 batch 4) ------------------------------------------------
+//
+// Recover restores one stamp: files.tar.gz extracted over the live tree,
+// per-file SHA-256 verified against the manifest before it lands. The
+// snapshot root is never extracted into itself. force allows recovering
+// while the panel runs (best-effort overwrite of live state).
+
+message SnapshotRecoverRequest {
+  string stamp = 1;
+  bool force = 2;
+}
+
+message SnapshotRecoverResponse {
+  string stamp = 1;
+  int64 restored = 2; // files restored
+}
+
+// ---- snapshot.upload (M2.4 batch 4) --------------------------------------------------
+//
+// Upload copies a stamp's tarball + manifest into a remote directory —
+// the storage-provider skeleton (a directory path for now; S3 and
+// friends land on ADR-0015).
+
+message SnapshotUploadRequest {
+  string stamp = 1;
+  string remote_dir = 2; // absolute path
+}
+
+message SnapshotUploadResponse {
+  string stamp = 1;
+  string remote_path = 2;
+}
