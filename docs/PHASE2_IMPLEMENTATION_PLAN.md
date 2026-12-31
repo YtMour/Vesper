@@ -218,6 +218,14 @@ nginx.logrotate：写 /etc/logrotate.d/vesper-sites——daily、rotate 14、com
 
 **VPS E2E（2026-12-31）**：logrotate → path + sites=1 → content 有 daily/rotate 14/postrotate → 主机 `logrotate -d` 读配置无错 → 文件头核对。
 
+### M2.7 certbot 闭环（2026-12-31，batch 3）
+
+site.certbot：certbot --webroot 签发 + vhost 重写成 SSL 形态——一个 op 一个往返。vhost 模板已经服务 /.well-known/acme-challenge/（/var/www/certbot），--webroot 不需要 nginx 插件。签发成功 → RenderVhostSSL 重写 + validateAndReload + 失败恢复。
+
+**VPS E2E（2026-12-31，4 项）**：create e2e-certbot.com → certbot（**真跑**：账号注册 → ACME order → webroot 挑战 → CA 报 NXDOMAIN——e2e-certbot.com 没有 DNS，调用路径全通）→ 坏域名 → validation → 不存在站点 → not_found → remove。
+
+**真实签发路径**：有公网 DNS 的域名 → certbot 签发 → /etc/letsencrypt/live/<域名>/ → vhost 自动重写成 SSL。闭环。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
