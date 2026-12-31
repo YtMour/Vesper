@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Download,
   FileText,
+  Trash2 as RecycleIcon,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -18,7 +19,7 @@ import {
   UserCog,
   Wrench,
 } from "lucide-react";
-import { errMessage } from "../lib/api";
+import { api, errMessage } from "../lib/api";
 import { useFileList, useFilePost, useFileRead, useLocalServer } from "../lib/hooks";
 import type { FileEntry } from "../lib/types";
 import { useUi } from "../stores/ui";
@@ -78,6 +79,8 @@ export function FilesPage() {
   const [viewing, setViewing] = useState<FileEntry | null>(null);
   const [mkdirOpen, setMkdirOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [binOpen, setBinOpen] = useState(false);
+  const [bin, setBin] = useState<{ name: string; created: string; isDir: boolean; size: string }[] | null>(null);
   const [uploadName, setUploadName] = useState("");
   const [uploadB64, setUploadB64] = useState("");
   const [renaming, setRenaming] = useState<FileEntry | null>(null);
@@ -274,6 +277,18 @@ export function FilesPage() {
                         <Button variant="ghost" size="sm" onClick={() => setRemoving(e)} title="删除" aria-label="删除">
                           <Trash2 className="size-3.5" />
                         </Button>
+                        <Button variant="ghost" size="sm" title="回收站" aria-label="回收站" onClick={async () => {
+                          try {
+                            const full = path === "/" ? `/${e.name}` : `${path}/${e.name}`;
+                            await post.mutateAsync({ path: "/recycle", body: { path: full } });
+                            toast(`已移入回收站：${e.name}`);
+                            void list.refetch();
+                          } catch (err) {
+                            toast(errMessage(err), "error");
+                          }
+                        }}>
+                          <RecycleIcon className="size-3.5" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -293,6 +308,80 @@ export function FilesPage() {
       {mkdirOpen && <MkdirDialog path={path} busy={busy} onClose={() => setMkdirOpen(false)} onDone={() => setMkdirOpen(false)} />}
       {renaming && <RenameDialog entry={renaming} path={path} busy={busy} onClose={() => setRenaming(null)} onDone={() => setRenaming(null)} />}
       {chmodding && <ChmodDialog entry={chmodding} path={path} busy={busy} onClose={() => setChmodding(null)} onDone={() => setChmodding(null)} />}
+      <Card>
+        <CardHeader
+          title="文件回收站"
+          action={
+            <span className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => {
+                setBinOpen((v) => !v);
+                if (!binOpen) {
+                  api.get<{ result?: { result?: { entries?: { name: string; created: string; isDir: boolean; size: string }[] } } }>(
+                    `/api/v1/servers/${sid}/files/recycle`,
+                  ).then((r) => {
+                    const inner = (r.result?.result ?? r.result) as { entries?: { name: string; created: string; isDir: boolean; size: string }[] } | undefined;
+                    setBin(inner?.entries ?? []);
+                  }).catch(() => setBin([]));
+                }
+              }}>
+                {binOpen ? "收起" : "展开"}
+              </Button>
+              {binOpen && bin && bin.length > 0 && (
+                <Button variant="outline" size="sm" disabled={post.isPending} onClick={async () => {
+                  try {
+                    await post.mutateAsync({ path: "/recycle/purge", body: { name: "" } });
+                    toast("回收站已清空");
+                    setBin([]);
+                  } catch (e) {
+                    toast(errMessage(e), "error");
+                  }
+                }}>清空</Button>
+              )}
+            </span>
+          }
+        />
+        {binOpen && (
+          <>
+            {bin === null && <div className="p-4"><Spinner /></div>}
+            {bin !== null && bin.length === 0 && (
+              <div className="p-4 text-sm text-muted-foreground">回收站是空的。</div>
+            )}
+            {bin !== null && bin.length > 0 && (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-muted-foreground">
+                    <th className="px-4 py-2">条目</th>
+                    <th className="px-4 py-2">时间</th>
+                    <th className="px-4 py-2 text-right">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bin.map((e) => (
+                    <tr key={e.name} className="border-b last:border-0">
+                      <td className="px-4 py-2"><Mono className="text-xs">{e.name}</Mono></td>
+                      <td className="px-4 py-2 text-xs text-muted-foreground">{e.created}</td>
+                      <td className="px-4 py-2 text-right">
+                        <Button variant="ghost" size="sm" onClick={async () => {
+                          try {
+                            await post.mutateAsync({ path: "/recycle/purge", body: { name: e.name } });
+                            toast("已清除");
+                            setBin((prev) => prev ? prev.filter((x) => x.name !== e.name) : prev);
+                          } catch (err) {
+                            toast(errMessage(err), "error");
+                          }
+                        }}>
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+      </Card>
+
       {uploading && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setUploading(false)}>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">

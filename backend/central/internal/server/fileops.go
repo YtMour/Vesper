@@ -24,6 +24,9 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 	fo.GET("/download", func(c *gin.Context) {
 		runScopedOp(s, c, "file.download", map[string]any{"path": c.Query("path")}, 120)
 	})
+	fo.GET("/recycle", func(c *gin.Context) {
+		runScopedOp(s, c, "file.recycle.list", map[string]any{}, 60)
+	})
 
 	foAdmin := fo.Group("", authsvc.Require(authsvc.PermFileAdmin))
 	foAdmin.POST("", func(c *gin.Context) {
@@ -64,6 +67,20 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 		}
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "file.chmod", map[string]any{"path": body.Path, "mode": body.Mode}, 60)
+	})
+	foAdmin.POST("/recycle", func(c *gin.Context) {
+		var body struct {
+			Path string `json:"path"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.recycle", map[string]any{"path": body.Path}, 90)
+	})
+	foAdmin.POST("/recycle/purge", func(c *gin.Context) {
+		var body struct {
+			Name string `json:"name"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.recycle.purge", map[string]any{"name": body.Name}, 90)
 	})
 	foAdmin.POST("/upload", func(c *gin.Context) {
 		var body struct {

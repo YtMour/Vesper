@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -35,6 +36,17 @@ type Backend interface {
 	Upload(p, contentB64 string) (int64, error)
 	Download(p string) (string, string, int64, error)
 	RemoveRecursive(p string) (int64, error)
+	Recycle(p string) (string, error)
+	RecycleList() ([]RecycleEntry, error)
+	RecyclePurge(name string) (int64, error)
+}
+
+// RecycleEntry is one file recycle-bin entry.
+type RecycleEntry struct {
+	Name    string
+	Created string
+	IsDir   bool
+	Size    int64
 }
 
 // OSBackend is the production Backend (plain os calls).
@@ -435,4 +447,89 @@ func (b *OSBackend) RemoveRecursive(p string) (int64, error) {
 		return 0, err
 	}
 	return freed, nil
+}
+
+// ---- file recycle bin (M2.6) --------------------------------------------------------
+
+// RecycleDir is the file bin root.
+func RecycleDir() string {
+	return "/var/lib/vesper/rootd/recycle"
+}
+
+// Recycle moves a file or directory into the bin (recursive for dirs).
+func (b *OSBackend) Recycle(p string) (string, error) {
+	if _, err := os.Stat(p); err != nil {
+		return "", err
+	}
+	dir := RecycleDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	stamp := time.Now().UTC().Format("20060102-150405")
+	name := stamp + "-" + strings.TrimLeft(filepath.Base(p), "/")
+	// collision
+	cand := filepath.Join(dir, name)
+	for i := 2; i < 100; i++ {
+		if _, err := os.Stat(cand); os.IsNotExist(err) {
+			break
+		}
+		cand = filepath.Join(dir, fmt.Sprintf("%s-%d-%s", stamp, i, strings.TrimLeft(filepath.Base(p), "/")))
+		name = filepath.Base(cand)
+	}
+	if err := os.Rename(p, cand); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// RecycleList enumerates the bin.
+func (b *OSBackend) RecycleList() ([]RecycleEntry, error) {
+	dir := RecycleDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, nil
+	}
+	var out []RecycleEntry
+	for _, e := range entries {
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		size := int64(0)
+		if !e.IsDir() {
+			size = fi.Size()
+		}
+		out = append(out, RecycleEntry{
+			Name: e.Name(), Created: fi.ModTime().UTC().Format(time.RFC3339),
+			IsDir: e.IsDir(), Size: size,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
+	return out, nil
+}
+
+// RecyclePurge removes one entry or the whole bin.
+func (b *OSBackend) RecyclePurge(name string) (int64, error) {
+	dir := RecycleDir()
+	if name == "" {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return 0, nil
+		}
+		var n int64
+		for _, e := range entries {
+			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+			n++
+		}
+		return n, nil
+	}
+	if strings.ContainsAny(name, "/\\") || strings.Contains(name, "..") {
+		return 0, &CodeError{Code: CodeFile, Msg: "回收站条目名无效"}
+	}
+	target := filepath.Join(dir, name)
+	if _, err := os.Stat(target); err != nil {
+		return 0, &CodeError{Code: CodeNotFound, Msg: "回收站条目不存在：" + name}
+	}
+	_ = os.RemoveAll(target)
+	return 1, nil
 }

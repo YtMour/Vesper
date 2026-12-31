@@ -345,6 +345,21 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.FileDownloadRequest{},
 			ResultProto:  &vespercv1.FileDownloadResponse{},
 		},
+		"file.recycle": {
+			Name: "file.recycle", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileRecycleRequest{},
+			ResultProto:  &vespercv1.FileRecycleResponse{},
+		},
+		"file.recycle.list": {
+			Name: "file.recycle.list", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.FileRecycleListRequest{},
+			ResultProto:  &vespercv1.FileRecycleListResponse{},
+		},
+		"file.recycle.purge": {
+			Name: "file.recycle.purge", Risk: "write", Privilege: "root",
+			RequestProto: &vespercv1.FileRecyclePurgeRequest{},
+			ResultProto:  &vespercv1.FileRecyclePurgeResponse{},
+		},
 		// M2.3 — process & unit family (/proc, ss, systemctl).
 		"process.list": {
 			Name: "process.list", Risk: "read", Privilege: "root",

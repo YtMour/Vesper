@@ -197,3 +197,42 @@ message FileDownloadResponse {
   string content_b64 = 3; // base64 (for binary)
   int64 size = 4;
 }
+
+// ---- file.recycle (M2.6 batch 5) ---------------------------------------------------
+//
+// file.recycle moves a file or directory into the file recycle bin
+// (/var/lib/vesper/rootd/recycle/) instead of deleting it — the site
+// family's recycle story applied to the file manager. Recursive: a
+// directory moves whole. file.recycle.list enumerates the bin;
+// file.recycle.purge empties it or one entry.
+
+message FileRecycleRequest {
+  string path = 1;
+}
+
+message FileRecycleResponse {
+  string path = 1;
+  string entry = 2; // the bin entry name
+}
+
+message FileRecycleListRequest {}
+
+message FileRecycleEntry {
+  string name = 1;
+  string created = 2; // RFC3339
+  bool is_dir = 3;
+  int64 size = 4;
+}
+
+message FileRecycleListResponse {
+  repeated FileRecycleEntry entries = 1;
+}
+
+message FileRecyclePurgeRequest {
+  string name = 1; // empty = purge the whole bin
+}
+
+message FileRecyclePurgeResponse {
+  string name = 1;
+  int64 removed = 2;
+}

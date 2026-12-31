@@ -240,6 +240,63 @@ func RegisterFileOps(reg *RootRegistry, b fileops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "file.recycle",
+		Params: &vespercv1.FileRecycleRequest{},
+		Result: &vespercv1.FileRecycleResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileRecycleRequest)
+			p, err := fileops.ValidatePath(r.GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: err.Error()}
+			}
+			name, err := b.Recycle(p)
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileRecycleResponse{Path: p, Entry: name}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.recycle.list",
+		Params: &vespercv1.FileRecycleListRequest{},
+		Result: &vespercv1.FileRecycleListResponse{},
+		Handler: func(ctx context.Context, _ proto.Message, _ string) (proto.Message, error) {
+			entries, err := b.RecycleList()
+			if err != nil {
+				return nil, err
+			}
+			out := &vespercv1.FileRecycleListResponse{}
+			for _, e := range entries {
+				out.Entries = append(out.Entries, &vespercv1.FileRecycleEntry{
+					Name: e.Name, Created: e.Created, IsDir: e.IsDir, Size: e.Size,
+				})
+			}
+			return out, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.recycle.purge",
+		Params: &vespercv1.FileRecyclePurgeRequest{},
+		Result: &vespercv1.FileRecyclePurgeResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileRecyclePurgeRequest)
+			n, err := b.RecyclePurge(r.GetName())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileRecyclePurgeResponse{Name: r.GetName(), Removed: n}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "file.upload",
 		Params: &vespercv1.FileUploadRequest{},
 		Result: &vespercv1.FileUploadResponse{},
