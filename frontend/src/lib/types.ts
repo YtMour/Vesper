@@ -726,3 +726,13 @@ export interface AptSources {
   files: AptSourceFile[];
   sourcesList: string;
 }
+
+export interface DbHistoryItem {
+  id: string;
+  engine: string;
+  database: string;
+  sql: string;
+  ok: boolean;
+  errorMsg: string;
+  createdAt: string;
+}

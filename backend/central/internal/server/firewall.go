@@ -130,3 +130,60 @@ func runScopedOp(s *Server, c *gin.Context, op string, params map[string]any, bu
 	}
 	c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "accepted": true})
 }
+
+// runScopedOpRecorded is runScopedOp with an outcome callback — the
+// SQL console uses it to record a history row (ok/error + the result
+// JSON) after the task settles.
+func runScopedOpRecorded(s *Server, c *gin.Context, op string, params map[string]any, budget int,
+	record func(taskID string, ok bool, errMsg string, resultJSON []byte)) {
+	serverID := c.Param("id")
+	var cnt int64
+	if err := s.db.Model(&db.Server{}).Where("id = ?", serverID).Count(&cnt).Error; err != nil || cnt == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
+		return
+	}
+	if params == nil {
+		params = map[string]any{}
+	}
+	paramsJSON, _ := json.Marshal(params)
+	task, _, err := s.tasks.CreateTask(c.Request.Context(), taskengine.CreateRequest{
+		ScopeServerID: serverID,
+		Op:            op,
+		ParamsJSON:    paramsJSON,
+		CreatedBy:     authsvc.PrincipalFrom(c).Name,
+		TimeoutSec:    budget,
+	})
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, taskengine.ErrOpNotFound) {
+			code = http.StatusBadRequest
+		}
+		c.JSON(code, gin.H{"error": err.Error()})
+		return
+	}
+	deadline := time.Now().Add(time.Duration(budget) * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case <-c.Request.Context().Done():
+			c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "accepted": true})
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+		var cur db.Task
+		if err := s.db.First(&cur, "id = ?", task.ID).Error; err != nil {
+			break
+		}
+		task = &cur
+		switch task.Status {
+		case "succeeded":
+			record(task.ID, true, "", []byte(task.Result))
+			c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "result": task.Result})
+			return
+		case "failed", "expired", "cancelled":
+			record(task.ID, false, task.ErrorMessage, nil)
+			c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "error": task.ErrorMessage})
+			return
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "accepted": true})
+}

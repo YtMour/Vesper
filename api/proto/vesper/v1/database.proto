@@ -158,3 +158,26 @@ message DbDumpResponse {
   string file = 3;  // absolute path of the dump file
   string size = 4;  // bytes, protojson int64
 }
+// ---- db.history.list (M2.7) -----------------------------------------------------
+//
+// The SQL console history lives central-side (per user, newest first).
+// db.query records one row per execution (ok or error); this op reads
+// them back.
+
+message DbHistoryItem {
+  string id = 1;
+  string engine = 2;
+  string database = 3;
+  string sql = 4;
+  bool ok = 5;
+  string error_msg = 6;
+  string created_at = 7; // RFC3339
+}
+
+message DbHistoryListRequest {
+  int32 limit = 1; // default 50, max 200
+}
+
+message DbHistoryListResponse {
+  repeated DbHistoryItem items = 1;
+}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Database as DbIcon, KeyRound, Play, RefreshCw, SquareTerminal, Trash2, UserPlus } from "lucide-react";
 import { errMessage } from "../lib/api";
-import { useDbDatabases, useDbList, useDbPost, useDbUsers, useLocalServer } from "../lib/hooks";
+import { useDbDatabases, useDbHistory, useDbList, useDbPost, useDbUsers, useLocalServer } from "../lib/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { DbDatabaseInfo, DbEngineInstance, DbUserInfo } from "../lib/types";
@@ -56,7 +56,7 @@ export function DatabasePage() {
   const [dumping, setDumping] = useState<DbDatabaseInfo | null>(null);
   const [consoleSql, setConsoleSql] = useState("select version();");
   const [consoleOut, setConsoleOut] = useState<string | null>(null);
-  const [consoleHistory, setConsoleHistory] = useState<{ sql: string; db: string; at: string }[]>([]);
+  const history = useDbHistory(sid);
   const [consoleTabs, setConsoleTabs] = useState<{ id: number; db: string; sql: string }[]>([{ id: 1, db: "", sql: "select version();" }]);
   const [activeTab, setActiveTab] = useState(1);
   const [nextTabId, setNextTabId] = useState(2);
@@ -121,7 +121,7 @@ export function DatabasePage() {
       );
       const inner = (r.result?.result ?? r.result) as { output?: string } | undefined;
       setConsoleOut(inner?.output ?? "(无输出)");
-      setConsoleHistory((h) => [{ sql: tab.sql, db: tab.db, at: new Date().toLocaleTimeString() }, ...h].slice(0, 50));
+      void history.refetch();
     } catch (e) {
       setConsoleOut("错误：" + errMessage(e));
     }
@@ -389,15 +389,15 @@ export function DatabasePage() {
             {consoleOut !== null && (
               <pre className="max-h-64 overflow-auto bg-muted/40 p-2 text-xs leading-5">{consoleOut}</pre>
             )}
-            {consoleHistory.length > 0 && (
+            {(history.data?.length ?? 0) > 0 && (
               <div className="max-h-32 overflow-auto rounded border border-border">
                 <div className="border-b border-border px-2 py-1 text-xs text-muted-foreground">历史</div>
-                {consoleHistory.map((h, i) => (
+                {history.data!.map((h) => (
                   <button
-                    key={i}
-                    onClick={() => setConsoleTabs((tabs) => tabs.map((t) => (t.id === activeTab ? { ...t, sql: h.sql, db: h.db } : t)))}
+                    key={h.id}
+                    onClick={() => setConsoleTabs((tabs) => tabs.map((t) => (t.id === activeTab ? { ...t, sql: h.sql, db: h.database } : t)))}
                     className="block w-full truncate px-2 py-1 text-left font-mono text-xs hover:bg-muted/40"
-                    title={`${h.db} · ${h.at}`}
+                    title={`${h.database} · ${h.ok ? "ok" : h.errorMsg} · ${h.createdAt}`}
                   >
                     {h.sql}
                   </button>

@@ -1249,6 +1249,186 @@ func (x *DbDumpResponse) GetSize() string {
 	return ""
 }
 
+type DbHistoryItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Engine        string                 `protobuf:"bytes,2,opt,name=engine,proto3" json:"engine,omitempty"`
+	Database      string                 `protobuf:"bytes,3,opt,name=database,proto3" json:"database,omitempty"`
+	Sql           string                 `protobuf:"bytes,4,opt,name=sql,proto3" json:"sql,omitempty"`
+	Ok            bool                   `protobuf:"varint,5,opt,name=ok,proto3" json:"ok,omitempty"`
+	ErrorMsg      string                 `protobuf:"bytes,6,opt,name=error_msg,json=errorMsg,proto3" json:"error_msg,omitempty"`
+	CreatedAt     string                 `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"` // RFC3339
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DbHistoryItem) Reset() {
+	*x = DbHistoryItem{}
+	mi := &file_vesper_v1_database_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DbHistoryItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DbHistoryItem) ProtoMessage() {}
+
+func (x *DbHistoryItem) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_database_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DbHistoryItem.ProtoReflect.Descriptor instead.
+func (*DbHistoryItem) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_database_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *DbHistoryItem) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *DbHistoryItem) GetEngine() string {
+	if x != nil {
+		return x.Engine
+	}
+	return ""
+}
+
+func (x *DbHistoryItem) GetDatabase() string {
+	if x != nil {
+		return x.Database
+	}
+	return ""
+}
+
+func (x *DbHistoryItem) GetSql() string {
+	if x != nil {
+		return x.Sql
+	}
+	return ""
+}
+
+func (x *DbHistoryItem) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *DbHistoryItem) GetErrorMsg() string {
+	if x != nil {
+		return x.ErrorMsg
+	}
+	return ""
+}
+
+func (x *DbHistoryItem) GetCreatedAt() string {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return ""
+}
+
+type DbHistoryListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"` // default 50, max 200
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DbHistoryListRequest) Reset() {
+	*x = DbHistoryListRequest{}
+	mi := &file_vesper_v1_database_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DbHistoryListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DbHistoryListRequest) ProtoMessage() {}
+
+func (x *DbHistoryListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_database_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DbHistoryListRequest.ProtoReflect.Descriptor instead.
+func (*DbHistoryListRequest) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_database_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *DbHistoryListRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type DbHistoryListResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*DbHistoryItem       `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DbHistoryListResponse) Reset() {
+	*x = DbHistoryListResponse{}
+	mi := &file_vesper_v1_database_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DbHistoryListResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DbHistoryListResponse) ProtoMessage() {}
+
+func (x *DbHistoryListResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_vesper_v1_database_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DbHistoryListResponse.ProtoReflect.Descriptor instead.
+func (*DbHistoryListResponse) Descriptor() ([]byte, []int) {
+	return file_vesper_v1_database_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *DbHistoryListResponse) GetItems() []*DbHistoryItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 var File_vesper_v1_database_proto protoreflect.FileDescriptor
 
 var file_vesper_v1_database_proto_rawDesc = string([]byte{
@@ -1360,17 +1540,36 @@ var file_vesper_v1_database_proto_rawDesc = string([]byte{
 	0x04, 0x6e, 0x61, 0x6d, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x6e, 0x61, 0x6d,
 	0x65, 0x12, 0x12, 0x0a, 0x04, 0x66, 0x69, 0x6c, 0x65, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x52,
 	0x04, 0x66, 0x69, 0x6c, 0x65, 0x12, 0x12, 0x0a, 0x04, 0x73, 0x69, 0x7a, 0x65, 0x18, 0x04, 0x20,
-	0x01, 0x28, 0x09, 0x52, 0x04, 0x73, 0x69, 0x7a, 0x65, 0x42, 0x98, 0x01, 0x0a, 0x0d, 0x63, 0x6f,
-	0x6d, 0x2e, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x76, 0x31, 0x42, 0x0d, 0x44, 0x61, 0x74,
-	0x61, 0x62, 0x61, 0x73, 0x65, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x33, 0x67, 0x69,
-	0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f,
-	0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x67, 0x65, 0x6e, 0x2f, 0x76,
-	0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x31, 0x3b, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x76,
-	0x31, 0xa2, 0x02, 0x03, 0x56, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72,
-	0x2e, 0x56, 0x31, 0xca, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0xe2,
-	0x02, 0x15, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d,
-	0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72,
-	0x3a, 0x3a, 0x56, 0x31, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x01, 0x28, 0x09, 0x52, 0x04, 0x73, 0x69, 0x7a, 0x65, 0x22, 0xb1, 0x01, 0x0a, 0x0d, 0x44, 0x62,
+	0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x49, 0x74, 0x65, 0x6d, 0x12, 0x0e, 0x0a, 0x02, 0x69,
+	0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12, 0x16, 0x0a, 0x06, 0x65,
+	0x6e, 0x67, 0x69, 0x6e, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x65, 0x6e, 0x67,
+	0x69, 0x6e, 0x65, 0x12, 0x1a, 0x0a, 0x08, 0x64, 0x61, 0x74, 0x61, 0x62, 0x61, 0x73, 0x65, 0x18,
+	0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x08, 0x64, 0x61, 0x74, 0x61, 0x62, 0x61, 0x73, 0x65, 0x12,
+	0x10, 0x0a, 0x03, 0x73, 0x71, 0x6c, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x73, 0x71,
+	0x6c, 0x12, 0x0e, 0x0a, 0x02, 0x6f, 0x6b, 0x18, 0x05, 0x20, 0x01, 0x28, 0x08, 0x52, 0x02, 0x6f,
+	0x6b, 0x12, 0x1b, 0x0a, 0x09, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x6d, 0x73, 0x67, 0x18, 0x06,
+	0x20, 0x01, 0x28, 0x09, 0x52, 0x08, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x4d, 0x73, 0x67, 0x12, 0x1d,
+	0x0a, 0x0a, 0x63, 0x72, 0x65, 0x61, 0x74, 0x65, 0x64, 0x5f, 0x61, 0x74, 0x18, 0x07, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x09, 0x63, 0x72, 0x65, 0x61, 0x74, 0x65, 0x64, 0x41, 0x74, 0x22, 0x2c, 0x0a,
+	0x14, 0x44, 0x62, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x4c, 0x69, 0x73, 0x74, 0x52, 0x65,
+	0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x14, 0x0a, 0x05, 0x6c, 0x69, 0x6d, 0x69, 0x74, 0x18, 0x01,
+	0x20, 0x01, 0x28, 0x05, 0x52, 0x05, 0x6c, 0x69, 0x6d, 0x69, 0x74, 0x22, 0x47, 0x0a, 0x15, 0x44,
+	0x62, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x4c, 0x69, 0x73, 0x74, 0x52, 0x65, 0x73, 0x70,
+	0x6f, 0x6e, 0x73, 0x65, 0x12, 0x2e, 0x0a, 0x05, 0x69, 0x74, 0x65, 0x6d, 0x73, 0x18, 0x01, 0x20,
+	0x03, 0x28, 0x0b, 0x32, 0x18, 0x2e, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x76, 0x31, 0x2e,
+	0x44, 0x62, 0x48, 0x69, 0x73, 0x74, 0x6f, 0x72, 0x79, 0x49, 0x74, 0x65, 0x6d, 0x52, 0x05, 0x69,
+	0x74, 0x65, 0x6d, 0x73, 0x42, 0x98, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x76, 0x65, 0x73,
+	0x70, 0x65, 0x72, 0x2e, 0x76, 0x31, 0x42, 0x0d, 0x44, 0x61, 0x74, 0x61, 0x62, 0x61, 0x73, 0x65,
+	0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x33, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e,
+	0x63, 0x6f, 0x6d, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65,
+	0x72, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x67, 0x65, 0x6e, 0x2f, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72,
+	0x2f, 0x76, 0x31, 0x3b, 0x76, 0x65, 0x73, 0x70, 0x65, 0x72, 0x76, 0x31, 0xa2, 0x02, 0x03, 0x56,
+	0x58, 0x58, 0xaa, 0x02, 0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x2e, 0x56, 0x31, 0xca, 0x02,
+	0x09, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0xe2, 0x02, 0x15, 0x56, 0x65, 0x73,
+	0x70, 0x65, 0x72, 0x5c, 0x56, 0x31, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61,
+	0x74, 0x61, 0xea, 0x02, 0x0a, 0x56, 0x65, 0x73, 0x70, 0x65, 0x72, 0x3a, 0x3a, 0x56, 0x31, 0x62,
+	0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 })
 
 var (
@@ -1385,41 +1584,45 @@ func file_vesper_v1_database_proto_rawDescGZIP() []byte {
 	return file_vesper_v1_database_proto_rawDescData
 }
 
-var file_vesper_v1_database_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_vesper_v1_database_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_vesper_v1_database_proto_goTypes = []any{
-	(*DbEngineInstance)(nil),     // 0: vesper.v1.DbEngineInstance
-	(*DbListRequest)(nil),        // 1: vesper.v1.DbListRequest
-	(*DbListResponse)(nil),       // 2: vesper.v1.DbListResponse
-	(*DbDatabaseInfo)(nil),       // 3: vesper.v1.DbDatabaseInfo
-	(*DbDatabasesRequest)(nil),   // 4: vesper.v1.DbDatabasesRequest
-	(*DbDatabasesResponse)(nil),  // 5: vesper.v1.DbDatabasesResponse
-	(*DbUserInfo)(nil),           // 6: vesper.v1.DbUserInfo
-	(*DbUsersRequest)(nil),       // 7: vesper.v1.DbUsersRequest
-	(*DbUsersResponse)(nil),      // 8: vesper.v1.DbUsersResponse
-	(*DbCreateRequest)(nil),      // 9: vesper.v1.DbCreateRequest
-	(*DbCreateResponse)(nil),     // 10: vesper.v1.DbCreateResponse
-	(*DbDropRequest)(nil),        // 11: vesper.v1.DbDropRequest
-	(*DbDropResponse)(nil),       // 12: vesper.v1.DbDropResponse
-	(*DbQueryRequest)(nil),       // 13: vesper.v1.DbQueryRequest
-	(*DbQueryResponse)(nil),      // 14: vesper.v1.DbQueryResponse
-	(*DbUserGrantRequest)(nil),   // 15: vesper.v1.DbUserGrantRequest
-	(*DbUserGrantResponse)(nil),  // 16: vesper.v1.DbUserGrantResponse
-	(*DbUserCreateRequest)(nil),  // 17: vesper.v1.DbUserCreateRequest
-	(*DbUserCreateResponse)(nil), // 18: vesper.v1.DbUserCreateResponse
-	(*DbUserDropRequest)(nil),    // 19: vesper.v1.DbUserDropRequest
-	(*DbUserDropResponse)(nil),   // 20: vesper.v1.DbUserDropResponse
-	(*DbDumpRequest)(nil),        // 21: vesper.v1.DbDumpRequest
-	(*DbDumpResponse)(nil),       // 22: vesper.v1.DbDumpResponse
+	(*DbEngineInstance)(nil),      // 0: vesper.v1.DbEngineInstance
+	(*DbListRequest)(nil),         // 1: vesper.v1.DbListRequest
+	(*DbListResponse)(nil),        // 2: vesper.v1.DbListResponse
+	(*DbDatabaseInfo)(nil),        // 3: vesper.v1.DbDatabaseInfo
+	(*DbDatabasesRequest)(nil),    // 4: vesper.v1.DbDatabasesRequest
+	(*DbDatabasesResponse)(nil),   // 5: vesper.v1.DbDatabasesResponse
+	(*DbUserInfo)(nil),            // 6: vesper.v1.DbUserInfo
+	(*DbUsersRequest)(nil),        // 7: vesper.v1.DbUsersRequest
+	(*DbUsersResponse)(nil),       // 8: vesper.v1.DbUsersResponse
+	(*DbCreateRequest)(nil),       // 9: vesper.v1.DbCreateRequest
+	(*DbCreateResponse)(nil),      // 10: vesper.v1.DbCreateResponse
+	(*DbDropRequest)(nil),         // 11: vesper.v1.DbDropRequest
+	(*DbDropResponse)(nil),        // 12: vesper.v1.DbDropResponse
+	(*DbQueryRequest)(nil),        // 13: vesper.v1.DbQueryRequest
+	(*DbQueryResponse)(nil),       // 14: vesper.v1.DbQueryResponse
+	(*DbUserGrantRequest)(nil),    // 15: vesper.v1.DbUserGrantRequest
+	(*DbUserGrantResponse)(nil),   // 16: vesper.v1.DbUserGrantResponse
+	(*DbUserCreateRequest)(nil),   // 17: vesper.v1.DbUserCreateRequest
+	(*DbUserCreateResponse)(nil),  // 18: vesper.v1.DbUserCreateResponse
+	(*DbUserDropRequest)(nil),     // 19: vesper.v1.DbUserDropRequest
+	(*DbUserDropResponse)(nil),    // 20: vesper.v1.DbUserDropResponse
+	(*DbDumpRequest)(nil),         // 21: vesper.v1.DbDumpRequest
+	(*DbDumpResponse)(nil),        // 22: vesper.v1.DbDumpResponse
+	(*DbHistoryItem)(nil),         // 23: vesper.v1.DbHistoryItem
+	(*DbHistoryListRequest)(nil),  // 24: vesper.v1.DbHistoryListRequest
+	(*DbHistoryListResponse)(nil), // 25: vesper.v1.DbHistoryListResponse
 }
 var file_vesper_v1_database_proto_depIdxs = []int32{
-	0, // 0: vesper.v1.DbListResponse.instances:type_name -> vesper.v1.DbEngineInstance
-	3, // 1: vesper.v1.DbDatabasesResponse.databases:type_name -> vesper.v1.DbDatabaseInfo
-	6, // 2: vesper.v1.DbUsersResponse.users:type_name -> vesper.v1.DbUserInfo
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	0,  // 0: vesper.v1.DbListResponse.instances:type_name -> vesper.v1.DbEngineInstance
+	3,  // 1: vesper.v1.DbDatabasesResponse.databases:type_name -> vesper.v1.DbDatabaseInfo
+	6,  // 2: vesper.v1.DbUsersResponse.users:type_name -> vesper.v1.DbUserInfo
+	23, // 3: vesper.v1.DbHistoryListResponse.items:type_name -> vesper.v1.DbHistoryItem
+	4,  // [4:4] is the sub-list for method output_type
+	4,  // [4:4] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_vesper_v1_database_proto_init() }
@@ -1433,7 +1636,7 @@ func file_vesper_v1_database_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vesper_v1_database_proto_rawDesc), len(file_vesper_v1_database_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -381,3 +381,17 @@ type ComposeFileVersion struct {
 	CreatedBy     string    `gorm:"size:64" json:"created_by"`
 	CreatedAt     time.Time `json:"created_at"`
 }
+
+// SqlQueryHistory is one SQL console execution (M2.7). Capped per user
+// by the service (list newest N); the table itself just accumulates.
+type SqlQueryHistory struct {
+	ID        string    `gorm:"primaryKey;type:uuid" json:"id"`
+	UserID    string    `gorm:"type:uuid;index" json:"user_id"`
+	ServerID  string    `gorm:"type:uuid;index" json:"server_id"`
+	Engine    string    `gorm:"size:16" json:"engine"`
+	Database  string    `gorm:"size:128" json:"database"`
+	SQL       string    `gorm:"type:text" json:"sql"`
+	Ok        bool      `json:"ok"`
+	ErrorMsg  string    `gorm:"size:512" json:"error_msg"`
+	CreatedAt time.Time `json:"created_at"`
+}

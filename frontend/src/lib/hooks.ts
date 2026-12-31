@@ -58,6 +58,7 @@ import type {
   CertListResult,
   HostInfo,
   AptSources,
+  DbHistoryItem,
   UnitItem,
   FirewallRulesResult,
   FirewallStatus,
@@ -1519,5 +1520,18 @@ export function useHostPost(serverId: string | undefined) {
         void qc.invalidateQueries({ queryKey: ["apt-sources", serverId] });
       }
     },
+  });
+}
+
+export function useDbHistory(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["db-history", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ items: DbHistoryItem[] }>>(
+        `/api/v1/servers/${serverId}/databases/history?limit=50`,
+      );
+      return dockerResult(r).items ?? [];
+    },
+    enabled: !!serverId,
   });
 }

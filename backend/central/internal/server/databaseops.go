@@ -5,9 +5,15 @@ package server
 // create/drop/dump.
 
 import (
+	"fmt"
+	"net/http"
+	"time"
+
 	"github.com/gin-gonic/gin"
 
+	vespercv1 "github.com/vesper/vesper/api/gen/vesper/v1"
 	"github.com/vesper/vesper/backend/central/internal/authsvc"
+	"github.com/vesper/vesper/backend/central/internal/db"
 )
 
 func registerDatabaseOpsRoutes(s *Server, api *gin.RouterGroup) {
@@ -23,7 +29,41 @@ func registerDatabaseOpsRoutes(s *Server, api *gin.RouterGroup) {
 	})
 
 	dg.GET("/query", func(c *gin.Context) {
-		runScopedOp(s, c, "db.query", map[string]any{"engine": c.Query("engine"), "database": c.Query("database"), "sql": c.Query("sql")}, 150)
+		engine := c.Query("engine")
+		database := c.Query("database")
+		sqlText := c.Query("sql")
+		principal := authsvc.PrincipalFrom(c)
+		// run through runScopedOp but capture the outcome for the history
+		// row: reuse the wrapper by calling it with a recorder.
+		runScopedOpRecorded(s, c, "db.query", map[string]any{"engine": engine, "database": database, "sql": sqlText}, 150,
+			func(taskID string, ok bool, errMsg string, resultJSON []byte) {
+				row := db.SqlQueryHistory{
+					ID: newHistoryID(), UserID: principal.UserID, ServerID: c.Param("id"),
+					Engine: engine, Database: database, SQL: sqlText,
+					Ok: ok, ErrorMsg: truncateErrMsg(errMsg), CreatedAt: time.Now().UTC(),
+				}
+				_ = s.db.Create(&row).Error
+			})
+	})
+	dg.GET("/history", func(c *gin.Context) {
+		limit := 50
+		if q := c.Query("limit"); q != "" {
+			fmt.Sscanf(q, "%d", &limit)
+		}
+		if limit <= 0 || limit > 200 {
+			limit = 50
+		}
+		principal := authsvc.PrincipalFrom(c)
+		var rows []db.SqlQueryHistory
+		s.db.Where("user_id = ?", principal.UserID).Order("created_at DESC").Limit(limit).Find(&rows)
+		out := vespercv1.DbHistoryListResponse{}
+		for _, r := range rows {
+			out.Items = append(out.Items, &vespercv1.DbHistoryItem{
+				Id: r.ID, Engine: r.Engine, Database: r.Database, Sql: r.SQL,
+				Ok: r.Ok, ErrorMsg: r.ErrorMsg, CreatedAt: r.CreatedAt.UTC().Format(time.RFC3339),
+			})
+		}
+		c.JSON(http.StatusOK, gin.H{"result": out})
 	})
 
 	dgAdmin := dg.Group("", authsvc.Require(authsvc.PermDbAdmin))
@@ -78,4 +118,14 @@ func registerDatabaseOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "db.dump", map[string]any{"engine": body.Engine, "name": body.Name}, 300)
 	})
+}
+func truncateErrMsg(s string) string {
+	if len(s) > 512 {
+		return s[len(s)-512:]
+	}
+	return s
+}
+
+func newHistoryID() string {
+	return newUUID()
 }

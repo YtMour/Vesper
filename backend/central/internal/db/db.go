@@ -61,6 +61,8 @@ func Migrate(d *gorm.DB) error {
 		&ComposeProject{}, &ComposeFileVersion{},
 		// Audit & settings (§7).
 		&AuditLog{}, &Setting{},
+		// SQL console history (M2.7).
+		&SqlQueryHistory{},
 	}
 	for _, m := range models {
 		if err := d.AutoMigrate(m); err != nil {
