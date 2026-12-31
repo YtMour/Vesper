@@ -250,7 +250,9 @@ func (b *SysBackend) CertIssue(ctx context.Context, domain, email, staging strin
 		return "", "", "", &CodeError{Code: CodeValidation, Msg: err.Error()}
 	}
 	args := []string{"certonly", "--webroot", "-d", domain,
-		"--webroot-path", "/var/www/certbot"}
+		"--webroot-path", "/var/www/certbot",
+		"--config-dir", "/etc/letsencrypt", "--work-dir", "/var/lib/vesper/certbot/work",
+		"--logs-dir", "/var/log/letsencrypt"}
 	if email != "" {
 		args = append(args, "--non-interactive", "--agree-tos", "-m", email)
 	} else {
