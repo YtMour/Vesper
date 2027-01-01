@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
-import { Terminal as TermIcon, Plus, X, ChevronDown, ChevronUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Terminal as TermIcon, Plus, X, ChevronDown, ChevronUp, ListChecks, Skull } from "lucide-react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "../../lib/api";
+import { fmtAgo } from "../../lib/format";
 import { useLocalServer } from "../../lib/hooks";
 import { useTerminal, type TermSession } from "../../stores/terminal";
 import { useUi } from "../../stores/ui";
@@ -128,6 +129,7 @@ export function TerminalDock() {
             </button>
           ))}
         </div>
+        <SessionsButton serverId={local?.id} />
         <button
           onClick={() => openSession(local?.name)}
           disabled={!local}
@@ -175,6 +177,7 @@ function TerminalPane(props: { session: TermSession; serverId: string | undefine
   const { session, serverId } = props;
   const hostRef = useRef<HTMLDivElement>(null);
   const setStatus = useTerminal((s) => s.setStatus);
+  const setRemote = useTerminal((s) => s.setRemote);
   const toast = useUi((st) => st.toast);
 
   useEffect(() => {
@@ -234,6 +237,7 @@ function TerminalPane(props: { session: TermSession; serverId: string | undefine
           switch (f.type) {
             case "open":
               setStatus(session.key, "active");
+              if (f.session_id) setRemote(session.key, f.session_id);
               try {
                 fit.fit();
               } catch {
@@ -309,6 +313,125 @@ function TerminalPane(props: { session: TermSession; serverId: string | undefine
         </div>
       )}
       <div ref={hostRef} className="min-h-0 flex-1 px-1 pt-1" />
+    </div>
+  );
+}
+// ---- 会话管理弹层（T.9 的 P4 欠账：API 在 P2 就位，UI 这轮补） -------------------
+
+interface SessionRow {
+  id: string;
+  user_id: string;
+  status: string;
+  cols: number;
+  rows: number;
+  bytes_up: number;
+  bytes_down: number;
+  opened_at: string;
+  close_reason?: string;
+}
+
+function SessionsButton(props: { serverId: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<SessionRow[] | null>(null);
+  const [err, setErr] = useState("");
+  const sessions = useTerminal((s) => s.sessions);
+  const closeSession = useTerminal((s) => s.closeSession);
+  const toast = useUi((s) => s.toast);
+
+  const load = () => {
+    if (!props.serverId) return;
+    api
+      .get<{ items?: SessionRow[] }>(`/api/v1/servers/${props.serverId}/terminal/sessions`)
+      .then((r) => {
+        setRows(r.items ?? []);
+        setErr("");
+      })
+      .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    load();
+    const t = setInterval(load, 8000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, props.serverId]);
+
+  const kill = async (id: string) => {
+    if (!props.serverId) return;
+    try {
+      await api.del<{ status?: string }>(`/api/v1/servers/${props.serverId}/terminal/sessions/${id}`);
+      toast("会话已终止", "success");
+      // a dock pane matching this remote id closes too
+      for (const s of sessions) {
+        if (s.remoteId === id) closeSession(s.key);
+      }
+      load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    }
+  };
+
+  const live = (rows ?? []).filter((r) => r.status === "pending" || r.status === "active").length;
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        title="会话管理（服务端记录 + kill）"
+        className={`relative rounded p-1 hover:bg-muted hover:text-foreground ${open ? "bg-muted text-foreground" : "text-muted-foreground"}`}
+      >
+        <ListChecks size={14} />
+        {live > 0 && (
+          <span className="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground">
+            {live}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="absolute top-full right-0 z-50 mt-1.5 w-96 rounded-[var(--radius-button)] border border-border bg-popover py-1 shadow-xl">
+          <div className="flex items-center justify-between border-b border-border px-3 py-2 text-xs text-muted-foreground">
+            <span>服务端会话记录（8s 刷新）</span>
+            <button onClick={load} className="hover:text-foreground">刷新</button>
+          </div>
+          <div className="max-h-72 overflow-y-auto">
+            {err && <p className="px-3 py-2 text-xs text-destructive">{err}</p>}
+            {!err && rows !== null && rows.length === 0 && (
+              <p className="px-3 py-3 text-center text-xs text-muted-foreground">还没有会话记录</p>
+            )}
+            {(rows ?? []).map((r) => {
+              const mine = sessions.some((s) => s.remoteId === r.id);
+              const isLive = r.status === "pending" || r.status === "active";
+              return (
+                <div key={r.id} className="flex items-center gap-2 border-b border-border/50 px-3 py-2 text-xs last:border-0">
+                  <span className="w-16 shrink-0">
+                    <span className={`inline-flex items-center gap-1 ${isLive ? "text-success" : r.status === "denied" ? "text-destructive" : "text-muted-foreground"}`}>
+                      <span className={`inline-block size-1.5 rounded-full ${isLive ? "bg-success" : r.status === "denied" ? "bg-destructive" : "bg-muted-foreground"}`} />
+                      {r.status}
+                    </span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-[10px] text-muted-foreground">{r.id.slice(0, 13)}…</span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      {r.cols}×{r.rows} · ↑{r.bytes_up} ↓{r.bytes_down} · {fmtAgo(r.opened_at)}
+                      {mine && <span className="ml-1 text-primary">本窗</span>}
+                    </span>
+                  </span>
+                  {isLive && (
+                    <button
+                      onClick={() => void kill(r.id)}
+                      title="终止会话（SIGHUP → 10s → SIGKILL）"
+                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                    >
+                      <Skull size={13} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

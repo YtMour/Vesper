@@ -27,6 +27,7 @@ import { useAuth } from "../stores/auth";
 import { useUi } from "../stores/ui";
 import { Menu, StatusDot, ToastViewport } from "./ui";
 import { TerminalDock } from "./terminal/TerminalDock";
+import { CommandPalette } from "./CommandPalette";
 import { useTerminal } from "../stores/terminal";
 
 // AppLayout: collapsible sidebar + header + content outlet.
@@ -255,6 +256,7 @@ export function AppLayout() {
         <TerminalDock />
       </div>
       <ToastViewport />
+      <CommandPalette />
     </div>
   );
 }

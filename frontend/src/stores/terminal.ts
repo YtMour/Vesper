@@ -13,6 +13,7 @@ export interface TermSession {
   status: TermStatus;
   detail: string; // deny reason / close reason / exit note
   createdAt: number;
+  remoteId?: string; // central-side terminal session id (open frame)
 }
 
 interface TerminalState {
@@ -28,6 +29,7 @@ interface TerminalState {
   closeSession: (key: string) => void;
   setActive: (key: string) => void;
   setStatus: (key: string, status: TermStatus, detail?: string) => void;
+  setRemote: (key: string, remoteId: string) => void;
 }
 
 let seq = 0;
@@ -65,5 +67,9 @@ export const useTerminal = create<TerminalState>((set, get) => ({
   setStatus: (key, status, detail) =>
     set((s) => ({
       sessions: s.sessions.map((x) => (x.key === key ? { ...x, status, detail: detail ?? x.detail } : x)),
+    })),
+  setRemote: (key, remoteId) =>
+    set((s) => ({
+      sessions: s.sessions.map((x) => (x.key === key ? { ...x, remoteId } : x)),
     })),
 }));
