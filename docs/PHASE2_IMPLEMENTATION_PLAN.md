@@ -313,6 +313,11 @@ REFERENCE_ANALYSIS 两个参考项目都有的、Vesper 还没有的最大一块
 
 **回归**：32 脚本 + e2e-terminal.py（租约→open→echo→replay denied→sessions→审计）。
 
+**同轮的另外两块参考精华**：
+
+- **Monaco 编辑器**（TECH_STACK §20 预批，两个参考项目都装的那个）：CodeEditor 包装层——动态 import 把 monaco 关进自己的 4MB chunk（第一次开编辑器才付，之后缓存），editor.worker 走 `?worker`（monaco 的 exports map 会把 `esm/vs/` 前缀翻倍，正确写法是 `monaco-editor/editor/editor.worker.js`），vesper-midnight 主题按设计令牌喂，扩展名→语言映射，view↔edit 切 readOnly 不重挂载。90 个语言 chunk 全懒加载；配置文件走 monarch 语法高亮（主线程），不拉语言 worker。三处接入：文件查看器（pre/textarea → 编辑器）、站点 vhost 编辑、Compose YAML。monaco-smoke：/etc/hostname 开编辑器、内容渲染、编辑切换。
+- **站点详情抽屉**（1Panel website 的招牌）：六个居中对话框（查看配置/编辑/日志/反代/域名/SSL+certbot）收进一个右侧滑入抽屉（vesper-slide 180ms），tab 条 概览/配置/域名/SSL 与证书/反代/日志。行菜单「站点详情」+ 各快捷项都开抽屉对应 tab；配置 tab 内嵌 Monaco；Esc 关。抽屉是现有状态的视图层——openDrawer 调的就是原来菜单项的那套 setter，零新业务逻辑。已知边界：default 站点的配置 tab 读不出（site.read 按域名找，`_` 不中）——文件页直接编辑兜底。drawer-smoke 9/9：向导建站点 → 抽屉 6 tab → config monaco 内容 → ssl+certbot → 日志 → Esc → 删站点清理。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）

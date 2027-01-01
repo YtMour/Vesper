@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { CheckCircle2, Eye, FileText, Globe, Lock, Network, Pencil, Plus, RefreshCw, RotateCw, Tags, Trash2, BadgeCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, Eye, FileText, Globe, Lock, Network, Pencil, Plus, RefreshCw, RotateCw, Tags, Trash2, BadgeCheck, X } from "lucide-react";
 import { errMessage } from "../lib/api";
 import { useLocalServer, useNginxPost, useNginxStatus, useNginxVhosts, useSiteRead } from "../lib/hooks";
 import { useQuery } from "@tanstack/react-query";
@@ -17,6 +17,7 @@ import {
   EmptyState,
   ErrorState,
   Input,
+  KeyValue,
   Menu,
   Mono,
   PageHeader,
@@ -69,7 +70,29 @@ export function SitePage() {
   const [recycleOpen, setRecycleOpen] = useState(false);
   const [purging, setPurging] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string>("");
+  // 站点详情抽屉（M2.11，1Panel website 的招牌）：六个对话框收进一个右侧
+  // 抽屉，行菜单/表格入口都开抽屉的对应 tab。
+  const [drawer, setDrawer] = useState<{ vhost: NginxVhost; tab: SiteDrawerTab } | null>(null);
   const siteRead = useSiteRead(sid, viewing);
+
+  const openDrawer = (v: NginxVhost, tab: SiteDrawerTab) => {
+    const domain = v.serverName.split(" ")[0] || v.listen;
+    setDrawer({ vhost: v, tab });
+    if (tab === "config") {
+      setViewing(domain);
+      void openEditor(domain);
+    }
+    if (tab === "logs") void openLogs(domain);
+    if (tab === "domains") {
+      setDomainsDomain(domain);
+      setDomainNames(v.serverName);
+    }
+    if (tab === "proxy") setProxying(domain);
+    if (tab === "ssl") {
+      setSslDomain(domain);
+      setCertbotDomain(domain);
+    }
+  };
 
   const doTest = async () => {
     try {
@@ -425,16 +448,15 @@ export function SitePage() {
                         <span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>
                       }
                       items={[
-                        { label: "查看配置", icon: <Eye className="size-3.5" />, onClick: () => setViewing(v.serverName.split(" ")[0] || v.listen) },
+                        { label: "站点详情", icon: <Eye className="size-3.5" />, onClick: () => openDrawer(v, "overview") },
                         ...(!v.file.includes("sites-available") || v.file.endsWith("/default")
                           ? []
                           : [
-                              { label: "编辑配置", icon: <Pencil className="size-3.5" />, onClick: () => void openEditor(v.serverName.split(" ")[0] || "") },
-                              { label: "访问日志", icon: <FileText className="size-3.5" />, onClick: () => void openLogs(v.serverName.split(" ")[0] || "") },
-                              { label: "反向代理", icon: <Network className="size-3.5" />, onClick: () => setProxying(v.serverName.split(" ")[0] || "") },
-                              { label: "域名管理", icon: <Tags className="size-3.5" />, onClick: () => { setDomainsDomain(v.serverName.split(" ")[0] || ""); setDomainNames(v.serverName); } },
-                              { label: "SSL 证书", icon: <Lock className="size-3.5" />, onClick: () => setSslDomain(v.serverName.split(" ")[0] || "") },
-                              { label: "certbot 签发", icon: <BadgeCheck className="size-3.5" />, onClick: () => setCertbotDomain(v.serverName.split(" ")[0] || "") },
+                              { label: "编辑配置", icon: <Pencil className="size-3.5" />, onClick: () => openDrawer(v, "config") },
+                              { label: "访问日志", icon: <FileText className="size-3.5" />, onClick: () => openDrawer(v, "logs") },
+                              { label: "反向代理", icon: <Network className="size-3.5" />, onClick: () => openDrawer(v, "proxy") },
+                              { label: "域名管理", icon: <Tags className="size-3.5" />, onClick: () => openDrawer(v, "domains") },
+                              { label: "SSL 证书", icon: <Lock className="size-3.5" />, onClick: () => openDrawer(v, "ssl") },
                             ]),
                         { label: "删除站点", icon: <Trash2 className="size-3.5" />, danger: true, onClick: () => setRemoving(v) },
                       ]}
@@ -570,112 +592,53 @@ export function SitePage() {
         </div>
       </Dialog>
 
-      <Dialog open={!!viewing} onClose={() => setViewing("")} title={`配置 ${viewing}`}>
-        <div className="space-y-2">
-          {siteRead.isLoading && <SkeletonBlock rows={5} />}
-          {siteRead.isError && <ErrorState error={siteRead.error} onRetry={() => void siteRead.refetch()} />}
-          {siteRead.data && (
-            <pre className="max-h-[50vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{siteRead.data.content}</pre>
-          )}
-        </div>
-      </Dialog>
-
-      <Dialog open={!!editing} onClose={() => setEditing("")} title={`编辑配置（${editing}）`}
-        onSubmit={editing && editContent && !post.isPending ? () => void doUpdate() : undefined}>
-        <div className="space-y-2">
-          <CodeEditor
-            value={editContent}
-            fileName={`${editing}.conf`}
-            onChange={(v) => setEditContent(v)}
-            height="h-[50vh]"
-          />
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEditing("")}>取消</Button>
-            <Button size="sm" disabled={!editContent || post.isPending} onClick={() => void doUpdate()}>保存并 reload</Button>
-          </div>
-        </div>
-      </Dialog>
-
-      <Dialog open={!!logsDomain} onClose={() => setLogsDomain("")} title={`访问日志（${logsDomain}）`}>
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            <select
-              className="rounded border border-border bg-background px-2 py-1 text-xs"
-              value={logFile}
-              onChange={(e) => {
-                setLogFile(e.target.value);
-                void openLogs(logsDomain);
-              }}
-            >
-              <option value="access.log">access.log</option>
-              <option value="error.log">error.log</option>
-            </select>
-          </div>
-          <pre className="max-h-[60vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{logsOut ?? "读取中…"}</pre>
-        </div>
-      </Dialog>
-
-      <Dialog open={!!proxying} onClose={() => setProxying("")} title={`反向代理（${proxying}）`}
-        onSubmit={proxying && upstream && !post.isPending ? () => void doProxy() : undefined}>
-        <div className="space-y-3">
-          <Input placeholder="upstream（http://host:port）" value={upstream} onChange={(e) => setUpstream(e.target.value)} autoFocus />
-          <div className="text-xs text-muted-foreground">vhost 重写成 proxy_pass 块，标准转发头 + websocket upgrade。</div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setProxying("")}>取消</Button>
-            <Button size="sm" disabled={!proxying || !upstream || post.isPending} onClick={() => void doProxy()}>应用</Button>
-          </div>
-        </div>
-      </Dialog>
-
-      <Dialog open={!!domainsDomain} onClose={() => setDomainsDomain("")} title={`域名（${domainsDomain}）`}
-        onSubmit={domainsDomain && domainNames && !post.isPending ? () => void doDomains() : undefined}>
-        <div className="space-y-3">
-          <Input placeholder="域名列表（空格或逗号分隔，第一个是主域名）" value={domainNames} onChange={(e) => setDomainNames(e.target.value)} autoFocus />
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDomainsDomain("")}>取消</Button>
-            <Button size="sm" disabled={!domainsDomain || !domainNames || post.isPending} onClick={() => void doDomains()}>应用</Button>
-          </div>
-        </div>
-      </Dialog>
-
-      <Dialog open={!!certbotDomain} onClose={() => setCertbotDomain("")} title={`certbot 签发（${certbotDomain}）`}
-        onSubmit={certbotDomain && !post.isPending ? () => void doCertbot() : undefined}>
-        <div className="space-y-3">
-          <Input placeholder="邮箱（可选）" value={certbotEmail} onChange={(e) => setCertbotEmail(e.target.value)} autoFocus />
-          <div className="text-xs text-muted-foreground">certbot --webroot 签发 + vhost 重写成 SSL 形态。域名要解析到本机。</div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setCertbotDomain("")}>取消</Button>
-            <Button size="sm" disabled={!certbotDomain || post.isPending} onClick={() => void doCertbot()}>签发</Button>
-          </div>
-        </div>
-      </Dialog>
-
-      <Dialog open={!!sslDomain} onClose={() => setSslDomain("")} title={`启用 SSL（${sslDomain}）`}
-        onSubmit={sslDomain && certFile && keyFile && !post.isPending ? () => void doSSL() : undefined}>
-        <div className="space-y-3">
-          <Input placeholder="证书路径（绝对）" value={certFile} onChange={(e) => setCertFile(e.target.value)} autoFocus />
-          <Input placeholder="私钥路径（绝对）" value={keyFile} onChange={(e) => setKeyFile(e.target.value)} />
-          <div className="flex justify-between gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={post.isPending}
-              onClick={() => {
-                setSslDomain("");
-                void doSSLOff(sslDomain);
-              }}
-            >
-              关闭 SSL
-            </Button>
-            <span className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setSslDomain("")}>取消</Button>
-              <Button size="sm" disabled={!sslDomain || !certFile || !keyFile || post.isPending} onClick={() => void doSSL()}>
-                启用
-              </Button>
-            </span>
-          </div>
-        </div>
-      </Dialog>
+      {drawer && (
+        <SiteDrawer
+          drawer={drawer}
+          vhost={drawer.vhost}
+          tab={drawer.tab}
+          onTab={(tab) => openDrawer(drawer.vhost, tab)}
+          onClose={() => {
+            setDrawer(null);
+            setViewing("");
+            setEditing("");
+            setLogsDomain("");
+            setProxying("");
+            setDomainsDomain("");
+            setSslDomain("");
+          }}
+          siteRead={siteRead}
+          editing={editing}
+          editContent={editContent}
+          setEditContent={setEditContent}
+          onSave={() => void doUpdate()}
+          logsOut={logsOut}
+          logFile={logFile}
+          onLogFile={(f) => {
+            setLogFile(f);
+            void openLogs(drawer.vhost.serverName.split(" ")[0] || "");
+          }}
+          domainNames={domainNames}
+          setDomainNames={setDomainNames}
+          onDomains={() => void doDomains()}
+          upstream={upstream}
+          setUpstream={setUpstream}
+          onProxy={() => void doProxy()}
+          certFile={certFile}
+          setCertFile={setCertFile}
+          keyFile={keyFile}
+          setKeyFile={setKeyFile}
+          onSSL={() => void doSSL()}
+          onSSLOff={() => {
+            const d = drawer.vhost.serverName.split(" ")[0] || "";
+            void doSSLOff(d);
+          }}
+          certbotEmail={certbotEmail}
+          setCertbotEmail={setCertbotEmail}
+          onCertbot={() => void doCertbot()}
+          busy={post.isPending}
+        />
+      )}
 
       <ConfirmDialog
         open={!!purging}
@@ -723,6 +686,189 @@ export function SitePage() {
         }}
         onClose={() => setBatchRemoving(false)}
       />
+    </div>
+  );
+}
+// ---- 站点详情抽屉（M2.11） ----------------------------------------------------------
+
+type SiteDrawerTab = "overview" | "config" | "domains" | "ssl" | "proxy" | "logs";
+
+const DRAWER_TABS: Array<[SiteDrawerTab, string]> = [
+  ["overview", "概览"],
+  ["config", "配置"],
+  ["domains", "域名"],
+  ["ssl", "SSL 与证书"],
+  ["proxy", "反代"],
+  ["logs", "日志"],
+];
+
+function SiteDrawer(props: {
+  drawer: { vhost: NginxVhost; tab: SiteDrawerTab };
+  vhost: NginxVhost;
+  tab: SiteDrawerTab;
+  onTab: (t: SiteDrawerTab) => void;
+  onClose: () => void;
+  siteRead: { isLoading: boolean; isError: boolean; error: unknown; data?: { content?: string }; refetch: () => void };
+  editing: string;
+  editContent: string;
+  setEditContent: (v: string) => void;
+  onSave: () => void;
+  logsOut: string | null;
+  logFile: string;
+  onLogFile: (f: string) => void;
+  domainNames: string;
+  setDomainNames: (v: string) => void;
+  onDomains: () => void;
+  upstream: string;
+  setUpstream: (v: string) => void;
+  onProxy: () => void;
+  certFile: string;
+  setCertFile: (v: string) => void;
+  keyFile: string;
+  setKeyFile: (v: string) => void;
+  onSSL: () => void;
+  onSSLOff: () => void;
+  certbotEmail: string;
+  setCertbotEmail: (v: string) => void;
+  onCertbot: () => void;
+  busy: boolean;
+}) {
+  const { vhost, tab } = props;
+  const domain = vhost.serverName.split(" ")[0] || vhost.listen;
+
+  // Esc 关抽屉（对话框栈之外的手写面板，自己管键盘）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") props.onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [props.onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
+      <div className="absolute inset-0 bg-background/60 backdrop-blur-[1px]" onClick={props.onClose} />
+      <div className="vesper-slide absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col border-l border-border bg-card shadow-2xl">
+        {/* header */}
+        <div className="flex items-center gap-3 border-b border-border px-5 py-3">
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold">{domain}</div>
+            <div className="text-xs text-muted-foreground"><Mono>{vhost.file}</Mono></div>
+          </div>
+          <button onClick={props.onClose} aria-label="关闭" className="ml-auto rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+            <X size={15} />
+          </button>
+        </div>
+        {/* tabs */}
+        <div className="flex gap-1 overflow-x-auto border-b border-border px-3" role="tablist">
+          {DRAWER_TABS.map(([id, label]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => props.onTab(id)}
+              className={`relative whitespace-nowrap px-3 py-2 text-sm transition-colors ${
+                tab === id ? "font-medium text-primary" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+              {tab === id && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />}
+            </button>
+          ))}
+        </div>
+        {/* body */}
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {tab === "overview" && (
+            <div className="space-y-4">
+              <div className="space-y-1 rounded border border-border bg-muted/20 p-4 text-sm">
+                <KeyValue k="listen" v={<Mono>{vhost.listen}</Mono>} />
+                <KeyValue k="server_name" v={<Mono>{vhost.serverName || "—"}</Mono>} />
+                <KeyValue k="root" v={<Mono>{vhost.root || "—"}</Mono>} />
+                <KeyValue k="SSL" v={vhost.ssl ? <Badge tone="success">ssl</Badge> : <span className="text-muted-foreground">未启用</span>} />
+                <KeyValue k="配置文件" v={<Mono className="text-xs">{vhost.file}</Mono>} />
+              </div>
+              <div className="text-xs text-muted-foreground">
+                配置编辑、域名、SSL、反代、日志都在上面的 tab 里——改动落盘后 nginx -t + reload 由动作自己带。
+              </div>
+            </div>
+          )}
+          {tab === "config" && (
+            <div className="flex h-full min-h-0 flex-col gap-2">
+              {props.siteRead.isLoading && <SkeletonBlock rows={6} />}
+              {props.siteRead.isError && <ErrorState error={props.siteRead.error} onRetry={() => props.siteRead.refetch()} />}
+              {props.siteRead.data && (
+                <CodeEditor
+                  value={props.editContent}
+                  fileName={`${props.editing || domain}.conf`}
+                  onChange={props.setEditContent}
+                  height="h-[52vh]"
+                />
+              )}
+              <div className="flex justify-end gap-2">
+                <Button size="sm" disabled={!props.editContent || props.busy} onClick={props.onSave}>保存并 reload</Button>
+              </div>
+            </div>
+          )}
+          {tab === "domains" && (
+            <div className="space-y-3">
+              <Input
+                placeholder="域名列表（空格或逗号分隔，第一个是主域名）"
+                value={props.domainNames}
+                onChange={(e) => props.setDomainNames(e.target.value)}
+              />
+              <div className="text-xs text-muted-foreground">server_name 行重写；没有 listen 块时插在 listen 后。第一个是主域名。</div>
+              <div className="flex justify-end">
+                <Button size="sm" disabled={!props.domainNames || props.busy} onClick={props.onDomains}>应用</Button>
+              </div>
+            </div>
+          )}
+          {tab === "ssl" && (
+            <div className="space-y-5">
+              <div className="space-y-3">
+                <div className="text-sm font-medium">证书文件</div>
+                <Input placeholder="证书路径（绝对）" value={props.certFile} onChange={(e) => props.setCertFile(e.target.value)} />
+                <Input placeholder="私钥路径（绝对）" value={props.keyFile} onChange={(e) => props.setKeyFile(e.target.value)} />
+                <div className="flex justify-between gap-2">
+                  <Button variant="outline" size="sm" disabled={props.busy} onClick={props.onSSLOff}>关闭 SSL</Button>
+                  <Button size="sm" disabled={!props.certFile || !props.keyFile || props.busy} onClick={props.onSSL}>启用</Button>
+                </div>
+              </div>
+              <div className="space-y-3 border-t border-border pt-4">
+                <div className="text-sm font-medium">certbot 签发</div>
+                <Input placeholder="邮箱（可选）" value={props.certbotEmail} onChange={(e) => props.setCertbotEmail(e.target.value)} />
+                <div className="text-xs text-muted-foreground">certbot --webroot 签发 + vhost 重写成 SSL 形态。域名要解析到本机。</div>
+                <div className="flex justify-end">
+                  <Button size="sm" disabled={props.busy} onClick={props.onCertbot}>签发</Button>
+                </div>
+              </div>
+            </div>
+          )}
+          {tab === "proxy" && (
+            <div className="space-y-3">
+              <Input placeholder="upstream（http://host:port）" value={props.upstream} onChange={(e) => props.setUpstream(e.target.value)} />
+              <div className="text-xs text-muted-foreground">vhost 重写成 proxy_pass 块：标准转发头 Host/X-Real-IP/X-Forwarded-For/Proto + websocket upgrade。</div>
+              <div className="flex justify-end">
+                <Button size="sm" disabled={!props.upstream || props.busy} onClick={props.onProxy}>应用</Button>
+              </div>
+            </div>
+          )}
+          {tab === "logs" && (
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <select
+                  className="rounded border border-border bg-background px-2 py-1 text-xs"
+                  value={props.logFile}
+                  onChange={(e) => props.onLogFile(e.target.value)}
+                >
+                  <option value="access.log">access.log</option>
+                  <option value="error.log">error.log</option>
+                </select>
+              </div>
+              <pre className="max-h-[56vh] overflow-auto bg-muted/40 p-3 text-xs leading-5">{props.logsOut ?? "读取中…"}</pre>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
