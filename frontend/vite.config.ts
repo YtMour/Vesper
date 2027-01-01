@@ -15,13 +15,13 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": { target: CENTRAL, changeOrigin: true },
+      "/api": { target: CENTRAL, changeOrigin: true, ws: true },
     },
   },
   preview: {
     port: 4173,
     proxy: {
-      "/api": { target: CENTRAL, changeOrigin: true },
+      "/api": { target: CENTRAL, changeOrigin: true, ws: true },
     },
   },
 });

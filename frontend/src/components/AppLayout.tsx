@@ -19,12 +19,15 @@ import {
   Database,
   ShieldAlert,
   Globe,
+  TerminalSquare,
   X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAgents, useEventStream } from "../lib/hooks";
 import { useAuth } from "../stores/auth";
 import { useUi } from "../stores/ui";
 import { Menu, StatusDot, ToastViewport } from "./ui";
+import { TerminalDock } from "./terminal/TerminalDock";
+import { useTerminal } from "../stores/terminal";
 
 // AppLayout: collapsible sidebar + header + content outlet.
 // Nav gates on permission codes; the Docker entry appears with docker:read.
@@ -84,6 +87,8 @@ export function AppLayout() {
   const mobileOpen = useUi((s) => s.mobileNavOpen);
   const setMobileOpen = useUi((s) => s.setMobileNavOpen);
   const sse = useUi((s) => s.sseConnected);
+  const termOpen = useTerminal((s) => s.dockOpen);
+  const toggleTerm = useTerminal((s) => s.toggleDock);
   const nav = useNavigate();
   const { pathname } = useLocation();
 
@@ -199,6 +204,14 @@ export function AppLayout() {
               <span className="hidden md:inline">SSE</span>
             </span>
 
+            <button
+              onClick={toggleTerm}
+              title={termOpen ? "收起终端" : "终端（root · bash）"}
+              aria-label="终端"
+              className={`rounded p-1.5 transition-colors hover:bg-muted hover:text-foreground ${termOpen ? "text-primary" : "text-muted-foreground"}`}
+            >
+              <TerminalSquare size={16} strokeWidth={1.75} />
+            </button>
             <Menu
               align="right"
               trigger={
@@ -239,6 +252,7 @@ export function AppLayout() {
             <Outlet />
           </div>
         </main>
+        <TerminalDock />
       </div>
       <ToastViewport />
     </div>
