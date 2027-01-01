@@ -4,6 +4,7 @@ package vesper.v1;
 
 import "vesper/v1/tasks.proto";
 import "vesper/v1/metrics.proto";
+import "vesper/v1/privileged.proto"; // TerminalFrames reuses PrivilegedFrame (M2.11)
 
 option go_package = "github.com/vesper/vesper/api/gen/vesper/v1;vespercv1";
 
@@ -37,6 +38,8 @@ message AgentMessage {
     // Phase 2 slots (declared now so the oneof stays append-only):
     // LogBatch log_batch = 11;        // task_log_lines forwarding
     // FileTransferChunk chunk = 12;   // ADR-0004 relay
+    TerminalFrames terminal_frames = 13; // agent -> central: pty output frame batch (M2.11)
+    TerminalStatus terminal_status = 14; // agent -> central: session state reflux
   }
 }
 
@@ -49,7 +52,72 @@ message CentralMessage {
     AuditAck audit_ack = 4;
     ReconcileRequest reconcile = 5;
     CancelTask cancel = 6;
+    TerminalControl terminal = 7; // central -> agent: terminal lane control (M2.11)
   }
+}
+
+// ---- terminal control plane (M2.11, PHASE2_TERMINAL_DESIGN T.4) ----------------
+//
+// The terminal never enters the task state machine (ADR-0005): no idempotency
+// key, no retry, no rollback, no task wrapper. CentralMessage.terminal drives
+// rootd lanes through the agent; PrivilegedFrame (privileged.proto) carries
+// the bytes both ways. Batching discipline: stdout frames flush at 16KB or
+// 50ms, whichever comes first; resize/close go immediately.
+
+message TerminalControl {
+  oneof action {
+    TerminalOpenSpec open = 1;   // central -> agent: spawn a pty lane
+    TerminalCloseSpec close = 2; // central -> agent: close a lane (five-way convergence)
+    TerminalInput input = 3;     // central -> agent: client -> pty bytes (<=16KB/frame)
+    TerminalResizeSpec resize = 4; // central -> agent: pty winsize change
+  }
+}
+
+message TerminalOpenSpec {
+  string session_id = 1;
+  int32 cols = 2;
+  int32 rows = 3;
+  string shell = 4; // validator whitelist: /bin/bash /bin/sh /bin/ash
+  string run_as = 5; // P2 "root" (rootd is root; P4 maps system users)
+}
+
+message TerminalCloseSpec {
+  string session_id = 1;
+  string close_reason = 2; // user|idle|max_age|shell_exit|admin_killed|agent_offline
+}
+
+message TerminalInput {
+  string session_id = 1;
+  bytes data = 2;
+}
+
+message TerminalResizeSpec {
+  string session_id = 1;
+  int32 cols = 2;
+  int32 rows = 3;
+}
+
+// TerminalFrames batches rootd lanes' output toward central. Frame kinds are
+// the privileged.proto vocabulary (STDOUT/STDERR/EXIT).
+message TerminalFrames {
+  string session_id = 1;
+  repeated vesper.v1.PrivilegedFrame frames = 2;
+}
+
+// TerminalStatus refluxes lane state: PENDING (opened) -> ACTIVE (first
+// output or explicit ack) -> CLOSED (shell exit / helper restart).
+message TerminalStatus {
+  string session_id = 1;
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_PENDING = 1;
+    STATE_ACTIVE = 2;
+    STATE_CLOSED = 3;
+  }
+  State state = 2;
+  int64 exit_code = 3;      // when CLOSED
+  int64 bytes_down = 4;     // cumulative pty -> central bytes
+  bool helper_restarted = 5; // rootd restarted marker on shell_exit
 }
 
 // Hello opens (or reopens) the control stream. journal_seq is the agent's

@@ -31,6 +31,7 @@ import (
 	"github.com/vesper/vesper/backend/agent/internal/opregistry"
 	"github.com/vesper/vesper/backend/agent/internal/ops"
 	"github.com/vesper/vesper/backend/agent/internal/rootd"
+	"github.com/vesper/vesper/backend/agent/internal/agentterm"
 	"github.com/vesper/vesper/backend/agent/internal/rootdclient"
 	"github.com/vesper/vesper/backend/agent/internal/store"
 	"github.com/vesper/vesper/backend/agent/internal/transport"
@@ -171,6 +172,15 @@ func main() {
 		})
 		rootdCli := rootdclient.New(cfg.RootdSock)
 		ex.SetRootd(rootdCli)
+
+		// Terminal lanes (M2.11, ADR-0005): central TerminalControl →
+		// rootd InvokeStream; rootd frames batch back up the control stream.
+		termBridge := agentterm.New(
+			func(ctx context.Context) (agentterm.Stream, error) { return rootdCli.InvokeStream(ctx) },
+			sender.Send,
+		)
+		tp.OnTerminal = termBridge.Handle
+		defer termBridge.Close()
 		tailer := rootd.NewAuditTailer(cfg.RootdAuditDir, stores, sender, 5*time.Second)
 		tp.OnAuditAck = tailer.HandleAuditAck
 

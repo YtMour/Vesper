@@ -31,6 +31,7 @@ import (
 	"github.com/vesper/vesper/backend/central/internal/pki"
 	"github.com/vesper/vesper/backend/central/internal/server"
 	"github.com/vesper/vesper/backend/central/internal/taskengine"
+	"github.com/vesper/vesper/backend/central/internal/terminal"
 )
 
 // Version is set at build time via -ldflags "-X main.Version=vX.Y.Z".
@@ -95,6 +96,10 @@ func run() error {
 	taskEng := taskengine.New(d, reg)
 	cpSvc.SetTaskHandler(taskEng)
 
+	// Terminal (M2.11, ADR-0005): lease + WS bridge + five-way close.
+	termSvc := terminal.New(d, reg)
+	cpSvc.SetTerminalHandler(termSvc)
+
 	// Metrics ingest (ADR-0006 P1): batch insert + retention sweep.
 	metricsIng := metricsingest.New(d)
 	metricsIng.Retention = cfg.MetricsRetention
@@ -139,10 +144,12 @@ func run() error {
 	// Task B (M2.1.2-A.1): revoke-cert kicks the live stream (the Hello
 	// cert-status gate guards reconnects only).
 	srv.SetKickAgent(cpSvc.KickAgent)
+	srv.SetTerminal(termSvc)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	taskEng.StartSweeper(ctx)
+	termSvc.StartSweeper(ctx)
 	go func() {
 		tick := time.NewTicker(time.Hour)
 		defer tick.Stop()

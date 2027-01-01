@@ -88,6 +88,8 @@ type Transport struct {
 	OnDispatch func(ctx context.Context, task *vespercv1.DispatchTask)
 	// OnCancel handles a task cancellation (nil = log only).
 	OnCancel func(task *vespercv1.CancelTask)
+	// OnTerminal receives central TerminalControl payloads (terminal lanes, M2.11).
+	OnTerminal func(*vespercv1.TerminalControl)
 	// OnMetricsAck routes a MetricsAck to the metrics flusher (nil = ignore).
 	OnMetricsAck func(batchSeq int64, accepted bool, errMsg string)
 	// OnAuditAck routes an AuditAck to the rootd audit tailer (nil = ignore;
@@ -356,6 +358,10 @@ func (t *Transport) runOnce(ctx context.Context, hostname string, bootTime int64
 			// any) rewind the tailer offset so the window re-ships.
 			if t.OnAuditAck != nil {
 				t.OnAuditAck(p.AuditAck)
+			}
+		case *vespercv1.CentralMessage_Terminal:
+			if t.OnTerminal != nil {
+				t.OnTerminal(p.Terminal)
 			}
 		case *vespercv1.CentralMessage_HelloAck:
 			// Re-ack on a live stream: ignore.

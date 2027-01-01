@@ -15,6 +15,7 @@ import (
 	"github.com/vesper/vesper/backend/central/internal/enrollment"
 	"github.com/vesper/vesper/backend/central/internal/eventbus"
 	"github.com/vesper/vesper/backend/central/internal/taskengine"
+	"github.com/vesper/vesper/backend/central/internal/terminal"
 )
 
 // Server is the HTTP surface.
@@ -24,6 +25,8 @@ type Server struct {
 	tasks  *taskengine.Engine
 	eng    *gin.Engine
 	http   *http.Server
+	// term serves the terminal REST/WS surface (M2.11); nil = routes skip.
+	term *terminal.Service
 	// kickAgent terminates a live agent stream (M2.1.2-A.1 task B: the
 	// revoke-cert route kicks so a revoked agent cannot keep its open
 	// stream). nil = no kick (tests / health-only mode); the Hello
@@ -33,6 +36,9 @@ type Server struct {
 
 // SetKickAgent wires the control-plane stream kick (main.go).
 func (s *Server) SetKickAgent(fn func(agentID, reason string) bool) { s.kickAgent = fn }
+
+// SetTerminal wires the terminal service (main.go, M2.11).
+func (s *Server) SetTerminal(t *terminal.Service) { s.term = t }
 
 // New builds the HTTP server. enroll/tasks/auth/bus may be nil for
 // health-only tests (routes skip accordingly).

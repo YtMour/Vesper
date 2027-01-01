@@ -58,6 +58,9 @@ type Service struct {
 	// handler re-verifies against this CA before trusting the SAN URI.
 	// nil = verification skipped (test mode / not wired yet).
 	caCert *x509.Certificate
+
+	// term receives terminal frames/status reflux (M2.11); nil = no terminal.
+	term TerminalHandler
 }
 
 // SetCA installs the agent CA for peer chain verification (task C).
@@ -96,6 +99,15 @@ func (s *Service) SetMetrics(m *metricsingest.Service) { s.metrics = m }
 
 // SetBus installs the SSE fan-out bus (agent connect/disconnect events).
 func (s *Service) SetBus(b *eventbus.Bus) { s.bus = b }
+
+// TerminalHandler receives terminal lane reflux from agent streams (M2.11).
+type TerminalHandler interface {
+	OnFrames(agentID string, frames *vespercv1.TerminalFrames)
+	OnStatus(agentID string, status *vespercv1.TerminalStatus)
+}
+
+// SetTerminalHandler wires the terminal service (main.go).
+func (s *Service) SetTerminalHandler(h TerminalHandler) { s.term = h }
 
 func (s *Service) publishBus(e eventbus.Event) {
 	if s.bus != nil {
@@ -398,6 +410,14 @@ func (s *Service) handleMessage(ctx context.Context, st vespercv1.AgentService_S
 	case *vespercv1.AgentMessage_AuditBatch:
 		s.onRootdAuditBatch(ctx, agentID, p.AuditBatch)
 
+	case *vespercv1.AgentMessage_TerminalFrames:
+		if s.term != nil {
+			s.term.OnFrames(agentID, p.TerminalFrames)
+		}
+	case *vespercv1.AgentMessage_TerminalStatus:
+		if s.term != nil {
+			s.term.OnStatus(agentID, p.TerminalStatus)
+		}
 	case *vespercv1.AgentMessage_AuditLossReport:
 		s.onAuditLossReport(ctx, agentID, p.AuditLossReport)
 

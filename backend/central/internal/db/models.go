@@ -267,6 +267,7 @@ type TerminalLease struct {
 	UserID              string     `gorm:"type:uuid" json:"user_id"`
 	TokenHash           string     `gorm:"size:64;uniqueIndex" json:"-"`
 	TTL                 int        `gorm:"default:60" json:"ttl"` // seconds
+	ExpiresAt           time.Time  `gorm:"index" json:"expires_at"`
 	ConsumedAt          *time.Time `json:"consumed_at"`
 	ConsumedBySessionID *string    `gorm:"type:uuid" json:"consumed_by_session_id"`
 	CorrelationID       string     `gorm:"size:64;index" json:"correlation_id"`

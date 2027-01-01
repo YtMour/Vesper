@@ -120,6 +120,22 @@ func (c *Client) Invoke(ctx context.Context, op string, params, result proto.Mes
 	return resp, nil
 }
 
+// InvokeStream opens the concurrent lane stream (terminal pty, M2.11). The
+// caller owns the stream: Send PrivilegedRequests (lane frames keyed by
+// SessionId), Recv PrivilegedFrames. Stream death is the caller's to detect —
+// the conn stays for Invoke; a dead lane stream is reopened by the caller.
+func (c *Client) InvokeStream(ctx context.Context) (vespercv1.PrivilegedService_InvokeStreamClient, error) {
+	cli, err := c.ensureConn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := cli.InvokeStream(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("rootdclient: invoke stream: %w", err)
+	}
+	return st, nil
+}
+
 func (c *Client) reset() {
 	if c.conn != nil {
 		_ = c.conn.Close() // connection is already failing; next Invoke dials fresh

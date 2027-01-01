@@ -378,33 +378,11 @@ func (s *Server) Invoke(ctx context.Context, req *vespercv1.PrivilegedRequest) (
 	return resp, nil
 }
 
-// InvokeStream: concurrent lane (terminal pty). P1 skeleton: OPEN audited,
-// lanes not yet supported -> immediate EXIT frame (-1) so the agent side
-// degrades cleanly.
+// InvokeStream: concurrent lane (terminal pty, M2.11). The P1 skeleton
+// answered every request with EXIT(-1); the real lane manager lives in
+// terminals.go (pty spawn, frame fan-in, pid files, orphan sweep).
 func (s *Server) InvokeStream(stream vespercv1.PrivilegedService_InvokeStreamServer) error {
-	for {
-		req, err := stream.Recv()
-		if err != nil {
-			return nil // client done
-		}
-		switch req.GetKind() {
-		case vespercv1.FrameKind_FRAME_KIND_OPEN:
-			s.auditAppend(&vespercv1.RootdAuditRecord{
-				Op: "lane.open", PeerUid: "lane", SessionId: req.GetSessionId(),
-				ParamsRedacted: string(req.GetParams()), Result: "intent", Kind: "lane",
-				Error: "lanes_unsupported",
-			})
-			_ = stream.Send(&vespercv1.PrivilegedFrame{
-				SessionId: req.GetSessionId(), Kind: vespercv1.FrameKind_FRAME_KIND_EXIT,
-				Data: encodeExit(-1), Ts: time.Now().Unix(),
-			})
-		default:
-			_ = stream.Send(&vespercv1.PrivilegedFrame{
-				SessionId: req.GetSessionId(), Kind: vespercv1.FrameKind_FRAME_KIND_EXIT,
-				Data: encodeExit(-1), Ts: time.Now().Unix(),
-			})
-		}
-	}
+	return s.serveInvokeStream(stream)
 }
 
 func (s *Server) auditAppend(rec *vespercv1.RootdAuditRecord) {
