@@ -145,6 +145,7 @@ ufw 探测不放宽沙箱：文件信号（/etc/ufw/ufw.conf ENABLED + ruleset �
 | e2e-net2 | net.set/diff + 空名 guard | 4 ok |
 | e2e-cert2 | certbot 沙箱路径 + staging 全链 | 2+1 预期 |
 | e2e-file5 | file.copy 全链 + exists/validation/not_found 三守卫 | 10 ok |
+| e2e-terminal | 终端全链：租约→WS→pty→echo→replay denied→审计（M2.11） | 全断言 |
 
 traceback 零。guard/validation 断言（status=failed 的）都是**预期失败**。
 

@@ -1,5 +1,11 @@
 # PHASE2_TERMINAL_DESIGN.md — Phase 2-C Terminal D5 独立会话模型
 
+> **实施状态（M2.11，2027-01-01）**：✅ T-a→T-e 全链落地 + 前端 dock。与本文的三处偏差：
+> ① `terminal.open` **不进 rootd 注册表**——骨架时代 lane 帧就直读 SessionId/Kind/Data，OPEN 的 cols/rows/shell/run_as 走 JSON data，注册表零新增（iron rule 的"流式 op"语义由 lane 帧承载）；
+> ② proto 字段号 frames=13/status=14（T.4 写的 8/9 被 audit_batch/journal_batch 占了）；
+> ③ central 重启的 lane 孤儿由 rootd 启动清扫兜底（T.6 收割 ticker 只标 DB，不下行 CLOSE——live map 没了）。
+> 坑账见 PHASE2_IMPLEMENTATION_PLAN M2.11 段。
+
 > Phase 2 规划轮交付物 ④。依据：**ADR-0005（Accepted，R1 修订 + DP-1 决议，owner 签署）**——本文件是其实施蓝图，不重开决策；DATABASE_DESIGN §5b、SECURITY_DESIGN §6/§7、ARCHITECTURE §3.3/§3.4、MODULE_DESIGN M11、privileged.proto InvokeStream + FrameKind 七帧词表（**已在契约里**）。
 > **铁律**：terminal 不进任务状态机——无幂等键、无重试、无回滚、无 task 包装。`terminal.open` 是 root **流式 op**（注册表内）但走独立会话实体。
 

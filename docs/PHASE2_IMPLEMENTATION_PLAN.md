@@ -289,6 +289,30 @@ M2.8/M2.9 欠账十项一次补齐，七批走完（每批 build + 部署 + 回�
 
 **验证三件套**（都进仓库，frontend/ 下）：route-tour.mjs（15 路由 + 6 移动页，console/pageerror/溢出三查）、files-smoke.mjs（9 断言：Enter/Esc/星标/过滤/picker/guard/复制落点/批量删除）、pages-smoke + host-smoke（批量工具栏/确认/Esc 全走取消路径）。VPS 侧 e2e-file5.py（copy 全链 + 三守卫）。回归 runner 修了两个自己的 bug（cd 少一层、rc 量了 grep）+ 14 个脚本的旧密码 + 3 个本地驱动脚本的分类。**全量 32 脚本 traceback 零**。
 
+**验证三件套**（都进仓库，frontend/ 下）：route-tour.mjs（15 路由 + 6 移动页，console/pageerror/溢出三查）、files-smoke.mjs（9 断言：Enter/Esc/星标/过滤/picker/guard/复制落点/批量删除）、pages-smoke + host-smoke（批量工具栏/确认/Esc 全走取消路径）。VPS 侧 e2e-file5.py（copy 全链 + 三守卫）。回归 runner 修了两个自己的 bug（cd 少一层、rc 量了 grep）+ 14 个脚本的旧密码 + 3 个本地驱动脚本的分类。**全量 32 脚本 traceback 零**。
+
+### M2.11 参考精华轮 · 终端（2027-01-01）
+
+REFERENCE_ANALYSIS 两个参考项目都有的、Vesper 还没有的最大一块：**终端**。1Panel 有完整终端栈（xterm 6 + addon-fit + auth_lease + ringbuf），mpn 有 web/root 双进程 + pty；Vesper 的设计文档（PHASE2_TERMINAL_DESIGN + ADR-0005）Phase 2 就签了，M2.3 的 2-C 槽位被主机工具轮吃掉，**前端一行终端代码都没有**——xterm 在 TECH_STACK §19 躺着预批，frontend/package.json 里查无此人。这轮把整条链从 proto 打到 xterm：
+
+- **契约**（additive）：CentralMessage.terminal=7（TerminalControl open/close/input/resize）+ AgentMessage terminal_frames=13 / terminal_status=14，帧词表复用 privileged.proto 的 PrivilegedFrame（设计文档说 frames=8/status=9——写的时候 8/9/10 已被 audit/journal/loss 占了，顺延 13/14）。终端不进任务状态机：无幂等键、无重试、无回滚。
+- **rootd**：P1 骨架（每个请求回 EXIT(-1)）换成真 lane 管理器——creack/pty 派生（shell 白名单 /bin/bash /bin/sh /bin/ash）、每 lane 一个 pump、单 writer 排空合并 fan（stream.Send 不并发安全）、RESIZE 走 pty.Setsize、CLOSE = SIGHUP → 10s → SIGKILL、pid 落盘 /run/vesper/rootd-sessions + 启动清扫孤儿 shell。
+- **agentterm 桥**：一条 rootd InvokeStream 复用全部 lane；stdout 16KB/50ms 攒批上行；流死给每条 lane  refund CLOSED+helper_restarted 让 central 收敛。
+- **central terminal 包**：租约签发（256bit token、sha256 落库、明文只回一次）→ 原子单次消费（UPDATE ... WHERE consumed_at IS NULL AND expires_at > now()）→ coder/websocket（Origin 默认校验）→ ws↔gRPC 桥 → **五路关闭**（user/idle/max_age/shell_exit/admin_killed/agent_offline）→ 15s 收割 ticker → 审计一行一个 correlation_id。terminal:exec 全门（owner 种子，不进默认角色）。
+- **前端**：@xterm/xterm 6 + addon-fit（参考项目同款对子）。dock 挂 App 层（路由切换不死）；tab 条 + 状态点 + 折叠；pane 常挂载 CSS 隐藏（WS 随 tab 切换存活）；Vesper Midnight 主题喂给 xterm。term-smoke 6/6：header 按钮 → dock → 会话 → 键入 echo 落屏。
+- **nginx**：WS upgrade map + `$http_host`——Host 头从 M2.1.1 起就被剥端口，Origin 校验比的正是这个。**浏览器也会撞同一个 403**。
+
+**链上死过的虫**（每条都是实机日志定位）：
+
+1. **TerminalLease 没有 ExpiresAt 列**——模型只有 TTL int，原子消费的 WHERE 查的是不存在的列，每张租约生下来就是 lease_expired。
+2. **CloseNow RST 发送缓冲**——writePump 排空后 CloseNow，内核把已写帧的缓冲扔了：服务端 write 11 帧成功、客户端只看见 open + EOF。改优雅 Close（close handshake）。
+3. **send on closed channel 炸进程**——closeLive close(out)+删 map 与 gRPC handler 的 OnFrames 抢跑：帧先拿到 l、close 后到 → push 进已关 channel → **central 每跑一次 E2E panic 一次**（systemd 拉起，中间窗口就是 502）。outMu + closeOut 幂等关。
+4. **python-websockets legacy connect 丢突发帧**——服务端 11 帧 write 成功、库客户端只收 2。raw stdlib 客户端全收。E2E 改用 stdlib WS 客户端（零依赖、行为确定）。**浏览器不受影响**（101 无 extensions 协商，浏览器与 raw 客户端同路径）。
+
+**已知 P2 缺口**（写在 terminal 包头注里）：central 重启丢 live map，rootd lane 还活着——DB sweep 标 closed，shell 死到退出或 rootd 下次启动清扫为止。
+
+**回归**：32 脚本 + e2e-terminal.py（租约→open→echo→replay denied→sessions→审计）。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）

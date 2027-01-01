@@ -4,7 +4,7 @@
 import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
-const BASE = "http://127.0.0.1:30081";
+const BASE = process.env.VESPER_HOST ? `http://${process.env.VESPER_HOST}:30081` : "http://127.0.0.1:30081";
 const TAG = process.argv[2] ?? "tour";
 const OUT = `D:/Github/Vesper/tools/tour/${TAG}`;
 mkdirSync(OUT, { recursive: true });
