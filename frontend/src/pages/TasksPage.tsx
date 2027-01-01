@@ -47,6 +47,20 @@ export function TasksPage() {
   const create = useCreateTask();
   const toast = useUi((s) => s.toast);
 
+  // op 族过滤（M2.12）：客户端、作用于已加载窗口——跟审计页的 actor 过滤同一条诚实标注
+  const [family, setFamily] = useState("");
+  const allTasks = tasks.data ?? [];
+  const families = (() => {
+    const m = new Map<string, number>();
+    for (const t of allTasks) {
+      const f = (t.op ?? "").split(".")[0] || "?";
+      m.set(f, (m.get(f) ?? 0) + 1);
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  })();
+  const shownTasks = family ? allTasks.filter((t) => (t.op ?? "").split(".")[0] === family) : allTasks;
+  const failedCount = allTasks.filter((t) => ["failed", "expired"].includes(t.status)).length;
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -108,8 +122,31 @@ export function TasksPage() {
         </Card>
       )}
 
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          onClick={() => setFamily("")}
+          className={`rounded-full px-2.5 py-1 text-xs transition-colors ${!family ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
+        >
+          全部 {allTasks.length}
+        </button>
+        {families.map(([f, n]) => (
+          <button
+            key={f}
+            onClick={() => setFamily(family === f ? "" : f)}
+            className={`rounded-full px-2.5 py-1 text-xs transition-colors ${family === f ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
+          >
+            {f} {n}
+          </button>
+        ))}
+        {failedCount > 0 && (
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-1 text-xs text-destructive">
+            失败/过期 {failedCount}
+          </span>
+        )}
+      </div>
+
       <TaskTable
-        tasks={tasks.data}
+        tasks={shownTasks}
         servers={servers.data}
         isLoading={tasks.isLoading}
         error={tasks.error}

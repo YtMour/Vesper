@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import {
   Activity,
@@ -11,6 +11,10 @@ import {
   ScrollText,
   Server as ServerIcon,
   Settings,
+  TerminalSquare,
+  FolderOpen,
+  Globe,
+  Camera,
 } from "lucide-react";
 import { fmtAgo, fmtBytes, resultLabel, statusLabel } from "../lib/format";
 import {
@@ -22,12 +26,15 @@ import {
   useServers,
   useSysInfo,
   useTasks,
+  useLocalServer,
 } from "../lib/hooks";
 import type { DockerInfo } from "../lib/types";
 import { useAuth } from "../stores/auth";
+import { useTerminal } from "../stores/terminal";
 import { Meter, Sparkline } from "../components/charts";
 import {
   Badge,
+  Button,
   Card,
   CardHeader,
   EmptyState,
@@ -60,6 +67,10 @@ const QUICK_LINKS = [
 ];
 
 export function OverviewPage() {
+  const navigate = useNavigate();
+  const { local } = useLocalServer();
+  const openTerm = useTerminal((s) => s.openSession);
+  const openTerminalSession = () => openTerm(local?.name);
   const can = useAuth((s) => s.can);
   const servers = useServers();
   const tasks = useTasks({ limit: 200 });
@@ -95,7 +106,26 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="总览" description="本机实时状态 — 资源 · 系统 · 任务" />
+      <PageHeader
+        title="总览"
+        description="本机实时状态 — 资源 · 系统 · 任务"
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={openTerminalSession}>
+              <TerminalSquare size={13} /> 终端
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => navigate("/files")}>
+              <FolderOpen size={13} /> 文件
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => navigate("/sites")}>
+              <Globe size={13} /> 站点
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => navigate("/snapshots")}>
+              <Camera size={13} /> 快照
+            </Button>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <StatCard

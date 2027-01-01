@@ -63,6 +63,7 @@ export function SettingsPage() {
             />
             <KeyValue k="会话" v="服务端 session cookie（HttpOnly · SameSite=Lax · 24h）" />
             <KeyValue k="CSRF 令牌" v={<Mono>X-Vesper-CSRF（双提交）</Mono>} />
+            <KeyValue k="命令面板" v={<span><kbd className="rounded border border-border px-1.5 py-0.5 text-[10px]">Ctrl+K</kbd> <span className="text-muted-foreground">全局跳转与动作</span></span>} />
           </div>
         </Card>
 
@@ -108,9 +109,12 @@ export function SettingsPage() {
           <ul className="space-y-2 px-5 py-4 text-sm text-secondary-text">
             <li>· 用户 / 角色管理 REST（当前仅 SQL 直插）</li>
             <li>· 通知中心（SSE 事件已有，通知持久化未做）</li>
-            <li>· 容器日志 / 终端（M2.2+，独立会话模型）</li>
-            <li>· 指标历史曲线（P2 rollup）</li>
+            <li>· 指标 rollup（24h 窗口曲线已有，5m/1h 分层未做）</li>
+            <li>· 终端会话 resume / 接管（DP-1：重连 = 新会话）</li>
           </ul>
+          <div className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+            已落地划掉：终端（M2.11 独立会话模型 + xterm dock + 会话管理）、容器日志（M2.2）、24h 指标曲线（M2.x）。
+          </div>
         </Card>
       </div>
 
