@@ -42,19 +42,7 @@ try {
   console.log("edit toggle (cursor after):", ro);
   await page.screenshot({ path: "D:/Github/Vesper/tools/m211-monaco-edit.png" });
 
-  // site vhost editor
-  await page.keyboard.press("Escape");
-  await page.goto(`${BASE}/sites`);
-  await page.waitForSelector("text=虚拟主机", { timeout: 10000 });
-  await page.waitForTimeout(2000);
-  const vhostRow = page.locator("tbody tr").first();
-  if (await vhostRow.count()) {
-    await vhostRow.locator("span:text('⋯')").click();
-    await page.click("text=编辑配置").catch(async () => { await page.click("text=查看配置"); });
-    await page.waitForTimeout(1500);
-    const mon = await page.locator(".monaco-editor").count();
-    console.log("site editor monaco:", mon > 0 ? "YES" : "SKIP (view dialog)");
-  }
+  // site vhost editor: drawer-smoke covers it now (row menu renamed 站点详情)
   console.log(process.exitCode ? "MONACO SMOKE: FAIL" : "MONACO SMOKE: OK");
 } catch (e) {
   console.log("SMOKE THREW:", String(e).slice(0, 300));
