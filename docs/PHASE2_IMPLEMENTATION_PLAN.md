@@ -318,6 +318,17 @@ REFERENCE_ANALYSIS 两个参考项目都有的、Vesper 还没有的最大一块
 - **Monaco 编辑器**（TECH_STACK §20 预批，两个参考项目都装的那个）：CodeEditor 包装层——动态 import 把 monaco 关进自己的 4MB chunk（第一次开编辑器才付，之后缓存），editor.worker 走 `?worker`（monaco 的 exports map 会把 `esm/vs/` 前缀翻倍，正确写法是 `monaco-editor/editor/editor.worker.js`），vesper-midnight 主题按设计令牌喂，扩展名→语言映射，view↔edit 切 readOnly 不重挂载。90 个语言 chunk 全懒加载；配置文件走 monarch 语法高亮（主线程），不拉语言 worker。三处接入：文件查看器（pre/textarea → 编辑器）、站点 vhost 编辑、Compose YAML。monaco-smoke：/etc/hostname 开编辑器、内容渲染、编辑切换。
 - **站点详情抽屉**（1Panel website 的招牌）：六个居中对话框（查看配置/编辑/日志/反代/域名/SSL+certbot）收进一个右侧滑入抽屉（vesper-slide 180ms），tab 条 概览/配置/域名/SSL 与证书/反代/日志。行菜单「站点详情」+ 各快捷项都开抽屉对应 tab；配置 tab 内嵌 Monaco；Esc 关。抽屉是现有状态的视图层——openDrawer 调的就是原来菜单项的那套 setter，零新业务逻辑。已知边界：default 站点的配置 tab 读不出（site.read 按域名找，`_` 不中）——文件页直接编辑兜底。drawer-smoke 9/9：向导建站点 → 抽屉 6 tab → config monaco 内容 → ssl+certbot → 日志 → Esc → 删站点清理。
 
+### M2.12 补充迭代轮（2027-01-02，goal 驱动）
+
+M2.11 之后的续篇，挂 goal 推进（goal-ecf054ca），四批：
+
+- **终端会话管理**（T.9 的 P4 欠账——API 在 M2.11 就位，UI 这轮补）：dock 头部的会话管理弹层——服务端记录列表（状态/cols×rows/字节/账龄，8s 轮询 + live 计数徽标），**本窗标记**靠 open 帧的 session_id 回填 store（TermSession.remoteId），kill 按钮走 DELETE（SIGHUP → 10s → SIGKILL）并联动关掉对应的 dock pane。sess-smoke 4/4。
+- **Ctrl+K 命令面板**：3 个终端动作 + 15 页跳转，label+中英关键词子串匹配，方向键导航。键盘监听挂 **capture 阶段**——xterm 的 helper textarea 在 pane 聚焦后吃气泡阶段按键，面板必须从终端里也能唤出。两条部署教训进 smoke：deploy-web 可能 tar 到还没落盘的 dist（MSYS 写回延迟——**部署后比对本地/远端 asset hash**），登录重定向后的第一个 Ctrl+K 会撞 app mount。palette-smoke 5/5。
+- **任务中心 + 审计过滤 chips**：任务页 op 族 chips（动态、计数、客户端过滤——跟审计 actor 过滤同一条诚实标注）+ 失败/过期计数 pill；审计页 result chips（success/denied/error 带计数）+ action 族 chips，叠在既有服务端 action/source 过滤上。
+- **总览快捷入口 + 设置页诚实度**：总览 header 四个快捷（终端直达 store action / 文件 / 站点 / 快照）；设置页路线图卡划掉终端（M2.11 落地）、指标曲线改口径（24h 窗口有、rollup 没有）、加 Ctrl+K 提示。chips-smoke 7/7。
+
+**验证**：route-tour 15+6 零 error，四个 smoke（sess/palette/chips + 前轮 term/drawer/monaco/files/pages/host）全绿，32 脚本回归零 traceback。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
