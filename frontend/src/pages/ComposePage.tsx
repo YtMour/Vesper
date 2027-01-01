@@ -37,6 +37,7 @@ import {
   Tr,
   SkeletonBlock,
 } from "../components/ui";
+import { CodeEditor } from "../components/editor/CodeEditor";
 
 // Compose (M2.2): per-server project registry + docker compose ops.
 // 10 ops — 9 dispatch through the task envelope (rootd, argv lane, no
@@ -393,12 +394,11 @@ function ComposeProjectDetail({ serverId, project }: { serverId: string; project
             }
           />
           <div className="p-4 pt-0">
-            <textarea
+            <CodeEditor
               value={content}
-              onChange={(e) => setDraft(e.target.value)}
-              spellCheck={false}
-              rows={18}
-              className="w-full resize-y rounded-md border border-border bg-background p-3 font-mono text-xs leading-5 focus:outline-none focus:ring-1 focus:ring-ring"
+              fileName="compose.yaml"
+              onChange={(v) => setDraft(v)}
+              height="h-[28rem]"
             />
             {issues && (
               <div className="mt-2 space-y-1">

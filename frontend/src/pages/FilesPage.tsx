@@ -26,6 +26,7 @@ import { api, errMessage } from "../lib/api";
 import { useFileList, useFilePost, useFileRead, useLocalServer } from "../lib/hooks";
 import type { FileEntry } from "../lib/types";
 import { useUi } from "../stores/ui";
+import { CodeEditor } from "../components/editor/CodeEditor";
 import {
   Badge,
   Button,
@@ -1108,15 +1109,14 @@ function ViewerDialog(props: {
     >
       {content.isLoading ? (
         <SkeletonBlock rows={8} />
-      ) : editing ? (
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          className="bg-muted/30 h-96 w-full rounded p-3 font-mono text-xs outline-none"
-          spellCheck={false}
-        />
       ) : (
-        <pre className="bg-muted/30 h-96 overflow-auto rounded p-3 text-xs">{content.data?.content ?? ""}</pre>
+        <CodeEditor
+          value={editing ? draft : (content.data?.content ?? "")}
+          fileName={props.entry.name}
+          onChange={(v) => setDraft(v)}
+          readOnly={!editing}
+          height="h-96"
+        />
       )}
     </Dialog>
   );

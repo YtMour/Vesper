@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { NginxVhost } from "../lib/types";
 import { useUi } from "../stores/ui";
+import { CodeEditor } from "../components/editor/CodeEditor";
 import {
   Badge,
   Button,
@@ -582,10 +583,11 @@ export function SitePage() {
       <Dialog open={!!editing} onClose={() => setEditing("")} title={`编辑配置（${editing}）`}
         onSubmit={editing && editContent && !post.isPending ? () => void doUpdate() : undefined}>
         <div className="space-y-2">
-          <textarea
-            className="h-[50vh] w-full rounded border border-border bg-muted/30 p-2 font-mono text-xs"
+          <CodeEditor
             value={editContent}
-            onChange={(e) => setEditContent(e.target.value)}
+            fileName={`${editing}.conf`}
+            onChange={(v) => setEditContent(v)}
+            height="h-[50vh]"
           />
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setEditing("")}>取消</Button>
