@@ -115,3 +115,22 @@ message SysinfoCleanRequest {
 message SysinfoCleanResponse {
   repeated CleanResult results = 1;
 }
+// ---- sysinfo.gpu (M2.14, 1Panel gpu 吸纳) ---------------------------------------
+
+// GpuItem is one NVIDIA GPU as nvidia-smi reports it. Memory arrives in MiB
+// from the query and travels as a bytes string (the family's int64-as-string
+// style). Empty gpu list = no driver — the UI says so honestly.
+message GpuItem {
+  string name = 1;         // model, e.g. "NVIDIA GeForce RTX 4090"
+  string mem_total = 2;    // bytes
+  string mem_used = 3;     // bytes
+  double utilization = 4;  // percent
+  int64 temperature = 5;   // celsius
+}
+
+message SysinfoGpuRequest {}
+
+message SysinfoGpuResponse {
+  repeated GpuItem gpus = 1;
+  string driver_version = 2; // nvidia-smi driver; "" when no driver
+}

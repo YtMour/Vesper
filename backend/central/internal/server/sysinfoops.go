@@ -14,6 +14,9 @@ func registerSysinfoOpsRoutes(s *Server, api *gin.RouterGroup) {
 	so.GET("/overview", func(c *gin.Context) {
 		runScopedOp(s, c, "sysinfo.overview", map[string]any{}, 60)
 	})
+	so.GET("/gpu", func(c *gin.Context) {
+		runScopedOp(s, c, "sysinfo.gpu", map[string]any{}, 30)
+	})
 	so.GET("/disks", func(c *gin.Context) {
 		params := map[string]any{}
 		if c.Query("all") == "true" {

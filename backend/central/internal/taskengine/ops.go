@@ -315,6 +315,11 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.FileMoveRequest{},
 			ResultProto:  &vespercv1.FileMoveResponse{},
 		},
+		"sysinfo.gpu": {
+			Name: "sysinfo.gpu", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.SysinfoGpuRequest{},
+			ResultProto:  &vespercv1.SysinfoGpuResponse{},
+		},
 		"file.copy": {
 			Name: "file.copy", Risk: "write", Privilege: "root",
 			RequestProto: &vespercv1.FileCopyRequest{},

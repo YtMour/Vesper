@@ -398,6 +398,7 @@ func registerSysinfoOps(r *opregistry.Registry) {
 		})
 	}
 	decl("sysinfo.overview", "read", "", &vespercv1.SysinfoOverviewRequest{}, &vespercv1.SysinfoOverviewResponse{})
+	decl("sysinfo.gpu", "read", "", &vespercv1.SysinfoGpuRequest{}, &vespercv1.SysinfoGpuResponse{})
 	decl("sysinfo.disks", "read", "", &vespercv1.SysinfoDisksRequest{}, &vespercv1.SysinfoDisksResponse{})
 	decl("sysinfo.network", "read", "", &vespercv1.SysinfoNetworkRequest{}, &vespercv1.SysinfoNetworkResponse{})
 	decl("sysinfo.journal", "read", "", &vespercv1.SysinfoJournalRequest{}, &vespercv1.SysinfoJournalResponse{})

@@ -47,6 +47,28 @@ func RegisterSysinfoOps(reg *RootRegistry, b sysinfoops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "sysinfo.gpu",
+		Params: &vespercv1.SysinfoGpuRequest{},
+		Result: &vespercv1.SysinfoGpuResponse{},
+		Handler: func(ctx context.Context, _ proto.Message, _ string) (proto.Message, error) {
+			gpus, driver, err := b.GPU()
+			if err != nil {
+				return nil, err
+			}
+			out := &vespercv1.SysinfoGpuResponse{DriverVersion: driver}
+			for _, g := range gpus {
+				out.Gpus = append(out.Gpus, &vespercv1.GpuItem{
+					Name: g.Name, MemTotal: g.MemTotal, MemUsed: g.MemUsed,
+					Utilization: g.Utilization, Temperature: g.Temperature,
+				})
+			}
+			return out, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "sysinfo.disks",
 		Params: &vespercv1.SysinfoDisksRequest{},
 		Result: &vespercv1.SysinfoDisksResponse{},

@@ -1128,6 +1128,27 @@ export function useSysinfoOverview(serverId: string | undefined) {
   });
 }
 
+export interface GpuItem {
+  name: string;
+  memTotal: string;
+  memUsed: string;
+  utilization: number;
+  temperature: number;
+}
+
+export function useSysGpu(serverId: string | undefined) {
+  return useQuery({
+    queryKey: ["sysinfo-gpu", serverId],
+    queryFn: async () => {
+      const r = await api.get<DockerOpResponse<{ gpus: GpuItem[]; driverVersion: string }>>(
+        `/api/v1/servers/${serverId}/sysinfo/gpu`,
+      );
+      return dockerResult(r);
+    },
+    enabled: !!serverId,
+  });
+}
+
 export function useSysinfoDisks(serverId: string | undefined, all = false) {
   return useQuery({
     queryKey: ["sysinfo-disks", serverId, all],

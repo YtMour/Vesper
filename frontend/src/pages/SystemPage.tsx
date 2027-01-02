@@ -13,6 +13,7 @@ import {
   useSysinfoJournal,
   useSysinfoNetwork,
   useSysinfoOverview,
+  useSysGpu,
 } from "../lib/hooks";
 import { api } from "../lib/api";
 import type { NetIfaceSummary } from "../lib/types";
@@ -187,6 +188,7 @@ export function SystemPage() {
                   />
                 </div>
               </Card>
+              <GpuCard serverId={sid} />
             </>
           )}
         </div>
@@ -615,5 +617,56 @@ function NetEditForm(props: { sid: string | undefined; ifaces: NetIfaceSummary[]
         <pre className="max-h-48 overflow-auto bg-muted/40 p-2 text-xs leading-5">{diff}</pre>
       )}
     </div>
+  );
+}
+
+// ---- GPU card (M2.14, 1Panel gpu 吸纳) -----------------------------------------------
+
+function GpuCard(props: { serverId: string | undefined }) {
+  const gpu = useSysGpu(props.serverId);
+  const gpus = gpu.data?.gpus ?? [];
+  return (
+    <Card>
+      <CardHeader
+        title="GPU"
+        action={
+          gpu.data?.driverVersion ? (
+            <span className="text-xs text-muted-foreground">
+              驱动 <Mono>{gpu.data.driverVersion}</Mono>
+            </span>
+          ) : undefined
+        }
+      />
+      {gpu.isLoading ? (
+        <SkeletonBlock rows={2} />
+      ) : gpus.length === 0 ? (
+        <div className="px-4 pb-4 text-sm text-muted-foreground">
+          未检测到 NVIDIA GPU——nvidia-smi 不在或没有驱动，都算没有。
+        </div>
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="text-muted-foreground border-b text-left text-xs">
+            <tr>
+              <th className="px-4 py-2">型号</th>
+              <th className="px-4 py-2 text-right">显存</th>
+              <th className="px-4 py-2 text-right">利用率</th>
+              <th className="px-4 py-2 text-right">温度</th>
+            </tr>
+          </thead>
+          <tbody>
+            {gpus.map((g, i) => (
+              <tr key={i} className="border-b last:border-0">
+                <td className="px-4 py-2"><Mono className="text-xs">{g.name}</Mono></td>
+                <td className="px-4 py-2 text-right tabular-nums">
+                  {fmtBytes(g.memUsed)} / {fmtBytes(g.memTotal)}
+                </td>
+                <td className="px-4 py-2 text-right tabular-nums">{g.utilization.toFixed(0)}%</td>
+                <td className="px-4 py-2 text-right tabular-nums">{g.temperature}°C</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }

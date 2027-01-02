@@ -4,6 +4,7 @@ package sysinfoops
 // (df, ip, journalctl, journalctl vacuum, docker, apt-get). Rootd runs it.
 
 import (
+	"strconv"
 	"context"
 	"fmt"
 	"os"
@@ -18,6 +19,7 @@ type Backend interface {
 	Disks(all bool) ([]Disk, error)
 	Network() (Network, error)
 	Journal(ctx context.Context, lines int32, unit, grep string) (string, int64, error)
+	GPU() ([]Gpu, string, error)
 	Clean(ctx context.Context, targets []string) ([]CleanResult, error)
 }
 
@@ -195,6 +197,60 @@ var cleanTargets = map[string]func(ctx context.Context) (string, error){
 	"apt": func(ctx context.Context) (string, error) {
 		return run(ctx, "apt-get", "clean")
 	},
+}
+
+// Gpu is one row of sysinfo.gpu.
+type Gpu struct {
+	Name        string
+	MemTotal    string // bytes
+	MemUsed     string // bytes
+	Utilization float64
+	Temperature int64
+}
+
+// GPU queries nvidia-smi (M2.14, 1Panel gpu absorption). No driver present is
+// not an error — empty list, empty driver, nil error; the UI renders the
+// honest "未检测到". Driver version rides along from /proc/driver/nvidia.
+func (b *SysBackend) GPU() ([]Gpu, string, error) {
+	out, err := run(context.Background(), "nvidia-smi",
+		"--query-gpu=name,memory.total,memory.used,utilization.gpu,temperature.gpu",
+		"--format=csv,noheader,nounits")
+	if err != nil {
+		return nil, "", nil // no nvidia-smi → no GPUs, honestly
+	}
+	var gpus []Gpu
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		f := strings.Split(line, ",")
+		if len(f) < 5 {
+			continue
+		}
+		miB, _ := strconv.ParseFloat(strings.TrimSpace(f[1]), 64)
+		usedMiB, _ := strconv.ParseFloat(strings.TrimSpace(f[2]), 64)
+		util, _ := strconv.ParseFloat(strings.TrimSpace(f[3]), 64)
+		temp, _ := strconv.ParseInt(strings.TrimSpace(f[4]), 10, 64)
+		gpus = append(gpus, Gpu{
+			Name:        strings.TrimSpace(f[0]),
+			MemTotal:    strconv.FormatInt(int64(miB*1024*1024), 10),
+			MemUsed:     strconv.FormatInt(int64(usedMiB*1024*1024), 10),
+			Utilization: util,
+			Temperature: temp,
+		})
+	}
+	driver := ""
+	if raw, err := os.ReadFile("/proc/driver/nvidia/version"); err == nil {
+		// "NVRM version: NVIDIA UNIX x86_64 Kernel Module  550.90.07  ..."
+		for _, w := range strings.Fields(string(raw)) {
+			if strings.Count(w, ".") == 2 && strings.HasPrefix(w, "5") || strings.HasPrefix(w, "4") {
+				driver = w
+				break
+			}
+		}
+	}
+	return gpus, driver, nil
 }
 
 func run(ctx context.Context, name string, args ...string) (string, error) {
