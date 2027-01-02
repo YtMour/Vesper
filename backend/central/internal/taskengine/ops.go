@@ -315,6 +315,11 @@ func CentralOpRegistry() map[string]*OpSpec {
 			RequestProto: &vespercv1.FileMoveRequest{},
 			ResultProto:  &vespercv1.FileMoveResponse{},
 		},
+		"file.share": {
+			Name: "file.share", Risk: "read", Privilege: "root",
+			RequestProto: &vespercv1.FileShareRequest{},
+			ResultProto:  &vespercv1.FileShareResponse{},
+		},
 		"file.history.list": {
 			Name: "file.history.list", Risk: "read", Privilege: "root",
 			RequestProto: &vespercv1.FileHistoryListRequest{},

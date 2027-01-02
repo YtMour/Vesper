@@ -63,6 +63,8 @@ func Migrate(d *gorm.DB) error {
 		&AuditLog{}, &Setting{},
 		// SQL console history (M2.7).
 		&SqlQueryHistory{},
+		// File shares (M2.16).
+		&FileShare{},
 	}
 	for _, m := range models {
 		if err := d.AutoMigrate(m); err != nil {

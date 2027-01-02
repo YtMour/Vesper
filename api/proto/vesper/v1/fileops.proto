@@ -284,3 +284,19 @@ message FileHistoryRestoreResponse {
   string path = 1;
   int64 size = 2;
 }
+
+// ---- file.share (M2.16, 1Panel file share 吸纳) ------------------------------------
+
+// The share METADATA lives central-side (FileShare table); rootd only
+// verifies the file exists and reports its size — the public route then
+// serves content through the normal file.read op. Keeping metadata
+// queryable central-side is what lets the public route answer without
+// an agent round-trip for the lookup.
+message FileShareRequest {
+  string path = 1; // absolute path on the agent
+}
+
+message FileShareResponse {
+  int64 size = 1;
+  uint32 mode = 2;
+}

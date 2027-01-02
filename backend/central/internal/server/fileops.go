@@ -115,6 +115,8 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "file.upload", map[string]any{"path": body.Path, "content_b64": body.ContentB64}, 120)
 	})
+	registerShareRoutes(s, fo, foAdmin)
+
 	foAdmin.POST("/chown", func(c *gin.Context) {
 		var body struct {
 			Path  string `json:"path"`

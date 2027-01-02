@@ -6,6 +6,7 @@ package server
 // narrows the rule writes, apply and reset.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -77,31 +78,46 @@ func runScopedOp(s *Server, c *gin.Context, op string, params map[string]any, bu
 		c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
 		return
 	}
+	createdBy := ""
+	if p := authsvc.PrincipalFrom(c); p != nil {
+		createdBy = p.Name
+	}
+	result, status, opErr := s.runOpSync(c.Request.Context(), serverID, op, params, budget, createdBy)
+	if opErr != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(opErr, taskengine.ErrOpNotFound) {
+			code = http.StatusBadRequest
+		}
+		c.JSON(code, gin.H{"error": opErr.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, result)
+	_ = status
+}
+
+// runOpSync is the shared core: create the scoped task, poll until it
+// settles, return the unwrapped result (M2.16: the public share route
+// needs the CONTENT, not a JSON write — it calls this directly).
+func (s *Server) runOpSync(ctx context.Context, serverID, op string, params map[string]any, budget int, createdBy string) (any, string, error) {
 	if params == nil {
 		params = map[string]any{} // protojson chokes on a bare null body
 	}
 	paramsJSON, _ := json.Marshal(params)
-	task, _, err := s.tasks.CreateTask(c.Request.Context(), taskengine.CreateRequest{
+	task, _, err := s.tasks.CreateTask(ctx, taskengine.CreateRequest{
 		ScopeServerID: serverID,
 		Op:            op,
 		ParamsJSON:    paramsJSON,
-		CreatedBy:     authsvc.PrincipalFrom(c).Name,
+		CreatedBy:     createdBy,
 		TimeoutSec:    budget,
 	})
 	if err != nil {
-		code := http.StatusInternalServerError
-		if errors.Is(err, taskengine.ErrOpNotFound) {
-			code = http.StatusBadRequest
-		}
-		c.JSON(code, gin.H{"error": err.Error()})
-		return
+		return nil, "", err
 	}
 	deadline := time.Now().Add(time.Duration(budget) * time.Second)
 	for time.Now().Before(deadline) {
 		select {
-		case <-c.Request.Context().Done():
-			c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "accepted": true})
-			return
+		case <-ctx.Done():
+			return map[string]any{"task_id": task.ID, "status": task.Status, "accepted": true}, task.Status, nil
 		case <-time.After(250 * time.Millisecond):
 		}
 		var cur db.Task
@@ -114,21 +130,17 @@ func runScopedOp(s *Server, c *gin.Context, op string, params map[string]any, bu
 			if len(cur.Result) > 0 {
 				_ = json.Unmarshal(cur.Result, &result)
 			}
-			c.JSON(http.StatusOK, gin.H{
-				"task_id": cur.ID, "status": cur.Status, "result": result,
-			})
-			return
+			return map[string]any{"task_id": cur.ID, "status": cur.Status, "result": result}, cur.Status, nil
 		case "failed", "expired", "cancelled":
-			c.JSON(http.StatusOK, gin.H{
+			return map[string]any{
 				"task_id":    cur.ID,
 				"status":     cur.Status,
 				"error_code": cur.ErrorCode,
 				"error":      cur.ErrorMessage,
-			})
-			return
+			}, cur.Status, nil
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"task_id": task.ID, "status": task.Status, "accepted": true})
+	return map[string]any{"task_id": task.ID, "status": task.Status, "accepted": true}, task.Status, nil
 }
 
 // runScopedOpRecorded is runScopedOp with an outcome callback — the

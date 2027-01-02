@@ -7,6 +7,7 @@ package rootd
 // control characters fail loudly instead of being cleaned away.
 
 import (
+	"os"
 	"context"
 	"strconv"
 
@@ -170,6 +171,25 @@ func RegisterFileOps(reg *RootRegistry, b fileops.Backend) error {
 				return nil, err
 			}
 			return &vespercv1.FileMoveResponse{From: from, To: to}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.share",
+		Params: &vespercv1.FileShareRequest{},
+		Result: &vespercv1.FileShareResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileShareRequest)
+			fi, err := os.Stat(r.GetPath())
+			if err != nil {
+				return nil, &fileops.CodeError{Code: "not_found", Msg: "文件不存在：" + r.GetPath()}
+			}
+			if fi.IsDir() {
+				return nil, &fileops.CodeError{Code: "validation_failed", Msg: "目录不能分享（M2.16：只分享文件）"}
+			}
+			return &vespercv1.FileShareResponse{Size: fi.Size(), Mode: uint32(fi.Mode().Perm())}, nil
 		},
 	}); err != nil {
 		return err

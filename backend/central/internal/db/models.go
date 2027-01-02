@@ -396,3 +396,18 @@ type SqlQueryHistory struct {
 	ErrorMsg  string    `gorm:"size:512" json:"error_msg"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// FileShare is a public file-share link (M2.16, 1Panel file share).
+// Metadata lives central-side (queryable); the agent only verifies the
+// file exists and serves its content via the normal read op. Token is
+// the public id — 32 hex chars, no enumeration value beyond that.
+type FileShare struct {
+	Token     string    `gorm:"primaryKey;size:64" json:"token"`
+	ServerID  string    `gorm:"type:uuid;index" json:"server_id"`
+	Path      string    `gorm:"size:1024" json:"path"`
+	Size      int64     `json:"size"`
+	Downloads int64     `json:"downloads"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedBy string    `gorm:"size:64" json:"created_by"`
+}

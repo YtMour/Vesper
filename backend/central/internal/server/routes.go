@@ -781,6 +781,9 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 	s.registerTerminalRoutes(api)
 	registerSettingsRoutes(s, api)
 	registerUsersRoutes(s, api)
+
+	// --- public (no auth): file share viewer --------------------------------------
+	registerPublicShareRoute(s, s.eng.Group(""))
 }
 
 // sseHandler streams bus events to one client (text/event-stream).

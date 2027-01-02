@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   History as HistoryIcon,
+  Share2,
   Archive,
   ChevronRight,
   Copy,
@@ -27,6 +28,7 @@ import {
 import { api, errMessage } from "../lib/api";
 import { useFileList, useFilePost, useFileRead, useLocalServer } from "../lib/hooks";
 import type { FileEntry } from "../lib/types";
+import { fmtBytes } from "../lib/format";
 import { useUi } from "../stores/ui";
 import { CodeEditor } from "../components/editor/CodeEditor";
 import {
@@ -128,6 +130,7 @@ export function FilesPage() {
   const [dirSizes, setDirSizes] = useState<Record<string, string>>({});
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; entry: FileEntry } | null>(null);
   const [historyOf, setHistoryOf] = useState<FileEntry | null>(null);
+  const [shareOf, setShareOf] = useState<FileEntry | null>(null);
   // 复制/移动共用一个 transfer 态 + PathPicker（M2.10 ⑦）
   const [transfer, setTransfer] = useState<{ mode: "move" | "copy"; entry: FileEntry } | null>(null);
   const [batchRemoving, setBatchRemoving] = useState(false);
@@ -414,6 +417,7 @@ export function FilesPage() {
       items.push({ label: "查看 / 编辑", icon: <Pencil className="size-3.5" />, onClick: () => { setViewing(e); setRowMenu(null); } });
       items.push({ label: "下载", icon: <Download className="size-3.5" />, onClick: () => { void downloadFile(e); setRowMenu(null); } });
       items.push({ label: "历史", icon: <HistoryIcon className="size-3.5" />, onClick: () => { setHistoryOf(e); setRowMenu(null); } });
+      items.push({ label: "分享", icon: <Share2 className="size-3.5" />, onClick: () => { setShareOf(e); setRowMenu(null); } });
     }
     items.push({ label: "复制到…", icon: <Copy className="size-3.5" />, onClick: () => { setTransfer({ mode: "copy", entry: e }); setRowMenu(null); } });
     items.push({ label: "移动到…", icon: <FolderInput className="size-3.5" />, onClick: () => { setTransfer({ mode: "move", entry: e }); setRowMenu(null); } });
@@ -693,6 +697,11 @@ export function FilesPage() {
                               ? [
                                   { label: "查看 / 编辑", icon: <Pencil className="size-3.5" />, onClick: () => setViewing(e) },
                                   { label: "下载", icon: <Download className="size-3.5" />, onClick: () => void downloadFile(e) },
+                                  // M2.16: these lived in rowMenuItems (the floating
+                                  // right-click menu) only — the ⋯ menu renders its
+                                  // own inline list and never got them.
+                                  { label: "历史", icon: <HistoryIcon className="size-3.5" />, onClick: () => setHistoryOf(e) },
+                                  { label: "分享", icon: <Share2 className="size-3.5" />, onClick: () => setShareOf(e) },
                                 ]
                               : []),
                             { label: "复制到…", icon: <Copy className="size-3.5" />, onClick: () => { setTransfer({ mode: "copy", entry: e }); } },
@@ -911,6 +920,19 @@ export function FilesPage() {
           {uploadB64 && <div className="text-muted-foreground text-xs">已读 {Math.round(uploadB64.length * 0.75 / 1024)} KB · 上传到 <Mono className="text-secondary-foreground">{path}</Mono></div>}
         </div>
       </Dialog>
+
+      {historyOf && (
+        <HistoryDialog
+          entry={historyOf}
+          path={path}
+          onClose={() => setHistoryOf(null)}
+          onRestored={() => {
+            setHistoryOf(null);
+            void list.refetch();
+          }}
+        />
+      )}
+      {shareOf && <ShareDialog entry={shareOf} path={path} onClose={() => setShareOf(null)} />}
 
       {chownning && <ChownDialog entry={chownning} path={path} busy={busy} onClose={() => setChownning(null)} onDone={() => setChownning(null)} />}
       {compressing && <CompressDialog entry={compressing} path={path} busy={busy} onClose={() => setCompressing(null)} onDone={() => setCompressing(null)} />}
@@ -1480,5 +1502,138 @@ function HistoryDialog(props: {
         </Dialog>
       )}
     </>
+  );
+}
+
+// ---- 文件分享（M2.16, 1Panel file share 吸纳） --------------------------------------
+
+interface ShareRow {
+  token: string;
+  path: string;
+  size: number;
+  downloads: number;
+  created_at: string;
+  expires_at: string;
+}
+
+function ShareDialog(props: { entry: FileEntry | null; path: string; onClose: () => void }) {
+  const { entry, path, onClose } = props;
+  const toast = useUi((s) => s.toast);
+  const { local } = useLocalServer();
+  const sid = local?.id;
+  const [hours, setHours] = useState(24);
+  const [busy, setBusy] = useState(false);
+  const full = entry ? childPath(path, entry.name) : "";
+
+  const shares = useQuery({
+    queryKey: ["file-shares", sid],
+    queryFn: async () => {
+      const r = await api.get<{ items?: ShareRow[] }>(`/api/v1/servers/${sid}/files/shares`);
+      return (r.items ?? []) as ShareRow[];
+    },
+    enabled: !!entry && !!sid,
+  });
+
+  useEffect(() => {
+    if (!entry) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [entry, onClose]);
+
+  if (!entry) return null;
+
+  const mine = (shares.data ?? []).filter((s) => s.path === full);
+  const link = (token: string) => `${window.location.origin}/share/${token}`;
+
+  const create = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/api/v1/servers/${sid}/files/share`, { path: full, expires_hours: hours });
+      toast("分享链接已创建", "success");
+      void shares.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (token: string) => {
+    try {
+      await api.del(`/api/v1/servers/${sid}/files/shares/${token}`);
+      toast("已撤销", "success");
+      void shares.refetch();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose} title={`分享 · ${entry.name}`} width="560px">
+      <div className="space-y-4 px-5 py-4">
+        <div className="flex items-center gap-2">
+          <label className="text-xs text-muted-foreground">有效期</label>
+          {[1, 24, 168].map((h) => (
+            <button
+              key={h}
+              className={`rounded border px-2.5 py-1 text-xs ${hours === h ? "border-primary bg-primary/5" : "border-border"}`}
+              onClick={() => setHours(h)}
+            >
+              {h === 1 ? "1 小时" : h === 24 ? "24 小时" : "7 天"}
+            </button>
+          ))}
+          <Button size="sm" className="ml-auto" disabled={busy} onClick={() => void create()}>
+            创建链接
+          </Button>
+        </div>
+        <div className="max-h-64 space-y-2 overflow-y-auto">
+          {shares.isLoading && <SkeletonRows cols={2} rows={2} />}
+          {!shares.isLoading && mine.length === 0 && (
+            <p className="py-3 text-center text-xs text-muted-foreground">这个文件还没有分享链接</p>
+          )}
+          {mine.map((s) => (
+            <div key={s.token} className="rounded border border-border p-2.5">
+              <div className="flex items-center gap-2">
+                <Mono className="min-w-0 flex-1 truncate text-xs">{link(s.token)}</Mono>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void navigator.clipboard.writeText(link(s.token))}
+                >
+                  复制
+                </Button>
+                <a
+                  href={link(s.token)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded border border-border px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  打开
+                </a>
+                <button
+                  onClick={() => void revoke(s.token)}
+                  title="撤销"
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+              <div className="mt-1 text-[11px] text-muted-text">
+                {fmtBytes(s.size)} · 下载 {s.downloads} 次 · 过期 {s.expires_at.replace("T", " ").slice(0, 16)}
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] text-muted-text">
+          公开链接免认证——拿到 token 的人都能读。元数据在 central，内容走正常 file.read。
+        </p>
+      </div>
+    </Dialog>
   );
 }
