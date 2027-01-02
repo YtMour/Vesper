@@ -27,6 +27,7 @@ message SiteCreateRequest {
   string domain = 1;            // e.g. example.com
   string root = 2;              // absolute path; default /var/www/<domain>
   string port = 3;              // default "80"
+  string template = 4;          // M2.14: static (default) / php / node
 }
 
 message SiteCreateResponse {

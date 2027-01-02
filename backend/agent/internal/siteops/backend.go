@@ -21,7 +21,7 @@ import (
 
 // Backend is the surface register_siteops.go drives.
 type Backend interface {
-	Create(ctx context.Context, domain, root, port string) (SiteInfo, error)
+	Create(ctx context.Context, domain, root, port, template string) (SiteInfo, error)
 	Remove(ctx context.Context, domain string) (SiteInfo, error)
 	Read(ctx context.Context, domain string) (string, error)
 	SSL(ctx context.Context, domain, certFile, keyFile string) (SiteInfo, error)
@@ -73,9 +73,14 @@ func (b *SiteBackend) enabled(domain string) string {
 
 // ---- create --------------------------------------------------------------------
 
-func (b *SiteBackend) Create(ctx context.Context, domain, root, port string) (SiteInfo, error) {
+func (b *SiteBackend) Create(ctx context.Context, domain, root, port, template string) (SiteInfo, error) {
 	if err := ValidDomain(domain); err != nil {
 		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: err.Error()}
+	}
+	switch template {
+	case "", "static", "php", "node":
+	default:
+		return SiteInfo{}, &CodeError{Code: CodeValidation, Msg: "未知模板：" + template}
 	}
 	if port == "" {
 		port = "80"
@@ -96,11 +101,15 @@ func (b *SiteBackend) Create(ctx context.Context, domain, root, port string) (Si
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: "建 root 目录：" + err.Error()}
 	}
-	index := filepath.Join(root, "index.html")
-	if _, err := os.Stat(index); err != nil {
-		_ = os.WriteFile(index, []byte("<!doctype html>\n<title>"+domain+"</title>\n<h1>"+domain+"</h1>\n"), 0o644)
+	if template != "node" {
+		// php sites serve index.php (the fpm socket handles the rest); node
+		// sites are pure proxies — no landing page to seed.
+		index := filepath.Join(root, "index.html")
+		if _, err := os.Stat(index); err != nil {
+			_ = os.WriteFile(index, []byte("<!doctype html>\n<title>"+domain+"</title>\n<h1>"+domain+"</h1>\n"), 0o644)
+		}
 	}
-	content := RenderVhost(domain, root, port)
+	content := RenderVhost(domain, root, port, template)
 	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
 		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: err.Error()}
 	}
@@ -350,7 +359,7 @@ func (b *SiteBackend) SSLOff(ctx context.Context, domain string) (SiteInfo, erro
 	if root == "" {
 		root = DefaultRoot(domain)
 	}
-	content := RenderVhost(domain, root, "80")
+	content := RenderVhost(domain, root, "80", "")
 	if err := os.WriteFile(avail, []byte(content), 0o644); err != nil {
 		return SiteInfo{}, &CodeError{Code: CodeSite, Msg: err.Error()}
 	}

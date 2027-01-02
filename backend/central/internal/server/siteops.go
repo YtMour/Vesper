@@ -28,12 +28,13 @@ func registerSiteOpsRoutes(s *Server, api *gin.RouterGroup) {
 	sgAdmin := sg.Group("", authsvc.Require(authsvc.PermSiteAdmin))
 	sgAdmin.POST("/create", func(c *gin.Context) {
 		var body struct {
-			Domain string `json:"domain"`
-			Root   string `json:"root"`
-			Port   string `json:"port"`
+			Domain   string `json:"domain"`
+			Root     string `json:"root"`
+			Port     string `json:"port"`
+			Template string `json:"template"`
 		}
 		_ = c.ShouldBindJSON(&body)
-		runScopedOp(s, c, "site.create", map[string]any{"domain": body.Domain, "root": body.Root, "port": body.Port}, 120)
+		runScopedOp(s, c, "site.create", map[string]any{"domain": body.Domain, "root": body.Root, "port": body.Port, "template": body.Template}, 120)
 	})
 	sgAdmin.POST("/ssl", func(c *gin.Context) {
 		var body struct {

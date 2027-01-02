@@ -25,7 +25,7 @@ func RegisterSiteOps(reg *RootRegistry, b siteops.Backend) error {
 		Result: &vespercv1.SiteCreateResponse{},
 		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
 			r := req.(*vespercv1.SiteCreateRequest)
-			info, err := b.Create(ctx, r.GetDomain(), r.GetRoot(), r.GetPort())
+			info, err := b.Create(ctx, r.GetDomain(), r.GetRoot(), r.GetPort(), r.GetTemplate())
 			if err != nil {
 				return nil, err
 			}

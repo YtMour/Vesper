@@ -78,8 +78,83 @@ func ValidRoot(s string) error {
 
 // RenderVhost is the vhost template. Port defaults are applied by the
 // backend; the template takes the final values.
-func RenderVhost(domain, root, port string) string {
-	return fmt.Sprintf(`server {
+// RenderVhost is the vhost template. Port defaults are applied by the
+// backend; the template takes the final values. template picks the kind
+// (M2.14, 1Panel website templates): "" / "static" is the classic file
+// server, "php" wires php-fpm, "node" reverse-proxies to a local app.
+func RenderVhost(domain, root, port, template string) string {
+	switch template {
+	case "php":
+		return fmt.Sprintf(`server {
+    listen %s;
+    listen [::]:%s;
+
+    server_name %s;
+
+    root %s;
+    index index.php index.html;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location ~ \\.php$ {
+        # TCP 而非 unix socket：nginx -t 解析时不连 TCP，unix socket 缺文件会 emerg。
+        # fastcgi 参数整组内联：test conf 在 /run/vesper/ 下，相对 include
+        # （snippets/fastcgi-php.conf、fastcgi_params）会跟着 conf 目录找不到。
+        fastcgi_pass 127.0.0.1:9000;
+        fastcgi_index index.php;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param QUERY_STRING $query_string;
+        fastcgi_param REQUEST_METHOD $request_method;
+        fastcgi_param CONTENT_TYPE $content_type;
+        fastcgi_param CONTENT_LENGTH $content_length;
+        fastcgi_param SCRIPT_NAME $fastcgi_script_name;
+        fastcgi_param REQUEST_URI $request_uri;
+        fastcgi_param DOCUMENT_URI $document_uri;
+        fastcgi_param DOCUMENT_ROOT $document_root;
+        fastcgi_param SERVER_PROTOCOL $server_protocol;
+        fastcgi_param GATEWAY_INTERFACE CGI/1.1;
+        fastcgi_param SERVER_SOFTWARE nginx;
+        fastcgi_param REMOTE_ADDR $remote_addr;
+        fastcgi_param REMOTE_PORT $remote_port;
+        fastcgi_param SERVER_ADDR $server_addr;
+        fastcgi_param SERVER_PORT $server_port;
+        fastcgi_param SERVER_NAME $server_name;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+}
+`, port, port, domain, root)
+	case "node":
+		return fmt.Sprintf(`server {
+    listen %s;
+    listen [::]:%s;
+
+    server_name %s;
+
+    root %s;
+    index index.html;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    # node 应用（默认 127.0.0.1:3000，站点页反代/配置里改）
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+`, port, port, domain, root)
+	default:
+		return fmt.Sprintf(`server {
     listen %s;
     listen [::]:%s;
 
@@ -97,6 +172,7 @@ func RenderVhost(domain, root, port string) string {
     }
 }
 `, port, port, domain, root)
+	}
 }
 
 // DefaultRoot is /var/www/<domain>.

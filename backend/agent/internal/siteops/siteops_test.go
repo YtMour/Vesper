@@ -63,7 +63,7 @@ func TestValidRoot(t *testing.T) {
 }
 
 func TestRenderVhost(t *testing.T) {
-	out := RenderVhost("example.com", "/var/www/example.com", "8091")
+	out := RenderVhost("example.com", "/var/www/example.com", "8091", \"\")
 	for _, want := range []string{
 		"listen 8091;",
 		"listen [::]:8091;",
@@ -102,7 +102,7 @@ func TestRenderVhostSSL(t *testing.T) {
 }
 
 func TestParseRoot(t *testing.T) {
-	content := RenderVhost("example.com", "/srv/sites/example", "80")
+	content := RenderVhost("example.com", "/srv/sites/example", "80", \"\")
 	if got := parseRoot(content); got != "/srv/sites/example" {
 		t.Fatalf("got %q", got)
 	}
@@ -112,7 +112,7 @@ func TestParseRoot(t *testing.T) {
 }
 
 func TestValidSiteContent(t *testing.T) {
-	ok := RenderVhost("example.com", "/srv/x", "80")
+	ok := RenderVhost("example.com", "/srv/x", "80", \"\")
 	if err := ValidSiteContent(ok); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestValidUpstream(t *testing.T) {
 }
 
 func TestParseSiteDomain(t *testing.T) {
-	content := RenderVhost("example.com", "/srv/x", "80")
+	content := RenderVhost("example.com", "/srv/x", "80", \"\")
 	names := ParseSiteDomain(content)
 	if len(names) != 1 || names[0] != "example.com" {
 		t.Fatalf("got %v", names)

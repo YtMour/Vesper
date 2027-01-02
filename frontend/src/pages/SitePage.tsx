@@ -48,7 +48,7 @@ export function SitePage() {
   const [root, setRoot] = useState("");
   const [port, setPort] = useState("80");
   const [wizardStep, setWizardStep] = useState(0);
-  const [wizardKind, setWizardKind] = useState<"static" | "proxy">("static");
+  const [wizardKind, setWizardKind] = useState<"static" | "php" | "node" | "proxy">("static");
   const [wizardUpstream, setWizardUpstream] = useState("");
   const [removing, setRemoving] = useState<NginxVhost | null>(null);
   const [sslDomain, setSslDomain] = useState<string>("");
@@ -114,9 +114,15 @@ export function SitePage() {
 
   const doCreate = async () => {
     try {
-      const r = (await post.mutateAsync({ url: "/sites/create", body: { domain, root: root || undefined, port: port || undefined } })) as {
-        file?: string;
-      };
+      const r = (await post.mutateAsync({
+        url: "/sites/create",
+        body: {
+          domain,
+          root: root || undefined,
+          port: port || undefined,
+          template: wizardKind === "proxy" ? "static" : wizardKind,
+        },
+      })) as { file?: string };
       if (wizardKind === "proxy" && wizardUpstream) {
         await post.mutateAsync({ url: "/sites/proxy", body: { domain, upstream: wizardUpstream } });
         toast(`站点 ${domain} 已创建并反代到 ${wizardUpstream}`);
@@ -556,23 +562,28 @@ export function SitePage() {
             <>
               <div className="text-xs text-muted-foreground">第 1 步 · 域名</div>
               <Input placeholder="域名（如 example.com）" value={domain} onChange={(e) => setDomain(e.target.value)} />
-              <div className="flex gap-2">
-                <button
-                  className={`flex-1 rounded border px-3 py-2 text-sm ${wizardKind === "static" ? "border-primary bg-primary/5" : "border-border"}`}
-                  onClick={() => setWizardKind("static")}
-                >
-                  静态站点
-                </button>
-                <button
-                  className={`flex-1 rounded border px-3 py-2 text-sm ${wizardKind === "proxy" ? "border-primary bg-primary/5" : "border-border"}`}
-                  onClick={() => setWizardKind("proxy")}
-                >
-                  反向代理
-                </button>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  ["static", "静态站点", "文件服务 + try_files"],
+                  ["php", "PHP 站点", "php8.3-fpm · index.php"],
+                  ["node", "Node 站点", "反代 127.0.0.1:3000"],
+                  ["proxy", "反向代理", "自定义上游"],
+                ] as const).map(([k, label, hint]) => (
+                  <button
+                    key={k}
+                    className={`rounded border px-3 py-2 text-left text-sm transition-colors ${
+                      wizardKind === k ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
+                    }`}
+                    onClick={() => setWizardKind(k)}
+                  >
+                    <span className="block">{label}</span>
+                    <span className="block text-[11px] text-muted-foreground">{hint}</span>
+                  </button>
+                ))}
               </div>
             </>
           )}
-          {wizardStep === 1 && wizardKind === "static" && (
+          {wizardStep === 1 && wizardKind !== "proxy" && (
             <>
               <div className="text-xs text-muted-foreground">第 2 步 · 文档根与端口</div>
               <Input placeholder="root（默认 /var/www/<域名>）" value={root} onChange={(e) => setRoot(e.target.value)} />
