@@ -3,6 +3,7 @@ import { Activity, Lock, Play, Power, RefreshCw, RotateCw, Skull, Terminal } fro
 import { errMessage } from "../lib/api";
 import { useProcPost, useProcessList, useProcessPorts, useUnitList, useLocalServer } from "../lib/hooks";
 import type { ProcessItem, UnitItem } from "../lib/types";
+import { fmtPct } from "../lib/format";
 import { useUi } from "../stores/ui";
 import {
   Badge,
@@ -29,6 +30,10 @@ import {
 // 加载换 SkeletonRows，空状态进 EmptyState，操作列 sticky。
 
 function fmtMem(bytes: string): string {
+  // 内核线程的 memRss 是 -1/NaN（process.list 不报内核线程内存）——
+  // NaN 落进 TB 分支就是 "NaN TB"（M2.15 审计抓的）。
+  const n0 = Number(bytes);
+  if (!Number.isFinite(n0) || n0 <= 0) return "—";
   const n = Number(bytes);
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} MB`;
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} GB`;
@@ -199,7 +204,8 @@ export function ProcessPage() {
                       </th>
                       <th className="px-4 py-2">PID</th>
                       <th className="px-4 py-2">名称</th>
-                      <th className="px-4 py-2">用户</th>
+                      <th className="whitespace-nowrap px-4 py-2">用户</th>
+                      <th className="px-4 py-2">CPU</th>
                       <th className="px-4 py-2">内存</th>
                       <th className="px-4 py-2">命令</th>
                       <th className={`${STICKY_TH} px-4 py-2`} />
@@ -207,7 +213,7 @@ export function ProcessPage() {
                   </thead>
                   <tbody>
                     {procs.isLoading ? (
-                      <SkeletonRows cols={7} rows={8} />
+                      <SkeletonRows cols={8} rows={8} />
                     ) : (
                       procList.map((p, i) => (
                         // pid 会重（process.list 报过 171 行 155 个唯一 pid——
@@ -225,6 +231,7 @@ export function ProcessPage() {
                           <td className="px-4 py-1.5"><Mono>{p.pid}</Mono></td>
                           <td className="px-4 py-1.5 font-medium">{p.name}</td>
                           <td className="text-muted-foreground px-4 py-1.5 text-xs">{p.user}</td>
+                          <td className="text-muted-foreground px-4 py-1.5 text-xs tabular-nums">{fmtPct(p.cpuPercent ?? 0)}</td>
                           <td className="text-muted-foreground px-4 py-1.5 text-xs">{fmtMem(p.memRss)}</td>
                           <td className="text-muted-foreground max-w-[320px] truncate px-4 py-1.5 text-xs">
                             {p.cmd}

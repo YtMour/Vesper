@@ -364,6 +364,22 @@ owner 三连问：「重新设计了界面没有？」「还是有点丑，使�
 
 明确不吸纳的（应用商店/邮件/VM/Clam/FTP/脚本库/SSO/...）各有理由进路线表。
 
+### M2.15 完善优化轮（2027-01-02，goal 驱动）
+
+M2.14 收口后的线上验证轮 + 剩余十页的逐页审计。
+
+**线上同步验证**（owner 要检查效果）：web entry hash 本地==远端、central/agent/rootd 三个二进制 md5 逐字节一致、三服务 active、10 连 smoke 全绿（files/pages/term/drawer/monaco/palette/chips/sess/design/host）、回归 32/32 零失败——第一轮整批全绿。
+
+**逐页审计抓的**：
+
+- **进程页 NaN TB**：kworker 内核线程的 memRss 是 -1/NaN，本地 fmtMem 落进 TB 分支。守卫 →「—」。顺带：用户列表头折行（nowrap）、CPU% 列（process.list 的 cpuPercent 被 protojson 零值省略 → `?? 0` 显示 0.0%）。
+- **系统页「网络」tab 撞名**：network（网卡）和 net（netplan）都叫网络——net 改 netplan。
+- **总览第四卡**：监听端口（mockup 的四 KPI 行补齐），process.list 的 ports 计数。
+- **相对时间**：任务表三列 + 审计表时间列改 fmtAgo + title 绝对值。
+- **文件页排序**：名称/大小/修改时间/权限四列头可点，目录恒在前，升降序切换。
+- **设置页权限墙**：44 个 badge 一锅烩 → 按族前缀分组（族名单色 mono + 去前缀 badge）。这次 replace 锚少了 `className="lg:col-span-2"` 又静默 no-op——**坑账 #16 第三次咬人**，带 assert 的 replace 才是正解。
+- **deploy-web SIGPIPE 竞态**：`find | head -5` 在 pipefail 下，head 读满 5 行退出、find 写第 6 行吃 SIGPIPE 141 当场击杀脚本——swap 和 verify 都没跑，"部署成功"服务旧 bundle。以前活下来是 find 抢在 head 前写完的竞态运气。改 `wc -l`。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）

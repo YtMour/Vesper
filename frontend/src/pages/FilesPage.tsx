@@ -174,7 +174,26 @@ export function FilesPage() {
   const selectedFull = (name: string) => childPath(path, name);
 
   const allEntries = list.data?.entries ?? [];
-  const shown = favFilter ? allEntries.filter((e) => favorites[selectedFull(e.name)]) : allEntries;
+  // M2.15: sortable columns — dirs keep their own block, then the chosen key.
+  const [sortBy, setSortBy] = useState<"name" | "size" | "time" | "mode">("name");
+  const [sortDir, setSortDir] = useState<1 | -1>(1);
+  const sorted = [...allEntries].sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    let r = 0;
+    if (sortBy === "name") r = a.name.localeCompare(b.name);
+    else if (sortBy === "size") r = Number(a.size) - Number(b.size);
+    else if (sortBy === "time") r = (a.modTime || "").localeCompare(b.modTime || "");
+    else r = String(a.mode ?? 0).localeCompare(String(b.mode ?? 0));
+    return r * sortDir;
+  });
+  const toggleSort = (k: "name" | "size" | "time" | "mode") => {
+    if (sortBy === k) setSortDir((d) => (d === 1 ? -1 : 1));
+    else {
+      setSortBy(k);
+      setSortDir(1);
+    }
+  };
+  const shown = favFilter ? sorted.filter((e) => favorites[selectedFull(e.name)]) : sorted;
   const favCount = allEntries.filter((e) => favorites[selectedFull(e.name)]).length;
 
   const allSelected = shown.length > 0 && shown.every((e) => selected.has(e.name));
@@ -574,10 +593,10 @@ export function FilesPage() {
                   <input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-primary" aria-label="全选" />
                 </th>
                 <th className="w-8 px-2 py-1.5" title="收藏" />
-                <th className="px-4 py-1.5">名称</th>
-                <th className="px-4 py-1.5">大小</th>
-                <th className="px-4 py-1.5">权限</th>
-                <th className="px-4 py-1.5">修改时间</th>
+                <th className="cursor-pointer px-4 py-1.5 select-none" onClick={() => toggleSort("name")}>名称{sortBy === "name" && (sortDir === 1 ? " ↑" : " ↓")}</th>
+                <th className="cursor-pointer px-4 py-1.5 select-none" onClick={() => toggleSort("size")}>大小{sortBy === "size" && (sortDir === 1 ? " ↑" : " ↓")}</th>
+                <th className="cursor-pointer px-4 py-1.5 select-none" onClick={() => toggleSort("mode")}>权限{sortBy === "mode" && (sortDir === 1 ? " ↑" : " ↓")}</th>
+                <th className="cursor-pointer px-4 py-1.5 select-none" onClick={() => toggleSort("time")}>修改时间{sortBy === "time" && (sortDir === 1 ? " ↑" : " ↓")}</th>
                 <th className="px-4 py-1.5">备注</th>
                 <th className={`${STICKY_TH} px-4 py-1.5 text-right`}> </th>
               </tr>

@@ -140,7 +140,7 @@ export function SystemPage() {
           { id: "network", label: "网络" },
           { id: "journal", label: "日志" },
           { id: "clean", label: "清理" },
-          { id: "net", label: "网络" },
+          { id: "net", label: "netplan" },
           { id: "host", label: "主机" },
         ]}
         value={tab}

@@ -74,14 +74,31 @@ export function SettingsPage() {
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader title="权限" />
-          <div className="flex flex-wrap gap-2 px-5 py-4">
-            {(me?.permissions ?? []).map((p) => (
-              <Badge key={p} tone="accent">
-                <Mono className="text-inherit">{p}</Mono>
-              </Badge>
-            ))}
-            {(me?.permissions ?? []).length === 0 && <p className="text-sm text-muted-foreground">无权限记录</p>}
+          <CardHeader title={`权限（${me?.permissions.length ?? 0}）`} />
+          <div className="space-y-2 px-5 py-4">
+            {(() => {
+              // M2.15: 44 badges in one flow was a wall — group by the
+              // family prefix, families in first-appearance order.
+              const fams = new Map<string, string[]>();
+              for (const p of me?.permissions ?? []) {
+                const fam = p.includes(":") ? p.split(":")[0] : "other";
+                if (!fams.has(fam)) fams.set(fam, []);
+                fams.get(fam)!.push(p);
+              }
+              if (fams.size === 0) return <p className="text-sm text-muted-foreground">无权限记录</p>;
+              return [...fams.entries()].map(([fam, list]) => (
+                <div key={fam} className="flex items-start gap-3">
+                  <span className="w-20 shrink-0 pt-1 text-right font-mono text-[10px] text-muted-text">{fam}</span>
+                  <div className="flex flex-1 flex-wrap gap-1.5">
+                    {list.map((p) => (
+                      <Badge key={p} tone="accent">
+                        <Mono className="text-inherit">{p.slice(fam.length + 1)}</Mono>
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ));
+            })()}
           </div>
         </Card>
 

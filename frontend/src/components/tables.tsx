@@ -300,9 +300,9 @@ export function TaskTable({
                   <Mono>{shortId(t.id)}</Mono>
                 </Link>
               </Td>
-              <Td className="text-xs text-muted-foreground">{fmtTimeShort(t.created_at)}</Td>
-              <Td className="text-xs text-muted-foreground">{fmtTimeShort(t.started_at)}</Td>
-              <Td className="text-xs text-muted-foreground">{fmtTimeShort(t.finished_at)}</Td>
+              <Td className="text-xs text-muted-foreground" title={fmtTimeShort(t.created_at)}>{fmtAgo(t.created_at)}</Td>
+              <Td className="text-xs text-muted-foreground" title={fmtTimeShort(t.started_at)}>{fmtAgo(t.started_at)}</Td>
+              <Td className="text-xs text-muted-foreground" title={fmtTimeShort(t.finished_at)}>{fmtAgo(t.finished_at)}</Td>
               <Td className="text-right">
                 {can("tasks:cancel") && taskActive(t.status) ? (
                   <Button
@@ -438,7 +438,7 @@ function AuditRow({
         <Td className="w-8 pr-0 text-muted-text">
           {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </Td>
-        <Td className="whitespace-nowrap text-xs text-muted-foreground">{fmtTimeShort(a.ts)}</Td>
+        <Td className="whitespace-nowrap text-xs text-muted-foreground" title={fmtTimeShort(a.ts)}>{fmtAgo(a.ts)}</Td>
         <Td>
           <Mono>{a.actor_name || a.actor_type}</Mono>
         </Td>

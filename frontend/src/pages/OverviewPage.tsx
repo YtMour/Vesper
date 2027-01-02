@@ -11,6 +11,7 @@ import {
   ScrollText,
   Server as ServerIcon,
   Settings,
+  Network,
   Container,
   AlertTriangle,
   TerminalSquare,
@@ -29,6 +30,7 @@ import {
   useSysInfo,
   useTasks,
   useLocalServer,
+  useProcessPorts,
 } from "../lib/hooks";
 import type { DockerInfo } from "../lib/types";
 import { useAuth } from "../stores/auth";
@@ -72,6 +74,7 @@ export function OverviewPage() {
   const navigate = useNavigate();
   const { local } = useLocalServer();
   const openTerm = useTerminal((s) => s.openSession);
+  const ports = useProcessPorts(local?.id);
   const openTerminalSession = () => openTerm(local?.name);
   const can = useAuth((s) => s.can);
   const servers = useServers();
@@ -129,7 +132,7 @@ export function OverviewPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <StatCard
           label="运行容器"
           value={
@@ -153,6 +156,13 @@ export function OverviewPage() {
           tone={failed ? "destructive" : "default"}
           icon={<AlertTriangle size={18} />}
           to="/tasks"
+        />
+        <StatCard
+          label="监听端口"
+          value={ports.data === undefined ? "…" : String((ports.data?.ports ?? []).length)}
+          icon={<Network size={18} />}
+          hint="tcp + udp · process.list"
+          to="/process"
         />
       </div>
 
