@@ -30,6 +30,7 @@ import { useUi } from "../stores/ui";
 import { Menu, StatusDot, ToastViewport } from "./ui";
 import { TerminalDock } from "./terminal/TerminalDock";
 import { CommandPalette } from "./CommandPalette";
+import { NotificationBell } from "./NotificationBell";
 import { useTerminal } from "../stores/terminal";
 
 // AppLayout: collapsible sidebar + header + content outlet.
@@ -223,6 +224,7 @@ export function AppLayout() {
               <span className="hidden md:inline">SSE</span>
             </span>
 
+            <NotificationBell />
             <button
               onClick={() => window.dispatchEvent(new Event("vesper:palette"))}
               title="命令面板（Ctrl+K）"

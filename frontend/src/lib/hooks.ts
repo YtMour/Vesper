@@ -1563,3 +1563,26 @@ export function useDbHistory(serverId: string | undefined) {
     enabled: !!serverId,
   });
 }
+
+// ---- notifications (M2.16 bell) ------------------------------------------------------
+
+export interface NotificationRow {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  task_id: string;
+  read_at: string | null;
+  ts: string;
+}
+
+export function useNotifications() {
+  return useQuery({
+    queryKey: ["notifications"],
+    queryFn: async () => {
+      const r = await api.get<{ items?: NotificationRow[]; unread?: number }>("/api/v1/notifications");
+      return { items: r.items ?? [], unread: r.unread ?? 0 };
+    },
+    refetchInterval: 30000,
+  });
+}

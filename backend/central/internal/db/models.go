@@ -411,3 +411,18 @@ type FileShare struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	CreatedBy string    `gorm:"size:64" json:"created_by"`
 }
+
+// Notification is a bell notification (M2.16). UserID nil = broadcast to
+// everyone; the engine writes one when a task settles failed/cancelled or
+// its deadline sweeps — the task list already shows everything, the bell
+// only carries the things that need a look.
+type Notification struct {
+	ID      string     `gorm:"primaryKey;type:uuid" json:"id"`
+	UserID  *string    `gorm:"type:uuid;index" json:"user_id"`
+	Kind    string     `gorm:"size:64" json:"kind"`
+	Title   string     `gorm:"size:256" json:"title"`
+	Body    string     `gorm:"size:1024" json:"body"`
+	TaskID  string     `gorm:"size:64;index" json:"task_id"`
+	ReadAt  *time.Time `json:"read_at"`
+	TS      time.Time  `json:"ts"`
+}

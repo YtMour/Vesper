@@ -291,6 +291,7 @@ func (e *Engine) sweep(ctx context.Context) {
 			"error_message": "deadline exceeded before completion",
 			"finished_at":   time.Now(),
 		})
+		e.notify(ctx, &expired[i], "expired", "deadline exceeded before completion")
 		if agent, err := e.agentFor(ctx, *expired[i].ScopeServerID); err == nil {
 			_ = e.plane.CancelTask(agent.ID, expired[i].ID, "system", time.Now().Unix())
 		}
@@ -419,7 +420,40 @@ func (e *Engine) OnTaskResult(ctx context.Context, agentID string, res *vespercv
 		Type: "task.state", Topic: "tasks", ServerID: serverID,
 		Payload: map[string]any{"task_id": task.ID, "status": status, "op": task.Op},
 	})
+	if status == "failed" || status == "cancelled" {
+		e.notify(ctx, &task, status, res.Error)
+	}
 	slog.Info("task result", "task_id", res.TaskId, "status", status, "duration_ms", res.DurationMs)
+}
+
+// notify writes the bell notification for a terminal task (M2.16). Broadcast
+// (UserID nil) — the failure of a task belongs to whoever's watching, not
+// just the creator.
+func (e *Engine) notify(ctx context.Context, task *db.Task, status, errMsg string) {
+	body := task.Op
+	if errMsg != "" {
+		body += " · " + errMsg
+	}
+	if len(body) > 1000 {
+		body = body[:1000]
+	}
+	e.db.WithContext(ctx).Create(&db.Notification{
+		ID: newUUID(), Kind: "task." + status,
+		Title: labelZh(status) + " · " + task.Op,
+		Body:  body, TaskID: task.ID, TS: time.Now(),
+	})
+}
+
+func labelZh(status string) string {
+	switch status {
+	case "failed":
+		return "任务失败"
+	case "cancelled":
+		return "任务取消"
+	case "expired":
+		return "任务过期"
+	}
+	return "任务"
 }
 
 // OnJournalBatch applies replayed journal entries (crash recovery: the agent
