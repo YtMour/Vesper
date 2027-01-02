@@ -7,6 +7,8 @@
    rule). Full spec + old→new mapping: docs/design/VESPER_MIDNIGHT.md.
 --------------------------------------------------------------------------- */
 @theme {
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 10px -2px rgb(0 0 0 / 0.24);
+
   /* Typography — Inter + Noto Sans SC for UI text, JetBrains Mono for
      terminal output, code, IPs and logs. Names only; local-or-system
      fallback, no @font-face bundling yet (design doc §2.2). */

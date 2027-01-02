@@ -148,6 +148,7 @@ export function OverviewPage() {
           value={tasks.data === undefined ? "…" : pending}
           tone={pending ? "warning" : "default"}
           icon={<ListChecks size={18} />}
+          hint={tasks.data === undefined ? undefined : pending ? `${pending} 个在跑` : "全部已处理"}
           to="/tasks"
         />
         <StatCard
@@ -155,6 +156,7 @@ export function OverviewPage() {
           value={tasks.data === undefined ? "…" : failed}
           tone={failed ? "destructive" : "default"}
           icon={<AlertTriangle size={18} />}
+          hint={failed ? "去任务中心看" : "零失败"}
           to="/tasks"
         />
         <StatCard

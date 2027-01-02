@@ -45,7 +45,7 @@ export function Button({
 
 export function Card({ className = "", children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={`rounded-[var(--radius-card)] border border-border bg-card text-card-foreground ${className}`}>
+    <div className={`rounded-[var(--radius-card)] border border-border bg-card text-card-foreground shadow-card ${className}`}>
       {children}
     </div>
   );
@@ -388,7 +388,7 @@ export function StatCard({
             onClick ? onClick() : window.location.assign(to);
           }
         }}
-        className="block rounded-[var(--radius-card)] border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-hover-surface/40"
+        className="block rounded-[var(--radius-card)] border border-border bg-card p-4 shadow-card transition-colors hover:border-primary/40 hover:bg-hover-surface/40"
       >
         {inner}
       </a>
@@ -397,7 +397,7 @@ export function StatCard({
   return (
     <div
       onClick={onClick}
-      className={`rounded-[var(--radius-card)] border border-border bg-card p-4 ${interactive ? "cursor-pointer transition-colors hover:border-primary/40 hover:bg-hover-surface/40" : ""}`}
+      className={`rounded-[var(--radius-card)] border border-border bg-card p-4 shadow-card ${interactive ? "cursor-pointer transition-colors hover:border-primary/40 hover:bg-hover-surface/40" : ""}`}
     >
       {inner}
     </div>
