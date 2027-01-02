@@ -108,6 +108,7 @@ export interface Me {
   display_name: string;
   csrf_token: string;
   permissions: string[];
+  totp_enabled?: boolean;
 }
 
 // ---- Docker (M2.1 op DTOs) -------------------------------------------------

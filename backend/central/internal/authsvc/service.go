@@ -160,7 +160,7 @@ type LoginResult struct {
 }
 
 // Login verifies credentials and opens a session.
-func (s *Service) Login(ctx context.Context, name, password, ip, userAgent string) (*LoginResult, error) {
+func (s *Service) Login(ctx context.Context, name, password, otp, ip, userAgent string) (*LoginResult, error) {
 	// Throttle: 10 failures per ip|name per 5 minutes.
 	s.throttleMu.Lock()
 	key := ip + "|" + name
@@ -186,6 +186,22 @@ func (s *Service) Login(ctx context.Context, name, password, ip, userAgent strin
 	}
 	if user.Status != "active" {
 		return nil, fmt.Errorf("account %s", user.Status)
+	}
+	// M2.14: the second factor. A user with a TOTP secret and no otp in
+	// hand gets ErrOTPREquired (the handler answers 200 {otp_required},
+	// no session). With otp: verified here, wrong code counts as a
+	// credential failure through the same throttle.
+	if user.TOTPSecretEnc != nil && *user.TOTPSecretEnc != "" {
+		if otp == "" {
+			return nil, ErrOTPREquired
+		}
+		ok, terr := VerifyTOTP(*user.TOTPSecretEnc, otp)
+		if terr != nil || !ok {
+			s.throttleMu.Lock()
+			fc.n++
+			s.throttleMu.Unlock()
+			return nil, ErrBadCredentials
+		}
 	}
 	s.throttleMu.Lock()
 	delete(s.throttleFail, key)
@@ -338,4 +354,56 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+// ---- TOTP enrollment (M2.14, mpn 的 totp 吸纳) -----------------------------------
+
+// EnrollTOTP mints a fresh secret + provisioning URL. It does NOT save —
+// the client shows the secret (manual entry; no QR lib), the user adds it
+// to their authenticator, then EnableTOTP confirms with a live code.
+func (s *Service) EnrollTOTP(ctx context.Context, userID string) (secret, url string, err error) {
+	secret, err = NewTOTPSecret()
+	if err != nil {
+		return "", "", err
+	}
+	var user db.User
+	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
+		return "", "", err
+	}
+	return secret, TOTPProvisionURL(user.Name, secret), nil
+}
+
+// EnableTOTP verifies a code against the (client-returned) secret and
+// saves it. The secret round-trips through the client — same trust model
+// as scanning a QR that the server also shows as text.
+func (s *Service) EnableTOTP(ctx context.Context, userID, secret, code string) error {
+	ok, err := VerifyTOTP(secret, code)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("验证码不对——检查手机时间或换相邻窗口的码")
+	}
+	res := s.db.WithContext(ctx).Model(&db.User{}).Where("id = ?", userID).
+		Update("totp_secret_enc", secret)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errors.New("用户不存在")
+	}
+	return nil
+}
+
+// DisableTOTP clears the secret behind a password re-entry.
+func (s *Service) DisableTOTP(ctx context.Context, userID, password string) error {
+	var user db.User
+	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
+		return err
+	}
+	if !VerifyPassword(user.PasswordHash, password) {
+		return ErrBadCredentials
+	}
+	return s.db.WithContext(ctx).Model(&db.User{}).Where("id = ?", userID).
+		Update("totp_secret_enc", nil).Error
 }

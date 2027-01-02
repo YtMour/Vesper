@@ -74,6 +74,6 @@
 
 ## 5. 吸纳后的数字
 
-- op：111 → **114+**（gpu.info、file.history.list、file.history.restore；webhook/TOTP 走 setting 与 auth 不进 op 目录）
+- op：111 → **114**（sysinfo.gpu、file.history.list、file.history.restore；webhook/TOTP 走 setting 与 auth 路由，不进 op 目录）
 - 页面：文件历史入口、系统页 GPU 卡、设置页告警卡 + 2FA 卡、站点向导模板步
 - 路线表新增 12 项（应用商店/邮件/VM/Clam/FTP/脚本库/SSO/DNS 账户/rewrite/mongo/子任务重试/plan 预览）

@@ -112,6 +112,8 @@ export function SettingsPage() {
 
         <AlertCard />
 
+        <TotpCard />
+
         <Card>
           <CardHeader title="路线图（未实现，不伪造）" />
           <ul className="space-y-2 px-5 py-4 text-sm text-secondary-text">
@@ -215,6 +217,140 @@ function AlertCard() {
           中心侧直接 POST（不经 agent）——payload 是 source/level/title/body/host/ts 的 JSON。
           1Panel alert 的首块：渠道先做 webhook，bark/邮件/飞书进路线。
         </p>
+      </div>
+    </Card>
+  );
+}
+
+// ---- 2FA TOTP（M2.14, mpn 的 totp 吸纳） ----------------------------------------------
+
+function TotpCard() {
+  const me = useAuth((s) => s.me);
+  const load = useAuth((s) => s.load);
+  const toast = useUi((s) => s.toast);
+  const [enrolling, setEnrolling] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [url, setUrl] = useState("");
+  const [code, setCode] = useState("");
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const enabled = !!me?.totp_enabled;
+
+  const startEnroll = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post<{ secret: string; url: string }>("/api/v1/auth/totp/enroll", {});
+      setSecret(r.secret);
+      setUrl(r.url);
+      setEnrolling(true);
+    } catch (e) {
+      toast(errMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const enable = async () => {
+    setBusy(true);
+    try {
+      await api.post("/api/v1/auth/totp/enable", { secret, code });
+      toast("2FA 已启用", "success");
+      setEnrolling(false);
+      setCode("");
+      void load();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disable = async () => {
+    setBusy(true);
+    try {
+      await api.post("/api/v1/auth/totp/disable", { password: pw });
+      toast("2FA 已关闭", "success");
+      setPw("");
+      void load();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader
+        title="两步验证（TOTP）"
+        action={
+          enabled ? (
+            <Badge tone="success">已启用</Badge>
+          ) : (
+            <Badge>未启用</Badge>
+          )
+        }
+      />
+      <div className="space-y-3 px-5 py-4">
+        {!enabled && !enrolling && (
+          <>
+            <p className="text-xs text-muted-text">
+              RFC 6238，零依赖实现（±1 窗口 30s）。启用后登录需要密码 + 动态码。
+              恢复码没做——丢了找数据库。
+            </p>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void startEnroll()}>
+              启用 2FA
+            </Button>
+          </>
+        )}
+        {!enabled && enrolling && (
+          <>
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">1 · 把密钥加进验证器（手动输入，没有 QR 库）</p>
+              <div className="flex items-center gap-2">
+                <Mono className="min-w-0 flex-1 truncate rounded bg-elevated px-2.5 py-1.5 text-xs">{secret}</Mono>
+                <Button variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(secret)}>
+                  复制
+                </Button>
+              </div>
+              <p className="break-all text-[10px] text-muted-text">{url}</p>
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">2 · 输入验证器里的 6 位码确认</p>
+              <div className="flex items-center gap-2">
+                <Input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="000000"
+                  inputMode="numeric"
+                  className="w-36 font-mono"
+                />
+                <Button size="sm" disabled={busy || code.length < 6} onClick={() => void enable()}>
+                  确认启用
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setEnrolling(false)}>取消</Button>
+              </div>
+            </div>
+          </>
+        )}
+        {enabled && (
+          <>
+            <p className="text-xs text-muted-text">关闭需要重输密码。</p>
+            <div className="flex items-center gap-2">
+              <Input
+                type="password"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+                placeholder="当前密码"
+                autoComplete="current-password"
+                className="w-48"
+              />
+              <Button variant="outline" size="sm" disabled={busy || !pw} onClick={() => void disable()}>
+                关闭 2FA
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </Card>
   );

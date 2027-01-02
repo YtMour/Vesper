@@ -17,6 +17,8 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPass, setShowPass] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otp, setOtp] = useState("");
 
   if (me) return <Navigate to="/" replace />;
 
@@ -25,7 +27,13 @@ export function LoginPage() {
     setBusy(true);
     setError("");
     try {
-      await login(name, password);
+      const otpRequired = await login(name, password, otpStep ? otp : undefined);
+      if (otpRequired) {
+        // second factor: show the otp field, stay on the page
+        setOtpStep(true);
+        setBusy(false);
+        return;
+      }
       nav("/", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -72,9 +80,22 @@ export function LoginPage() {
                 </button>
               </div>
             </div>
+            {otpStep && (
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">动态验证码</label>
+                <Input
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="6 位数字"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  className="font-mono"
+                />
+              </div>
+            )}
             {error && <p className="text-xs text-destructive">{error}</p>}
-            <Button type="submit" className="w-full" disabled={busy || !password}>
-              {busy ? "登录中…" : "登录"}
+            <Button type="submit" className="w-full" disabled={busy || (otpStep ? otp.length < 6 : !password)}>
+              {busy ? "登录中…" : otpStep ? "验证" : "登录"}
             </Button>
           </form>
         </Card>

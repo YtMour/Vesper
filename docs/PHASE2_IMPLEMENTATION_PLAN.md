@@ -354,7 +354,15 @@ owner 三连问：「重新设计了界面没有？」「还是有点丑，使�
 - **文件页**：上一级右移成按钮。
 - **部署教训 ×2**：MSYS 写回延迟第二次咬人（build ✓ 后 deploy tar 到旧 dist，verify 逮住 exit 2 但 `| tail -1` 吞了退出码）——**deploy-web 不要进管道**；nginx -t 的 ConfigPath 修了两次才对：先去掉尾句，再发现路径本身就是 testConf 副本——真源是 `nginx -V` 的 `--conf-path=`。
 
-**参考吸纳审计**：[REFERENCE_ABSORPTION.md](architecture/REFERENCE_ABSORPTION.md)——两个参考项目逐项对照，✅/🟡/❌/⛔ 四态，不伪造吸纳。本轮吸纳五件：**GPU 卡**（sysinfo 族 gpu.info）、**文件历史**（写前快照 + list/restore）、**站点模板**（向导预设）、**告警 webhook**（设置卡 + 中心侧测试推送）、**2FA TOTP**（mpn 同族）。明确不吸纳的（应用商店/邮件/VM/Clam/FTP/脚本库/SSO/...）各有理由进路线表。
+**参考吸纳审计**：[REFERENCE_ABSORPTION.md](architecture/REFERENCE_ABSORPTION.md)——两个参考项目逐项对照，✅/🟡/❌/⛔ 四态，不伪造吸纳。本轮吸纳五件，全部 REST 级 E2E 实证：
+
+- **A. GPU 卡**：sysinfo.gpu（nvidia-smi 查询；无驱动 = 空列表 + 诚实的「未检测到」）。VPS 无 NVIDIA → succeeded {} 就是证明。
+- **B. 文件历史**：file.history.list/restore + Write/Upload 写前快照（/var/lib/vesper/rootd/history，500 条上限最旧先删；restore 自身破坏性——还原前再快照）。E2E：写 v1 → 写 v2（快照 v1）→ restore 读回 'v1' → 历史出现两条（还原前的 v2 安全网）。
+- **C. 站点模板**：SiteCreateRequest.template（static/php/node）+ 向导四张 kind 卡。php 模板死过两次 nginx -t：unix fastcgi socket 在解析期被 stat（VPS 没 php → emerg）改 TCP 9000；相对 include 跟着 test conf 的目录（/run/vesper/）走——fastcgi 参数整组内联，零 include 依赖。
+- **D. 告警 webhook**：Setting 表 Phase 1 就有、路由零——GET/PUT/alert-test 三件套，中心侧直接 POST（webhook 是面板属性，不经 agent）。验证链上三个 bug：GORM Save 非零主键是 UPDATE（新行被 0 行吸收——fresh 必须 Create）；SQL 里 MySQL 反引号进 PG（syntax error，GET 和存在性检查双双静默失败）；test handler 的字面量反引号躲过第一把 sed。
+- **E. 2FA TOTP**：RFC 6238 零依赖实现（house rule 赢过 pquerna/otp——TECH_STACK 预批的是 xterm/monaco，不是 60 行 HMAC）。User.TOTPSecretEnc Phase 1 预留、零消费者——这轮是它的第一次使用。±1 窗口 30s；enroll 发 secret+otpauth URL（无 QR 库，手动输入），enable 验码落库，disable 密码复认；登录第二步：有 secret 无 otp → 200 {otp_required}（不发 session），带码验证走同一个 throttle。两个 bug：`code &= 999999` 是位与不是十进制取模（RFC 是 %= 10^6，跟 DT mask 行抄串了——同 step 对拍 Go/python 抓出来的）；me 的 totp_enabled 用匿名结构体 First 查（没主键，静默失败恒 False——换 db.User）。
+
+明确不吸纳的（应用商店/邮件/VM/Clam/FTP/脚本库/SSO/...）各有理由进路线表。
 
 ## §4 依赖
 

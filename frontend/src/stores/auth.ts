@@ -8,7 +8,8 @@ interface AuthState {
   me: Me | null;
   loaded: boolean;
   load: () => Promise<void>;
-  login: (name: string, password: string) => Promise<void>;
+  /** Returns true when the server answered otp_required (no session yet). */
+  login: (name: string, password: string, otp?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   can: (code: string) => boolean;
 }
@@ -25,29 +26,38 @@ export const useAuth = create<AuthState>((set, get) => ({
       set({ me: null, loaded: true });
     }
   },
-  login: async (name, password) => {
+  login: async (name, password, otp) => {
     const res = await fetch("/api/v1/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify({ name, password }),
+      body: JSON.stringify({ name, password, ...(otp ? { otp } : {}) }),
     });
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(data.error ?? `login failed (${res.status})`);
     }
-    const data = (await res.json()) as { csrf_token: string; permissions: string[]; user: { id: string; name: string; display_name: string } };
-    setCsrfToken(data.csrf_token);
+    const data = (await res.json()) as {
+      otp_required?: boolean;
+      csrf_token?: string;
+      permissions?: string[];
+      user?: { id: string; name: string; display_name: string };
+    };
+    if (data.otp_required || !data.user || !data.csrf_token) return true;
+    const csrf = data.csrf_token;
+    const user = data.user;
+    setCsrfToken(csrf);
     set({
       me: {
-        id: data.user.id,
-        name: data.user.name,
-        display_name: data.user.display_name,
-        csrf_token: data.csrf_token,
-        permissions: data.permissions,
+        id: user.id,
+        name: user.name,
+        display_name: user.display_name,
+        csrf_token: csrf,
+        permissions: data.permissions ?? [],
       },
       loaded: true,
     });
+    return false;
   },
   logout: async () => {
     await api.post("/api/v1/auth/logout").catch(() => undefined);

@@ -35,11 +35,17 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		var body struct {
 			Name     string `json:"name"`
 			Password string `json:"password"`
+			OTP      string `json:"otp"`
 		}
 		_ = c.ShouldBindJSON(&body)
-		res, err := auth.Login(c.Request.Context(), body.Name, body.Password,
+		res, err := auth.Login(c.Request.Context(), body.Name, body.Password, body.OTP,
 			c.ClientIP(), c.Request.UserAgent())
 		if err != nil {
+			// otp_required is not a failure: 200 with the flag, no session.
+			if errors.Is(err, authsvc.ErrOTPREquired) {
+				c.JSON(http.StatusOK, gin.H{"otp_required": true})
+				return
+			}
 			code := http.StatusUnauthorized
 			if errors.Is(err, authsvc.ErrThrottled) {
 				code = http.StatusTooManyRequests
@@ -74,10 +80,52 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 		for k := range p.Perms {
 			perms = append(perms, k)
 		}
+		totpEnabled := false
+		var u db.User
+		if s.db.Select("totp_secret_enc").Where("id = ?", p.UserID).First(&u).Error == nil {
+			totpEnabled = u.TOTPSecretEnc != nil && *u.TOTPSecretEnc != ""
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"id": p.UserID, "name": p.Name, "display_name": p.DisplayName,
 			"csrf_token": p.CSRFToken, "permissions": perms,
+			"totp_enabled": totpEnabled,
 		})
+	})
+
+	// --- TOTP enrollment (M2.14) --------------------------------------------------
+	authG.POST("/totp/enroll", auth.Middleware(), func(c *gin.Context) {
+		p := authsvc.PrincipalFrom(c)
+		secret, url, err := auth.EnrollTOTP(c.Request.Context(), p.UserID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"secret": secret, "url": url})
+	})
+	authG.POST("/totp/enable", auth.Middleware(), func(c *gin.Context) {
+		p := authsvc.PrincipalFrom(c)
+		var body struct {
+			Secret string `json:"secret"`
+			Code   string `json:"code"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		if err := auth.EnableTOTP(c.Request.Context(), p.UserID, body.Secret, body.Code); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "enabled"})
+	})
+	authG.POST("/totp/disable", auth.Middleware(), func(c *gin.Context) {
+		p := authsvc.PrincipalFrom(c)
+		var body struct {
+			Password string `json:"password"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		if err := auth.DisableTOTP(c.Request.Context(), p.UserID, body.Password); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "disabled"})
 	})
 
 	// --- authenticated group ---------------------------------------------------
