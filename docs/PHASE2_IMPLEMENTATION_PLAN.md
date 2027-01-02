@@ -380,6 +380,14 @@ M2.14 收口后的线上验证轮 + 剩余十页的逐页审计。
 - **设置页权限墙**：44 个 badge 一锅烩 → 按族前缀分组（族名单色 mono + 去前缀 badge）。这次 replace 锚少了 `className="lg:col-span-2"` 又静默 no-op——**坑账 #16 第三次咬人**，带 assert 的 replace 才是正解。
 - **deploy-web SIGPIPE 竞态**：`find | head -5` 在 pipefail 下，head 读满 5 行退出、find 写第 6 行吃 SIGPIPE 141 当场击杀脚本——swap 和 verify 都没跑，"部署成功"服务旧 bundle。以前活下来是 find 抢在 head 前写完的竞态运气。改 `wc -l`。
 
+### M2.16 完善轮（2027-01-02，goal 驱动）
+
+M2.15 之后的三件大事——参考项目最后一块没吸纳的面 + 两个 Phase 1 预留 schema 的第一次使用。
+
+- **A. 用户与角色管理**：users/roles/permissions 三套路由 + /users 页。表、RBAC 解析、权限码 Phase 1 全在（设置页路线图自己承认「当前仅 SQL 直插」），纯缺表面。守卫在服务端：不能删自己、最后一个 owner 不能动、内建角色只改权限不删（1Panel 同款）、角色有人挂着不能删。Go 细节：函数内声明的类型作用域从声明处**之后**才开始——userRow 前向引用了下面才声明的 roleRef，编译器说 undefined。users-smoke 6/6。
+- **B. 文件分享链接**：FileShare 表（元数据 central 侧可查，公开路由不用打 agent）+ file.share op（rootd 只验存在 + 回 size）+ 内容走正常 file.read（runOpSync 从 runScopedOp 抽核心——公开路由要的是内容不是 JSON 写入）。GET /share/:token 出一页 Vesper Midnight 查看器（文本内联 ≤2MB，二进制 → 下载）。**nginx 把 /share/ 当 SPA 兜底吃了**——两个分支都返回 index.html，看着像内容 bug。还埋着大的：⋯ 菜单和右键菜单是**两个菜单**，内联列表从 M2.14 起就没拿到历史/分享，而 HistoryDialog 的 render 插入锚点不存在——**静默 no-op 三天**（坑账 #16 在一个文件里咬第三次）。share-smoke 5/5。
+- **C. 通知中心**：Notification 表（UserID nil = 广播）+ engine 在 OnTaskResult（failed/cancelled）和 deadline sweeper（expired）写一条 + notifyops 读侧三路由 + header 铃铛（徽标/下拉/点击跳任务列表/全部已读，30s 轮询）。notify-smoke 的调试全是 smoke 自己的 bug：seed evaluate 自己 fetch-login **轮换了 session cookie** 而 api client 揣着旧 CSRF（之后所有变更 403——改从 /auth/me 拿 token）；text=全部已读 匹配到面板容器，点击落在行上；必败任务 settle 要 ~9-10s，mark-all  raced 迟到的通知（改成轮询徽标）。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）
