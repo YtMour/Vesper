@@ -253,3 +253,34 @@ message FileRecyclePurgeResponse {
   string name = 1;
   int64 removed = 2;
 }
+
+// ---- file.history (M2.14, 1Panel file history 吸纳) -------------------------------
+
+// Pre-write snapshots live in rootd's history dir; Write/Upload snapshot
+// before clobbering. List narrows by exact path; restore copies a snapshot
+// back (snapshotting the current content first — restore is destructive).
+message FileHistoryItem {
+  string id = 1;
+  string path = 2;
+  int64 size = 3;
+  uint32 mode = 4;
+  string ts = 5; // RFC3339 UTC
+}
+
+message FileHistoryListRequest {
+  string path = 1;  // exact path filter; empty = all
+  int32 limit = 2;  // <=0 → 20
+}
+
+message FileHistoryListResponse {
+  repeated FileHistoryItem items = 1;
+}
+
+message FileHistoryRestoreRequest {
+  string id = 1;
+}
+
+message FileHistoryRestoreResponse {
+  string path = 1;
+  int64 size = 2;
+}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
+  History as HistoryIcon,
   Archive,
   ChevronRight,
   Copy,
@@ -125,6 +127,7 @@ export function FilesPage() {
   const [dragOver, setDragOver] = useState(false);
   const [dirSizes, setDirSizes] = useState<Record<string, string>>({});
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; entry: FileEntry } | null>(null);
+  const [historyOf, setHistoryOf] = useState<FileEntry | null>(null);
   // 复制/移动共用一个 transfer 态 + PathPicker（M2.10 ⑦）
   const [transfer, setTransfer] = useState<{ mode: "move" | "copy"; entry: FileEntry } | null>(null);
   const [batchRemoving, setBatchRemoving] = useState(false);
@@ -391,6 +394,7 @@ export function FilesPage() {
     if (!e.isDir) {
       items.push({ label: "查看 / 编辑", icon: <Pencil className="size-3.5" />, onClick: () => { setViewing(e); setRowMenu(null); } });
       items.push({ label: "下载", icon: <Download className="size-3.5" />, onClick: () => { void downloadFile(e); setRowMenu(null); } });
+      items.push({ label: "历史", icon: <HistoryIcon className="size-3.5" />, onClick: () => { setHistoryOf(e); setRowMenu(null); } });
     }
     items.push({ label: "复制到…", icon: <Copy className="size-3.5" />, onClick: () => { setTransfer({ mode: "copy", entry: e }); setRowMenu(null); } });
     items.push({ label: "移动到…", icon: <FolderInput className="size-3.5" />, onClick: () => { setTransfer({ mode: "move", entry: e }); setRowMenu(null); } });
@@ -1351,5 +1355,111 @@ function DecompressDialog(props: { entry: FileEntry; path: string; busy: boolean
         <div className="text-muted-foreground text-xs">.zip 和 .tar.gz 都认；zip-slip 有守卫。</div>
       </div>
     </Dialog>
+  );
+}
+// ---- 文件历史（M2.14, 1Panel file history 吸纳） ----------------------------------
+
+interface HistoryItem {
+  id: string;
+  path: string;
+  size: number;
+  mode: number;
+  ts: string;
+}
+
+function HistoryDialog(props: {
+  entry: FileEntry | null;
+  path: string;
+  onClose: () => void;
+  onRestored: () => void;
+}) {
+  const { entry, path, onClose, onRestored } = props;
+  const toast = useUi((s) => s.toast);
+  const { local } = useLocalServer();
+  const sid = local?.id;
+  const [confirming, setConfirming] = useState<HistoryItem | null>(null);
+  const [busy, setBusy] = useState(false);
+  const full = entry ? childPath(path, entry.name) : "";
+
+  const hist = useQuery({
+    queryKey: ["file-history", full],
+    queryFn: async () => {
+      const r = await api.get<{ result?: { items?: HistoryItem[] } }>(
+        `/api/v1/servers/${sid}/files/history?path=${encodeURIComponent(full)}&limit=20`,
+      );
+      return (r.result?.items ?? []) as HistoryItem[];
+    },
+    enabled: !!entry && !!sid,
+  });
+
+  useEffect(() => {
+    if (!entry) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        if (confirming) setConfirming(null);
+        else onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [entry, confirming, onClose]);
+
+  if (!entry) return null;
+
+  const restore = async (item: HistoryItem) => {
+    setBusy(true);
+    try {
+      await api.post(`/api/v1/servers/${sid}/files/history/restore`, { id: item.id });
+      toast(`已还原 ${item.path}`, "success");
+      onRestored();
+    } catch (e) {
+      toast(errMessage(e), "error");
+    } finally {
+      setBusy(false);
+      setConfirming(null);
+    }
+  };
+
+  return (
+    <>
+      <Dialog open onClose={onClose} title={`历史 · ${entry.name}`} width="576px">
+        <div className="max-h-80 overflow-y-auto">
+          {hist.isLoading && <SkeletonRows cols={2} rows={3} />}
+          {!hist.isLoading && (hist.data ?? []).length === 0 && (
+            <p className="px-5 py-6 text-center text-sm text-muted-foreground">
+              这个文件还没有快照——写或上传覆盖它之前会自动存一份
+            </p>
+          )}
+          {(hist.data ?? []).map((it) => (
+            <div key={it.id} className="flex items-center gap-3 border-b border-border/50 px-5 py-2.5 text-sm last:border-0">
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs text-muted-foreground">{it.ts.replace("T", " ").slice(0, 19)}</span>
+                <span className="block text-xs text-muted-text">
+                  {fmtSize(String(it.size))} · {modeStr(it.mode)}
+                </span>
+              </span>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(it)}>
+                还原
+              </Button>
+            </div>
+          ))}
+        </div>
+      </Dialog>
+      {confirming && (
+        <Dialog open onClose={() => setConfirming(null)} title="还原快照" width="448px">
+          <div className="space-y-4 px-5 py-4">
+            <p className="text-sm text-secondary-text">
+              把 <Mono>{confirming.ts.replace("T", " ").slice(0, 19)}</Mono> 的快照拷回{" "}
+              <Mono>{confirming.path}</Mono>。当前内容会先存一份快照再还原。
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setConfirming(null)}>取消</Button>
+              <Button disabled={busy} onClick={() => void restore(confirming)}>还原</Button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }

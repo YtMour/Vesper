@@ -41,6 +41,8 @@ type Backend interface {
 	Recycle(p string) (string, error)
 	RecycleList() ([]RecycleEntry, error)
 	RecyclePurge(name string) (int64, error)
+	HistoryList(pathFilter string, limit int) ([]HistoryMeta, error)
+	HistoryRestore(id string) (string, int64, error)
 }
 
 // RecycleEntry is one file recycle-bin entry.
@@ -173,6 +175,7 @@ func (b *OSBackend) Write(p, content string) (int64, error) {
 	if fi, err := os.Lstat(parent); err != nil || !fi.IsDir() {
 		return 0, &CodeError{Code: CodeNotFound, Msg: "父目录不存在：" + parent}
 	}
+	snapshotHistory(p) // M2.14: pre-write snapshot (best effort)
 	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return 0, &CodeError{Code: CodeFS, Msg: err.Error()}
@@ -459,6 +462,7 @@ func (b *OSBackend) Upload(p, contentB64 string) (int64, error) {
 	if len(data) > MaxUploadBytes {
 		return 0, &CodeError{Code: CodeTooBig, Msg: fmt.Sprintf("上传超过 %d 字节", MaxUploadBytes)}
 	}
+	snapshotHistory(p) // M2.14: pre-upload snapshot (best effort)
 	if err := os.WriteFile(p, data, 0o644); err != nil {
 		return 0, err
 	}

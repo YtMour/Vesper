@@ -176,6 +176,44 @@ func RegisterFileOps(reg *RootRegistry, b fileops.Backend) error {
 	}
 
 	if err := reg.Register(&RootSpec{
+		Name:   "file.history.list",
+		Params: &vespercv1.FileHistoryListRequest{},
+		Result: &vespercv1.FileHistoryListResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileHistoryListRequest)
+			items, err := b.HistoryList(r.GetPath(), int(r.GetLimit()))
+			if err != nil {
+				return nil, err
+			}
+			out := &vespercv1.FileHistoryListResponse{}
+			for _, m := range items {
+				out.Items = append(out.Items, &vespercv1.FileHistoryItem{
+					Id: m.ID, Path: m.Path, Size: m.Size, Mode: m.Mode, Ts: m.Ts,
+				})
+			}
+			return out, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
+		Name:   "file.history.restore",
+		Params: &vespercv1.FileHistoryRestoreRequest{},
+		Result: &vespercv1.FileHistoryRestoreResponse{},
+		Handler: func(ctx context.Context, req proto.Message, _ string) (proto.Message, error) {
+			r := req.(*vespercv1.FileHistoryRestoreRequest)
+			p, n, err := b.HistoryRestore(r.GetId())
+			if err != nil {
+				return nil, err
+			}
+			return &vespercv1.FileHistoryRestoreResponse{Path: p, Size: n}, nil
+		},
+	}); err != nil {
+		return err
+	}
+
+	if err := reg.Register(&RootSpec{
 		Name:   "file.copy",
 		Params: &vespercv1.FileCopyRequest{},
 		Result: &vespercv1.FileCopyResponse{},

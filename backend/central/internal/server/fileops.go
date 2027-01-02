@@ -24,6 +24,16 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 	fo.GET("/download", func(c *gin.Context) {
 		runScopedOp(s, c, "file.download", map[string]any{"path": c.Query("path")}, 120)
 	})
+	fo.GET("/history", func(c *gin.Context) {
+		params := map[string]any{}
+		if q := c.Query("path"); q != "" {
+			params["path"] = q
+		}
+		if l := c.Query("limit"); l != "" {
+			params["limit"] = l
+		}
+		runScopedOp(s, c, "file.history.list", params, 30)
+	})
 	fo.GET("/recycle", func(c *gin.Context) {
 		runScopedOp(s, c, "file.recycle.list", map[string]any{}, 60)
 	})
@@ -75,6 +85,13 @@ func registerFileOpsRoutes(s *Server, api *gin.RouterGroup) {
 		}
 		_ = c.ShouldBindJSON(&body)
 		runScopedOp(s, c, "file.chmod", map[string]any{"path": body.Path, "mode": body.Mode}, 60)
+	})
+	foAdmin.POST("/history/restore", func(c *gin.Context) {
+		var body struct {
+			Id string `json:"id"`
+		}
+		_ = c.ShouldBindJSON(&body)
+		runScopedOp(s, c, "file.history.restore", map[string]any{"id": body.Id}, 60)
 	})
 	foAdmin.POST("/recycle", func(c *gin.Context) {
 		var body struct {
