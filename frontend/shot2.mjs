@@ -1,0 +1,14 @@
+import { chromium } from "@playwright/test";
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await page.goto("http://147.125.241.159:30081/login");
+await page.fill("form input:not([type=password])", "admin");
+await page.fill("input[type=password]", "YMadmin159");
+await page.click("button[type=submit]");
+await page.waitForURL("http://147.125.241.159:30081/", { timeout: 10000 }).catch(() => {});
+await page.waitForTimeout(2500);
+await page.screenshot({ path: "D:/Github/Vesper/tools/m214-overview.png" });
+await page.goto("http://147.125.241.159:30081/sites");
+await page.waitForTimeout(2500);
+await page.screenshot({ path: "D:/Github/Vesper/tools/m214-sites.png" });
+await browser.close();

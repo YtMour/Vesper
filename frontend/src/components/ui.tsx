@@ -335,6 +335,7 @@ export function StatCard({
   hint,
   to,
   onClick,
+  icon,
 }: {
   label: string;
   value: ReactNode;
@@ -342,6 +343,7 @@ export function StatCard({
   hint?: ReactNode;
   to?: string;
   onClick?: () => void;
+  icon?: ReactNode;
 }) {
   const tones = {
     default: "text-foreground",
@@ -350,13 +352,30 @@ export function StatCard({
     destructive: "text-destructive",
     accent: "text-accent",
   };
+  // M2.14: tinted icon chip (mockup target) — the card leads with a glyph,
+  // not a bare number.
+  const chipTones = {
+    default: "bg-primary/12 text-primary",
+    success: "bg-success/12 text-success",
+    warning: "bg-warning/12 text-warning",
+    destructive: "bg-destructive/12 text-destructive",
+    accent: "bg-accent/12 text-accent",
+  };
   const interactive = !!to || !!onClick;
-  const inner = (
+  const text = (
     <>
       <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className={`mt-2 text-2xl font-semibold tabular-nums ${tones[tone ?? "default"]}`}>{value}</p>
-      {hint && <div className="mt-1 text-xs text-muted-text">{hint}</div>}
+      <p className={`mt-1.5 text-[28px] leading-9 font-semibold tabular-nums ${tones[tone ?? "default"]}`}>{value}</p>
+      {hint && <div className="mt-0.5 text-xs text-muted-text">{hint}</div>}
     </>
+  );
+  const inner = icon ? (
+    <div className="flex items-start gap-3.5">
+      <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${chipTones[tone ?? "default"]}`}>{icon}</span>
+      <div className="min-w-0">{text}</div>
+    </div>
+  ) : (
+    text
   );
   if (to) {
     return (

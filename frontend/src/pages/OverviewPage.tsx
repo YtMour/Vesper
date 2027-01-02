@@ -11,6 +11,8 @@ import {
   ScrollText,
   Server as ServerIcon,
   Settings,
+  Container,
+  AlertTriangle,
   TerminalSquare,
   FolderOpen,
   Globe,
@@ -133,20 +135,23 @@ export function OverviewPage() {
           value={
             !canDocker ? "—" : online.length === 0 ? "0" : dockerLoaded ? runningContainers : "…"
           }
-          tone="accent"
+          tone="success"
+          icon={<Container size={18} />}
           hint={canDocker ? (dockerLoaded ? "本机 daemon" : "读取中") : undefined}
           to="/docker"
         />
         <StatCard
           label="待处理任务"
           value={tasks.data === undefined ? "…" : pending}
-          tone={pending ? "warning" : undefined}
+          tone={pending ? "warning" : "default"}
+          icon={<ListChecks size={18} />}
           to="/tasks"
         />
         <StatCard
           label="失败任务"
           value={tasks.data === undefined ? "…" : failed}
-          tone={failed ? "destructive" : undefined}
+          tone={failed ? "destructive" : "default"}
+          icon={<AlertTriangle size={18} />}
           to="/tasks"
         />
       </div>

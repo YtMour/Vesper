@@ -554,7 +554,10 @@ export function FilesPage() {
             );
           })}
           {path !== "/" && (
-            <button className="text-muted-foreground ml-2 cursor-pointer text-xs" onClick={up}>
+            <button
+              className="ml-auto cursor-pointer rounded border border-border px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+              onClick={up}
+            >
               上一级
             </button>
           )}

@@ -61,20 +61,12 @@ func (b *SysBackend) Status() (StatusResult, error) {
 			}
 		}
 	}
-	// config path from nginx -t
-	if conf, err := b.testConf(); err == nil {
-		if out, err := exec.Command("nginx", "-t", "-c", conf).CombinedOutput(); err == nil {
-			for _, line := range strings.Split(string(out), "\n") {
-				// Two lines carry "configuration file": the "syntax is ok"
-				// one (path + " syntax") and the "test is successful" one
-				// (path + prose). Only the first splits — otherwise the
-				// trailing sentence becomes the "config path" (M2.13 audit).
-				if _, rest, ok := strings.Cut(line, "configuration file "); ok {
-					if before, _, found := strings.Cut(rest, " syntax"); found {
-						res.ConfigPath = strings.TrimSpace(before)
-					}
-				}
-			}
+	// Config path from nginx -V's --conf-path — the RUNNING config's real
+	// path. The nginx -t route reported the test conf (/run/.../nginx-test.conf,
+	// pitfall #12's copy) and then its own trailing sentence; both wrong.
+	if out, err := exec.Command("nginx", "-V").CombinedOutput(); err == nil {
+		if _, rest, ok := strings.Cut(string(out), "--conf-path="); ok {
+			res.ConfigPath = strings.TrimSpace(strings.Fields(rest)[0])
 		}
 	}
 	// running: port 80 or 443 answers

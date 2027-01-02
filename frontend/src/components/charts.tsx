@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 // Minimal SVG charts over the Vesper Midnight tokens. No chart library:
 // the productization brief forbids new deps for decoration, and the only
@@ -165,6 +165,9 @@ export function Sparkline({
   });
   const line = xy.join(" ");
   const area = `0,30 ${line} 100,30`;
+  // M2.14: gradient area under the line (mockup target) — unique id per
+  // instance so multiple sparklines don't share one def.
+  const gid = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <svg
       viewBox="0 0 100 30"
@@ -173,7 +176,13 @@ export function Sparkline({
       style={{ height }}
       aria-hidden
     >
-      <polygon points={area} fill="currentColor" opacity={0.1} />
+      <defs>
+        <linearGradient id={`sp${gid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="currentColor" stopOpacity={0.22} />
+          <stop offset="100%" stopColor="currentColor" stopOpacity={0.02} />
+        </linearGradient>
+      </defs>
+      <polygon points={area} fill={`url(#sp${gid})`} />
       <polyline points={line} fill="none" stroke="currentColor" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
     </svg>
   );

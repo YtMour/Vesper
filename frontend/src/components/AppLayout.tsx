@@ -35,22 +35,24 @@ import { useTerminal } from "../stores/terminal";
 // Nav gates on permission codes; the Docker entry appears with docker:read.
 // Icons: lucide, size 16, strokeWidth 1.75 (design doc §2.3).
 
+// M2.14: grouped nav (mockup target) — 监控/主机/工具/系统 with section
+// labels; the active item carries a violet left bar.
 const NAV = [
-  { to: "/", label: "总览", perm: "", icon: LayoutDashboard, end: true },
-  { to: "/docker", label: "Docker", perm: "docker:read", icon: Container },
-  { to: "/compose", label: "Compose", perm: "compose:read", icon: Layers },
-  { to: "/firewall", label: "防火墙", perm: "firewall:read", icon: ShieldCheck },
-  { to: "/cronjobs", label: "计划任务", perm: "cronjob:read", icon: CalendarClock },
-  { to: "/files", label: "文件", perm: "file:read", icon: FolderOpen },
-  { to: "/process", label: "进程", perm: "process:read", icon: Activity },
-  { to: "/snapshots", label: "快照", perm: "snapshot:read", icon: Camera },
-  { to: "/system", label: "系统", perm: "system:read", icon: MonitorCog },
-  { to: "/databases", label: "数据库", perm: "database:read", icon: Database },
-  { to: "/security", label: "安全", perm: "security:read", icon: ShieldAlert },
-  { to: "/sites", label: "站点", perm: "site:read", icon: Globe },
-  { to: "/tasks", label: "任务", perm: "tasks:read", icon: ListChecks },
-  { to: "/audit", label: "审计日志", perm: "audit:read", icon: ScrollText },
-  { to: "/settings", label: "设置", perm: "", icon: Settings },
+  { group: "监控", to: "/", label: "总览", perm: "", icon: LayoutDashboard, end: true },
+  { group: "监控", to: "/docker", label: "Docker", perm: "docker:read", icon: Container },
+  { group: "监控", to: "/compose", label: "Compose", perm: "compose:read", icon: Layers },
+  { group: "主机", to: "/firewall", label: "防火墙", perm: "firewall:read", icon: ShieldCheck },
+  { group: "主机", to: "/cronjobs", label: "计划任务", perm: "cronjob:read", icon: CalendarClock },
+  { group: "主机", to: "/files", label: "文件", perm: "file:read", icon: FolderOpen },
+  { group: "主机", to: "/process", label: "进程", perm: "process:read", icon: Activity },
+  { group: "主机", to: "/snapshots", label: "快照", perm: "snapshot:read", icon: Camera },
+  { group: "工具", to: "/system", label: "系统", perm: "system:read", icon: MonitorCog },
+  { group: "工具", to: "/databases", label: "数据库", perm: "database:read", icon: Database },
+  { group: "工具", to: "/security", label: "安全", perm: "security:read", icon: ShieldAlert },
+  { group: "工具", to: "/sites", label: "站点", perm: "site:read", icon: Globe },
+  { group: "系统", to: "/tasks", label: "任务", perm: "tasks:read", icon: ListChecks },
+  { group: "系统", to: "/audit", label: "审计日志", perm: "audit:read", icon: ScrollText },
+  { group: "系统", to: "/settings", label: "设置", perm: "", icon: Settings },
 ];
 
 const TITLES: Array<[RegExp, string]> = [
@@ -117,27 +119,40 @@ export function AppLayout() {
         )}
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5">
-        {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => (
-          <NavLink
-            key={n.to}
-            to={n.to}
-            end={n.end}
-            onClick={() => setMobileOpen(false)}
-            title={collapsed ? n.label : undefined}
-            className={({ isActive }) =>
-              `flex items-center gap-2.5 rounded-[var(--radius-button)] px-3 py-2 text-sm transition-colors ${
-                collapsed ? "justify-center px-0" : ""
-              } ${
-                isActive
-                  ? "bg-primary/15 font-medium text-primary"
-                  : "text-sidebar-foreground hover:bg-muted hover:text-foreground"
-              }`
-            }
-          >
-            <n.icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
-            {!collapsed && <span className="truncate">{n.label}</span>}
-          </NavLink>
-        ))}
+        {NAV.filter((n) => !n.perm || can(n.perm)).map((n, i) => {
+          const newGroup = !collapsed && (i === 0 || NAV.filter((m) => !m.perm || can(m.perm))[i - 1]?.group !== n.group);
+          return (
+            <div key={n.to}>
+              {newGroup && (
+                <div className="px-3 pt-4 pb-1 text-[10px] font-medium uppercase tracking-[0.12em] text-muted-text">
+                  {n.group}
+                </div>
+              )}
+              <NavLink
+                to={n.to}
+                end={n.end}
+                onClick={() => setMobileOpen(false)}
+                title={collapsed ? n.label : undefined}
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 rounded-[var(--radius-button)] border-l-2 py-2 text-sm transition-colors ${
+                    collapsed ? "justify-center px-0" : "px-3"
+                  } ${
+                    isActive
+                      ? "border-primary bg-primary/10 font-medium text-foreground"
+                      : "border-transparent text-sidebar-foreground hover:bg-muted hover:text-foreground"
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <n.icon size={16} strokeWidth={1.75} aria-hidden className={`shrink-0 ${isActive ? "text-primary" : ""}`} />
+                    {!collapsed && <span className="truncate">{n.label}</span>}
+                  </>
+                )}
+              </NavLink>
+            </div>
+          );
+        })}
       </nav>
       <div className="border-t border-sidebar-border p-2.5">
         <button

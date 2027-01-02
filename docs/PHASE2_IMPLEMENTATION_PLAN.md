@@ -343,6 +343,19 @@ M2.12 之后不看功能看界面——tour 截图逐页审 + AGENTS.md §3 的�
 
 **验证**：design-smoke 10/10（eye toggle / header 触发 / sys.info 渲染 / 文件页单路径面 / Menu 键盘 / 引擎正名 / 提示卡 / console 标题 / nginx 行干净）+ tour 15+6 零 error + 32 脚本回归。
 
+### M2.14 重设计 + 参考吸纳轮（2027-01-02，goal 驱动）
+
+owner 三连问：「重新设计了界面没有？」「还是有点丑，使用技能进行设计」「参考项目全部功能是否吸纳？」——前两问的答案：M2.13 是 token 打磨不是重设计；技能 = 图像生成。这轮补上。
+
+**重设计**（mockup 靶子驱动）：gpt-image-2.6 出三张目标 mockup（总览/文件/站点，Vesper Midnight 语言写进 prompt），逐条提取落差实现：
+
+- **设计系统**：sidebar 分组（监控/主机/工具/系统 + 10px 字距 section 标签）+ active 项 violet 左条；StatCard 图标 chip（size-10 tone-tinted）+ 28px tabular 数字；sparkline 渐变面积（useId 防串）；token 加深——background #0E1017 / card #171A24 / border #2A2F3E / sidebar #12141C，页与卡的对比拉开。
+- **站点 hero**：nginx 卡加 violet 渐变 wash + 绿色 glyph chip + amber restart；主域名 violet「主」chip。
+- **文件页**：上一级右移成按钮。
+- **部署教训 ×2**：MSYS 写回延迟第二次咬人（build ✓ 后 deploy tar 到旧 dist，verify 逮住 exit 2 但 `| tail -1` 吞了退出码）——**deploy-web 不要进管道**；nginx -t 的 ConfigPath 修了两次才对：先去掉尾句，再发现路径本身就是 testConf 副本——真源是 `nginx -V` 的 `--conf-path=`。
+
+**参考吸纳审计**：[REFERENCE_ABSORPTION.md](architecture/REFERENCE_ABSORPTION.md)——两个参考项目逐项对照，✅/🟡/❌/⛔ 四态，不伪造吸纳。本轮吸纳五件：**GPU 卡**（sysinfo 族 gpu.info）、**文件历史**（写前快照 + list/restore）、**站点模板**（向导预设）、**告警 webhook**（设置卡 + 中心侧测试推送）、**2FA TOTP**（mpn 同族）。明确不吸纳的（应用商店/邮件/VM/Clam/FTP/脚本库/SSO/...）各有理由进路线表。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）

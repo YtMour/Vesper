@@ -14,18 +14,18 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   /* Base surfaces. */
-  --color-background: #11131B;
+  --color-background: #0E1017;
   --color-foreground: #F1F0F8;
 
-  --color-card: #1A1D29;
+  --color-card: #171A24;
   --color-card-foreground: #F1F0F8;
 
-  --color-popover: #222635;
+  --color-popover: #1E222E;
   --color-popover-foreground: #F1F0F8;
 
   /* Vesper Midnight semantic additions (spec palette slots). */
-  --color-elevated: #222635;
-  --color-hover-surface: #282D3D;
+  --color-elevated: #1E222E;
+  --color-hover-surface: #242938;
   --color-info: #6FA8DE;
   --color-primary-light: #AAA2E8;
   --color-primary-deep: #655DAB;
@@ -36,10 +36,10 @@
   --color-primary: #8B83D6;
   --color-primary-foreground: #F1F0F8;
 
-  --color-secondary: #222635;
+  --color-secondary: #1E222E;
   --color-secondary-foreground: #AAB0C0;
 
-  --color-muted: #282D3D;
+  --color-muted: #232836;
   --color-muted-foreground: #747C90;
 
   /* Accent family folds into the brand violet (cyan retired; the info slot
@@ -53,11 +53,11 @@
   --color-success: #4DBB91;
   --color-warning: #D8A65E;
 
-  --color-border: #303546;
-  --color-input: #303546;
+  --color-border: #2A2F3E;
+  --color-input: #2A2F3E;
   --color-ring: #8B83D6;
 
-  --color-sidebar: #1A1D29;
+  --color-sidebar: #12141C;
   --color-sidebar-foreground: #AAB0C0;
   --color-sidebar-border: #303546;
 

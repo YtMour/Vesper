@@ -318,10 +318,14 @@ export function SitePage() {
         }
       />
 
-      <Card>
+      <Card className="relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-44 bg-gradient-to-r from-primary/12 to-transparent" aria-hidden />
         <CardHeader
           title={
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-3">
+              <span className="flex size-9 items-center justify-center rounded-lg bg-success/12 text-success">
+                <Globe size={18} />
+              </span>
               nginx
               {status.data && (
                 <Badge tone={status.data.running ? "success" : status.data.installed ? "warning" : "muted"}>
@@ -338,7 +342,13 @@ export function SitePage() {
               <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => void doReload()}>
                 <RotateCw className="size-3.5" /> reload
               </Button>
-              <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => setRestarting(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-warning/30 text-warning hover:bg-warning/10"
+                disabled={post.isPending}
+                onClick={() => setRestarting(true)}
+              >
                 restart
               </Button>
             </span>
@@ -438,7 +448,12 @@ export function SitePage() {
                     />
                   </Td>
                   <Td><Mono>{v.listen}</Mono></Td>
-                  <Td><Mono>{v.serverName || "—"}</Mono></Td>
+                  <Td>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Mono>{v.serverName || "—"}</Mono>
+                      {v.serverName && v.serverName !== "_" && <Badge tone="accent">主</Badge>}
+                    </span>
+                  </Td>
                   <Td><Mono>{v.root || "—"}</Mono></Td>
                   <Td>{v.ssl ? <Badge tone="success">ssl</Badge> : "—"}</Td>
                   <Td className="text-xs text-muted-foreground"><Mono>{v.file}</Mono></Td>
