@@ -1,12 +1,18 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Send } from "lucide-react";
+import { api, errMessage } from "../lib/api";
 import { useAgents } from "../lib/hooks";
 import { fmtTime } from "../lib/format";
 import { useAuth } from "../stores/auth";
 import { useUi } from "../stores/ui";
 import {
   Badge,
+  Button,
   Card,
   CardHeader,
+  Input,
   KeyValue,
   Mono,
   PageHeader,
@@ -104,6 +110,8 @@ export function SettingsPage() {
           </div>
         </Card>
 
+        <AlertCard />
+
         <Card>
           <CardHeader title="路线图（未实现，不伪造）" />
           <ul className="space-y-2 px-5 py-4 text-sm text-secondary-text">
@@ -126,5 +134,88 @@ export function SettingsPage() {
         页的 Enrollment 入口。
       </p>
     </div>
+  );
+}
+// ---- 告警 webhook（M2.14, 1Panel alert 吸纳） -----------------------------------
+
+interface SettingRow {
+  key: string;
+  value: unknown;
+}
+
+function AlertCard() {
+  const [url, setUrl] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: async () => {
+      const r = await api.get<{ items?: SettingRow[] }>("/api/v1/settings");
+      return r.items ?? [];
+    },
+  });
+
+  useEffect(() => {
+    const row = (settings.data ?? []).find((i) => i.key === "alert.webhook_url");
+    if (row && typeof row.value === "string") setUrl(row.value);
+  }, [settings.data]);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put("/api/v1/settings/alert.webhook_url", { value: url });
+      setResult("已保存");
+    } catch (e) {
+      setResult(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const test = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const r = await api.post<{ ok: boolean; status?: number; body?: string; error?: string }>(
+        "/api/v1/settings/alert/test",
+        {},
+      );
+      setResult(
+        r.ok
+          ? `推送成功（HTTP ${r.status}）${r.body ? ` · ${r.body.slice(0, 80)}` : ""}`
+          : `失败：${r.error ?? r.body ?? "?"}`,
+      );
+    } catch (e) {
+      setResult(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader title="告警（webhook）" />
+      <div className="space-y-3 px-5 py-4">
+        <Input
+          placeholder="https://hooks.example.com/vesper"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          className="font-mono text-xs"
+        />
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" disabled={busy || !url} onClick={() => void save()}>
+            保存
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy || !url} onClick={() => void test()}>
+            <Send size={13} /> 测试推送
+          </Button>
+          {result && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{result}</span>}
+        </div>
+        <p className="text-xs text-muted-text">
+          中心侧直接 POST（不经 agent）——payload 是 source/level/title/body/host/ts 的 JSON。
+          1Panel alert 的首块：渠道先做 webhook，bark/邮件/飞书进路线。
+        </p>
+      </div>
+    </Card>
   );
 }
