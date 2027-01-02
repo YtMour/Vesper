@@ -174,6 +174,9 @@ traceback 零。guard/validation 断言（status=failed 的）都是**预期失�
 21. **前端写侧 URL 少一段**（M2.10）：useFilePost 拼 `/servers/:id/<op>`，`/files` 段丢了——文件页全部变更操作自 M2.3 起 404，REST 级 E2E 测不到这层（脚本直接打 REST），浏览器级 smoke 一次现形。**写侧 op 落地配一个浏览器级断言**。
 22. **invalidateQueries 前缀不中**（M2.10）：键 `["cronjob","list",sid]`，失效写 `["cronjob",sid]`——第二元不同，前缀匹配永远空转，建完任务列表不动。21 对键审计只断这一对。**失效键抄查询键的前缀，别凭记忆写**。
 23. **空列表 .map**（M2.10，零值省略第八、九次）：fail2ban jail `bannedIps` 空时整个字段消失，`j.bannedIps.map` 直接炸——banned=0 恰是最常见形状。**列表字段渲染一律 `?? []`**。
+24. **部署 tar 到未落盘的 dist**（M2.12）：MSYS 写回延迟——vite 报完 ✓ built，deploy-web 的 os.walk 看到的 index.html 还是上一版的，"部署成功"服务着旧 bundle。**deploy-web.py 部署后比对本地/远端 entry hash，不一致 exit 2**。同族：登录重定向后的第一个按键会撞 app mount（smoke 加 settle）。
+25. **crypto.randomUUID 要 secure context**（M2.13）：HTTP + 裸 IP 的部署里它是 undefined——所有走任务路由的幂等键（sys.info/派发/docker action）在前端就抛 TypeError，总览系统信息卡是可见死因。**getRandomValues 兜底手拼 v4**（lib/uuid.ts）。同族：nginx -t 两行 "configuration file"，尾行没有 " syntax" 可切，整句成了 ConfigPath——解析只认带 " syntax" 的行。
+26. **坑账 #16 咬自己**（M2.13）：24/25 两条的 wiring replace 锚文本凭记忆写（"第八九次" vs 文件里的 "第八、九次"），不匹配不报错，连打两次 "ok" 提交了两轮空文档。**坑账追加一律用文件实文锚定 + grep 验证**——就是 #16 原文自己说的。
 
 ## 7. M2.6+ 欠账
 
