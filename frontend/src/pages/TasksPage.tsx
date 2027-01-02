@@ -27,6 +27,7 @@ import {
   statusTone,
   StatusDot,
   Tabs,
+  Chip,
 } from "../components/ui";
 
 // Tasks: list with status/server filters + detail page. Live updates come
@@ -123,20 +124,9 @@ export function TasksPage() {
       )}
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          onClick={() => setFamily("")}
-          className={`rounded-full px-2.5 py-1 text-xs transition-colors ${!family ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
-        >
-          全部 {allTasks.length}
-        </button>
+        <Chip active={!family} onClick={() => setFamily("")}>全部 {allTasks.length}</Chip>
         {families.map(([f, n]) => (
-          <button
-            key={f}
-            onClick={() => setFamily(family === f ? "" : f)}
-            className={`rounded-full px-2.5 py-1 text-xs transition-colors ${family === f ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
-          >
-            {f} {n}
-          </button>
+          <Chip key={f} active={family === f} onClick={() => setFamily(family === f ? "" : f)}>{f} {n}</Chip>
         ))}
         {failedCount > 0 && (
           <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-1 text-xs text-destructive">

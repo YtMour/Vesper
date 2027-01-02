@@ -477,7 +477,12 @@ export function SitePage() {
               <Button variant="outline" size="sm" onClick={() => setRecycleOpen((v) => !v)}>
                 {recycleOpen ? "收起" : "展开"}
               </Button>
-              <Button variant="outline" size="sm" disabled={post.isPending} onClick={() => void doPurge()}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={post.isPending || !recycleOpen || (recycle.data ?? []).length === 0}
+                onClick={() => void doPurge()}
+              >
                 清空
               </Button>
             </span>

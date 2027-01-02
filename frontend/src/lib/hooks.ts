@@ -6,6 +6,7 @@
 //   202 {accepted, poll}              → poll GET /tasks/:id until settled
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { uuidv4 } from "./uuid";
 import { useEffect, useRef } from "react";
 import { api, ApiError } from "./api";
 import { useUi } from "../stores/ui";
@@ -154,7 +155,7 @@ export function useSysInfo(serverId: string | undefined) {
         scope_server_id: serverId,
         op: "sys.info",
         params: {},
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: uuidv4(),
       });
       for (let i = 0; i < 24; i++) {
         const t = await api.get<Task>(`/api/v1/tasks/${created.id}`);
@@ -251,7 +252,7 @@ export function useCreateTask() {
         scope_server_id: p.scopeServerId,
         op: p.op,
         params: p.params ?? {},
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: uuidv4(),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
   });

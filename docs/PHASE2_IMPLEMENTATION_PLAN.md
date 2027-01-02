@@ -329,6 +329,20 @@ M2.11 之后的续篇，挂 goal 推进（goal-ecf054ca），四批：
 
 **验证**：route-tour 15+6 零 error，四个 smoke（sess/palette/chips + 前轮 term/drawer/monaco/files/pages/host）全绿，32 脚本回归零 traceback。
 
+### M2.13 设计与体验轮（2027-01-02，goal 驱动）
+
+M2.12 之后不看功能看界面——tour 截图逐页审 + AGENTS.md §3 的硬编码色禁令普查（结果只有 6 处，比预想干净）。五批：
+
+- **非安全上下文 bug**：`crypto.randomUUID` 要 secure context——VPS 是 HTTP + 裸 IP，`useSysInfo`/`useCreateTask` 的幂等键直接抛 "crypto.randomUUID is not a function"，总览的系统信息卡就是可见死因（getRandomValues 在非安全上下文可用，v4 形状手拼兜底，lib/uuid.ts）。同族排查：只有这两处。
+- **token 清理**：text-blue-400 ×2 → text-info（文件夹图标）、text-red-400 → text-destructive（Skull）、text-green-500 → text-success、text-amber-500/400 → text-warning（签名盾 + 单元锁）。xterm 的 THEME 字面量是文档化例外（xterm 只收字面量，globals.css @theme 是真源）。
+- **文件页**：面包屑栏和 CardHeader 的 title={path} **重复显示同一条路径**——砍掉 CardHeader，行高 py-2 → py-1.5。
+- **数据库页**：`capitalize` 把 mysql 变成 "Mysql"——专有名词映射表（PostgreSQL/MySQL/Redis）；未选引擎时下方一片空白——补「选一个引擎」提示卡。
+- **交互打磨**：Menu 触发器从 div 变 role=button + tabIndex + Enter/Space（全站 ⋯ 菜单键盘可达，一处改全站受益）；chips 抽成 Chip 组件（focus-visible ring）；header 加「跳转… Ctrl K」触发按钮（面板的可发现性——之前不知道快捷键就等于没有）；站点回收站清空在空时 disable。
+- **登录页**：Midnight 辉光 + 点阵背景（token 派生 color-mix）、V 标 glow、密码可见切换、vesper-rise 入场。选择器稳定性保住（smoke 全家老小还靠 form input 那三条）。
+- **后端搭车**：nginx -t 解析——两行 "configuration file"，最后一行 "test is successful" 没有 " syntax" 可切，整行成了 ConfigPath——站点页的「配置」行拖着一条 test 输出尾巴。只认带 " syntax" 的行。
+
+**验证**：design-smoke 10/10（eye toggle / header 触发 / sys.info 渲染 / 文件页单路径面 / Menu 键盘 / 引擎正名 / 提示卡 / console 标题 / nginx 行干净）+ tour 15+6 零 error + 32 脚本回归。
+
 ## §4 依赖
 
 ### 4.1 新 Go/npm 依赖（TECH_STACK 已预批，license 已核）

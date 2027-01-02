@@ -598,6 +598,32 @@ export function ConfirmDialog({
   );
 }
 
+// ---- Chip (filter pill) --------------------------------------------------------------------------
+
+export function Chip({
+  active,
+  onClick,
+  children,
+  title,
+}: {
+  active?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  title?: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      title={title}
+      className={`rounded-full px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
+        active ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 // ---- Menu (dropdown) ----------------------------------------------------------------------------
 
 export interface MenuItem {
@@ -629,7 +655,21 @@ export function Menu({ trigger, items, align = "right" }: { trigger: ReactNode; 
 
   return (
     <div className="relative" ref={ref}>
-      <div onClick={() => setOpen((v) => !v)}>{trigger}</div>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setOpen((v) => !v);
+          }
+        }}
+      >
+        {trigger}
+      </div>
       {open && (
         <div
           className={`absolute z-40 mt-1.5 min-w-44 rounded-[var(--radius-button)] border border-border bg-popover py-1 shadow-xl ${

@@ -19,6 +19,7 @@ import {
   Database,
   ShieldAlert,
   Globe,
+  Search,
   TerminalSquare,
   X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -205,6 +206,16 @@ export function AppLayout() {
               <span className="hidden md:inline">SSE</span>
             </span>
 
+            <button
+              onClick={() => window.dispatchEvent(new Event("vesper:palette"))}
+              title="命令面板（Ctrl+K）"
+              aria-label="命令面板"
+              className="hidden items-center gap-2 rounded-[var(--radius-button)] border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:flex"
+            >
+              <Search size={13} />
+              <span>跳转…</span>
+              <kbd className="rounded border border-border px-1 py-0.5 text-[10px]">Ctrl K</kbd>
+            </button>
             <button
               onClick={toggleTerm}
               title={termOpen ? "收起终端" : "终端（root · bash）"}

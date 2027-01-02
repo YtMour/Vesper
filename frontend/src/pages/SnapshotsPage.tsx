@@ -233,12 +233,12 @@ export function SnapshotsPage() {
                             <Badge tone="destructive">未完成</Badge>
                           ) : s.macValid ? (
                             <span className="inline-flex items-center gap-1 text-xs">
-                              <ShieldCheck className="size-3.5 text-green-500" />
+                              <ShieldCheck className="size-3.5 text-success" />
                               已签名
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-xs">
-                              <ShieldAlert className="size-3.5 text-amber-500" />
+                              <ShieldAlert className="size-3.5 text-warning" />
                               未签名
                             </span>
                           )}

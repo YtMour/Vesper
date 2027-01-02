@@ -60,6 +60,13 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  // header trigger button dispatches this (the palette owns the open state)
+  useEffect(() => {
+    const onToggle = () => setOpen((v) => !v);
+    window.addEventListener("vesper:palette", onToggle);
+    return () => window.removeEventListener("vesper:palette", onToggle);
+  }, []);
+
   const go = (to: string) => () => {
     navigate(to);
     setOpen(false);

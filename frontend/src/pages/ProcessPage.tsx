@@ -234,7 +234,7 @@ export function ProcessPage() {
                               align="right"
                               trigger={<span className="cursor-pointer px-1 text-muted-foreground hover:text-foreground">⋯</span>}
                               items={[
-                                { label: "杀进程", icon: <Skull className="size-3.5 text-red-400" />, danger: true, onClick: () => { setKilling(p); setForceKill(false); } },
+                                { label: "杀进程", icon: <Skull className="size-3.5 text-destructive" />, danger: true, onClick: () => { setKilling(p); setForceKill(false); } },
                               ]}
                             />
                           </td>
@@ -354,7 +354,7 @@ export function ProcessPage() {
                           <Mono>{u.name}</Mono>
                           {guardUnit(u) && (
                             <span title="面板自身单元——stop/disable 需要 force">
-                              <Lock className="size-3 text-amber-400" />
+                              <Lock className="size-3 text-warning" />
                             </span>
                           )}
                         </span>

@@ -65,8 +65,14 @@ func (b *SysBackend) Status() (StatusResult, error) {
 	if conf, err := b.testConf(); err == nil {
 		if out, err := exec.Command("nginx", "-t", "-c", conf).CombinedOutput(); err == nil {
 			for _, line := range strings.Split(string(out), "\n") {
+				// Two lines carry "configuration file": the "syntax is ok"
+				// one (path + " syntax") and the "test is successful" one
+				// (path + prose). Only the first splits — otherwise the
+				// trailing sentence becomes the "config path" (M2.13 audit).
 				if _, rest, ok := strings.Cut(line, "configuration file "); ok {
-					res.ConfigPath = strings.TrimSpace(strings.SplitN(rest, " syntax", 2)[0])
+					if before, _, found := strings.Cut(rest, " syntax"); found {
+						res.ConfigPath = strings.TrimSpace(before)
+					}
 				}
 			}
 		}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAudit, useServers } from "../lib/hooks";
 import { AuditTable } from "../components/tables";
-import { Input, PageHeader, Select } from "../components/ui";
+import { Input, PageHeader, Select, Chip } from "../components/ui";
 
 // Audit logs: REST mutations + rootd trail share audit_logs. Server-side
 // filters are server_id / action / source (the only ones the route
@@ -76,36 +76,14 @@ export function AuditPage() {
 
       {/* M2.12 chips：result + action 族，客户端过滤已加载窗口 */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          onClick={() => setResult("")}
-          className={`rounded-full px-2.5 py-1 text-xs transition-colors ${!result ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
-        >
-          全部结果 {allItems.length}
-        </button>
+        <Chip active={!result} onClick={() => setResult("")}>全部结果 {allItems.length}</Chip>
         {["success", "denied", "error"].map((r) => (
-          <button
-            key={r}
-            onClick={() => setResult(result === r ? "" : r)}
-            className={`rounded-full px-2.5 py-1 text-xs transition-colors ${result === r ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
-          >
-            {r} {resultCounts.get(r) ?? 0}
-          </button>
+          <Chip key={r} active={result === r} onClick={() => setResult(result === r ? "" : r)}>{r} {resultCounts.get(r) ?? 0}</Chip>
         ))}
         <span className="mx-1 h-4 w-px bg-border" />
-        <button
-          onClick={() => setFamily("")}
-          className={`rounded-full px-2.5 py-1 text-xs transition-colors ${!family ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
-        >
-          全部动作
-        </button>
+        <Chip active={!family} onClick={() => setFamily("")}>全部动作</Chip>
         {families.map(([f, n]) => (
-          <button
-            key={f}
-            onClick={() => setFamily(family === f ? "" : f)}
-            className={`rounded-full px-2.5 py-1 text-xs transition-colors ${family === f ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
-          >
-            {f} {n}
-          </button>
+          <Chip key={f} active={family === f} onClick={() => setFamily(family === f ? "" : f)}>{f} {n}</Chip>
         ))}
       </div>
 

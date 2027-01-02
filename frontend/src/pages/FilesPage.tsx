@@ -559,21 +559,20 @@ export function FilesPage() {
             </button>
           )}
         </div>
-        <CardHeader title={path} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-sm">
             <thead className="text-muted-foreground border-b text-left text-xs">
               <tr>
-                <th className="w-8 px-2 py-2">
+                <th className="w-8 px-2 py-1.5">
                   <input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-primary" aria-label="全选" />
                 </th>
-                <th className="w-8 px-2 py-2" title="收藏" />
-                <th className="px-4 py-2">名称</th>
-                <th className="px-4 py-2">大小</th>
-                <th className="px-4 py-2">权限</th>
-                <th className="px-4 py-2">修改时间</th>
-                <th className="px-4 py-2">备注</th>
-                <th className={`${STICKY_TH} px-4 py-2 text-right`}> </th>
+                <th className="w-8 px-2 py-1.5" title="收藏" />
+                <th className="px-4 py-1.5">名称</th>
+                <th className="px-4 py-1.5">大小</th>
+                <th className="px-4 py-1.5">权限</th>
+                <th className="px-4 py-1.5">修改时间</th>
+                <th className="px-4 py-1.5">备注</th>
+                <th className={`${STICKY_TH} px-4 py-1.5 text-right`}> </th>
               </tr>
             </thead>
             <tbody>
@@ -592,7 +591,7 @@ export function FilesPage() {
                         setRowMenu({ x: ev.clientX, y: ev.clientY, entry: e });
                       }}
                     >
-                      <td className="w-8 px-2 py-2">
+                      <td className="w-8 px-2 py-1.5">
                         <input
                           type="checkbox"
                           checked={selected.has(e.name)}
@@ -601,7 +600,7 @@ export function FilesPage() {
                           aria-label={`选择 ${e.name}`}
                         />
                       </td>
-                      <td className="w-8 px-2 py-2">
+                      <td className="w-8 px-2 py-1.5">
                         <button
                           className="cursor-pointer text-muted-text hover:text-warning"
                           onClick={() => toggleFav(full)}
@@ -610,13 +609,13 @@ export function FilesPage() {
                           <Star className={`size-3.5 ${favorites[full] ? "fill-warning text-warning" : ""}`} />
                         </button>
                       </td>
-                      <td className="px-4 py-2">
+                      <td className="px-4 py-1.5">
                         <button
                           className="flex cursor-pointer items-center gap-2 text-left"
                           onClick={() => (e.isDir ? go(full) : setViewing({ ...e, name: e.name }))}
                         >
                           {e.isDir ? (
-                            <Folder className="size-4 text-blue-400" />
+                            <Folder className="size-4 text-info" />
                           ) : e.isLink ? (
                             <Link2 className="size-4 text-muted-foreground" />
                           ) : (
@@ -632,7 +631,7 @@ export function FilesPage() {
                           )}
                         </button>
                       </td>
-                      <td className="text-muted-foreground px-4 py-2">
+                      <td className="text-muted-foreground px-4 py-1.5">
                         {e.isDir ? (
                           dirSizes[e.name] ? (
                             <span>{dirSizes[e.name]}</span>
@@ -645,11 +644,11 @@ export function FilesPage() {
                           fmtSize(e.size)
                         )}
                       </td>
-                      <td className="px-4 py-2">
+                      <td className="px-4 py-1.5">
                         <Mono>{modeStr(e.mode)}</Mono>
                       </td>
-                      <td className="text-muted-foreground px-4 py-2 text-xs">{e.modTime}</td>
-                      <td className="px-4 py-2">
+                      <td className="text-muted-foreground px-4 py-1.5 text-xs">{e.modTime}</td>
+                      <td className="px-4 py-1.5">
                         <input
                           className="w-32 rounded border border-transparent bg-transparent px-1 py-0.5 text-xs hover:border-border focus:border-border focus:outline-none"
                           value={remarks[e.name] ?? ""}
@@ -657,7 +656,7 @@ export function FilesPage() {
                           onChange={(ev) => setRemark(e.name, ev.target.value)}
                         />
                       </td>
-                      <td className={`${STICKY_TD} px-4 py-2 text-right`}>
+                      <td className={`${STICKY_TD} px-4 py-1.5 text-right`}>
                         <Menu
                           align="right"
                           trigger={
@@ -817,15 +816,15 @@ export function FilesPage() {
                   <tr className="border-b text-left text-muted-foreground">
                     <th className="px-4 py-2">条目</th>
                     <th className="px-4 py-2">时间</th>
-                    <th className={`${STICKY_TH} px-4 py-2 text-right`}>操作</th>
+                    <th className={`${STICKY_TH} px-4 py-1.5 text-right`}>操作</th>
                   </tr>
                 </thead>
                 <tbody>
                   {bin.map((e) => (
                     <tr key={e.name} className="group border-b last:border-0">
-                      <td className="px-4 py-2"><Mono className="text-xs">{e.name}</Mono></td>
+                      <td className="px-4 py-1.5"><Mono className="text-xs">{e.name}</Mono></td>
                       <td className="px-4 py-2 text-xs text-muted-foreground">{e.created}</td>
-                      <td className={`${STICKY_TD} px-4 py-2 text-right`}>
+                      <td className={`${STICKY_TD} px-4 py-1.5 text-right`}>
                         <Button variant="ghost" size="sm" onClick={async () => {
                           try {
                             await post.mutateAsync({ path: "/recycle/purge", body: { name: e.name } });
@@ -1030,7 +1029,7 @@ function PathPickerDialog(props: {
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted/60"
                   onClick={() => go(childPath(dir, d.name))}
                 >
-                  <Folder className="size-4 shrink-0 text-blue-400" />
+                  <Folder className="size-4 shrink-0 text-info" />
                   <span className="truncate">{d.name}</span>
                 </button>
               ))}

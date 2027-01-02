@@ -34,6 +34,14 @@ import {
 // postgres 走 psql（直连失败落 sudo -u postgres peer），mysql 走 socket
 // auth，redis 无命名库（create/drop/dump 拒绝）。
 
+// 专有名词大写——capitalize 会把 mysql 变成 "Mysql"
+const ENGINE_DISPLAY: Record<string, string> = {
+  postgres: "PostgreSQL",
+  mysql: "MySQL",
+  redis: "Redis",
+};
+const engineName = (e: string) => ENGINE_DISPLAY[e] ?? e;
+
 function fmtBytes(size: string): string {
   const n = Number(size);
   if (!Number.isFinite(n) || n === 0) return "0";
@@ -217,7 +225,7 @@ export function DatabasePage() {
           >
             <div className="flex items-center gap-2">
               <DbIcon className="size-4 text-muted-foreground" />
-              <span className="font-medium capitalize">{e.engine}</span>
+              <span className="font-medium">{engineName(e.engine)}</span>
               <Badge tone={e.running ? "success" : e.installed ? "warning" : "muted"}>
                 {e.running ? "运行中" : e.installed ? "未运行" : "未安装"}
               </Badge>
@@ -237,13 +245,23 @@ export function DatabasePage() {
         {list.isError && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
       </div>
 
+      {!selected && !list.isLoading && (
+        <Card>
+          <div className="flex flex-col items-center gap-1.5 px-6 py-10 text-center">
+            <DbIcon className="size-5 text-muted-foreground" aria-hidden />
+            <p className="text-sm text-secondary-text">选一个引擎</p>
+            <p className="text-xs text-muted-text">库与用户列表、SQL console 出现在这里</p>
+          </div>
+        </Card>
+      )}
+
       {/* 选中引擎的库/用户 */}
       {selected && active?.running && (
         <Card>
           <CardHeader
             title={
               <span className="flex items-center gap-2">
-                {selected}
+                {engineName(selected)}
                 <span className="flex gap-1">
                   <Button
                     variant={tab === "databases" ? "subtle" : "ghost"}
@@ -417,7 +435,7 @@ export function DatabasePage() {
       {/* SQL console */}
       {selected && active?.running && selected !== "redis" && (
         <Card>
-          <CardHeader title={`SQL console（${selected}）`} />
+          <CardHeader title={`SQL console（${engineName(selected)}）`} />
           <div className="space-y-2 px-4 pb-4">
             <div className="flex items-center gap-1 border-b border-border">
               {consoleTabs.map((t) => (
