@@ -20,6 +20,7 @@ import { SitePage } from "./pages/SitePage";
 import { TaskDetailPage, TasksPage } from "./pages/TasksPage";
 import { AuditPage } from "./pages/AuditPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { UsersPage } from "./pages/UsersPage";
 import { useAuth } from "./stores/auth";
 
 const queryClient = new QueryClient({
@@ -82,6 +83,7 @@ export default function App() {
             <Route path="/tasks/:id" element={<TaskDetailPage />} />
             <Route path="/audit" element={<AuditPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/users" element={<UsersPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

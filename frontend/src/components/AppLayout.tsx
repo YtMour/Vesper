@@ -21,6 +21,7 @@ import {
   Globe,
   Search,
   TerminalSquare,
+  UserCog,
   X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAgents, useEventStream } from "../lib/hooks";
@@ -51,6 +52,7 @@ const NAV = [
   { group: "工具", to: "/security", label: "安全", perm: "security:read", icon: ShieldAlert },
   { group: "工具", to: "/sites", label: "站点", perm: "site:read", icon: Globe },
   { group: "系统", to: "/tasks", label: "任务", perm: "tasks:read", icon: ListChecks },
+  { group: "系统", to: "/users", label: "用户与角色", perm: "users:read", icon: UserCog },
   { group: "系统", to: "/audit", label: "审计日志", perm: "audit:read", icon: ScrollText },
   { group: "系统", to: "/settings", label: "设置", perm: "", icon: Settings },
 ];

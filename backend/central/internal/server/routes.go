@@ -780,6 +780,7 @@ func (s *Server) registerREST(enroll *enrollment.Service, tasks *taskengine.Engi
 	// the nil check belongs in the handlers, not here. terminal:exec gates all.
 	s.registerTerminalRoutes(api)
 	registerSettingsRoutes(s, api)
+	registerUsersRoutes(s, api)
 }
 
 // sseHandler streams bus events to one client (text/event-stream).
